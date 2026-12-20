@@ -1,7 +1,9 @@
 import ExcelJS from "exceljs";
 import yauzl from "yauzl";
+import { colors } from "../../packages/shared/design.ts";
 import { check, Invalid } from "./domain.ts";
 import type { Preview, Draft } from "../../packages/shared/teaching.ts";
+export const workbookAccent = "FF" + colors.primary.slice(1);
 const headers = [
   "Question Type",
   "Question",
@@ -43,7 +45,7 @@ export async function template() {
     row.font = {
       size: row.number === 1 ? 18 : 12,
       bold: row.number === 1,
-      color: { argb: "FF164C93" },
+      color: { argb: workbookAccent },
     };
   }
   for (const name of ["Questions", "Examples"]) {
@@ -62,7 +64,7 @@ export async function template() {
         type: "pattern",
         pattern: "solid",
         fgColor: {
-          argb: i > 8 ? "FF596579" : i >= 3 && i <= 6 ? "FF107C79" : "FF0062CF",
+          argb: i > 8 ? "FF596579" : i >= 3 && i <= 6 ? "FF107C79" : workbookAccent,
         },
       };
     });

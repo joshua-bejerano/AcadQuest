@@ -7,7 +7,7 @@ import {
 } from "lucide-react-native";
 import { greeting, sizes } from "../../../packages/shared/design";
 import { Text } from "../Type";
-import { s, palette as c } from "../ui";
+import { BrandMark, s, palette as c } from "../ui";
 
 export function HeaderButton({
   label,
@@ -75,7 +75,8 @@ export function DashboardHeader({
   selected?: boolean;
 }) {
   return (
-    <View style={[s.row, { gap: 4 }]}>
+    <View style={[s.row, { gap: 8 }]}>
+      <BrandMark size={36} />
       <View style={s.fill}>
         <Text style={s.note}>{greeting(new Date().getHours())},</Text>
         <Text accessibilityRole="header" style={s.title}>
@@ -105,7 +106,11 @@ export function PageHeader({
 }) {
   return (
     <View style={[s.row, { minHeight: 48, gap: 8 }]}>
-      {back && <HeaderButton label="Back" icon={ChevronLeft} action={back} />}
+      {back ? (
+        <HeaderButton label="Back" icon={ChevronLeft} action={back} />
+      ) : (
+        <BrandMark />
+      )}
       <Text
         accessibilityRole="header"
         numberOfLines={2}

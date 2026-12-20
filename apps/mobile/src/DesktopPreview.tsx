@@ -7,7 +7,6 @@ import {
   ClipboardList,
   FileText,
   Gift,
-  GraduationCap,
   Layers,
   PanelLeft,
   Plus,
@@ -34,7 +33,7 @@ import {
   desktopWidth,
 } from "../../../packages/shared/imac";
 import { Text } from "../Type";
-import { palette as c, s } from "../ui";
+import { BrandMark, palette as c, s } from "../ui";
 
 const icons = { ClipboardList, TicketCheck, Users, FileText, Layers, Gift };
 
@@ -92,7 +91,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
         ]}
       >
         <View style={[s.row, { gap: 6 }]}>
-          <GraduationCap size={34} color={c.pressed} />
+          <BrandMark size={34} />
           {label("AcadQuest", 23, c.pressed, true)}
         </View>
         <View style={[s.row, { gap: 26 }]}>

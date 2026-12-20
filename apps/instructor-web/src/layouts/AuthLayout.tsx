@@ -2,31 +2,71 @@ import { credentialIssue } from "../../../../packages/shared/recordFields";
 import { Dialog } from "../components/Controls";
 import { Art } from "../components/Art";
 import { ProductShowcase } from "../components/ProductShowcase";
+import { logoPath } from "../../../../packages/shared/imac";
 import { Footer } from "./Footer";
 import React, { useState } from "react";
 import { applyAppearance, useDarkMode } from "../theme";
-import {
-  Download,
-  Sun,
-  Moon,
-  Users,
-  Mail,
-  LockKeyhole,
-  Eye,
-  EyeOff,
-} from "lucide-react";
-function downloadLink(value?: string) {
+import { Sun, Moon, Users, Mail, LockKeyhole, Eye, EyeOff } from "lucide-react";
+
+function downloadLink(value: string | undefined, platform: "iOS" | "Android") {
   const link = value?.trim();
   if (!link || !/^https:\/\/[^/\s\\]+/i.test(link)) return;
   try {
     const url = new URL(link);
-    if (!url.username && !url.password) return url.href;
+    if (url.username || url.password) return;
+    // iOS users need a distribution page. Raw IPA links cannot install the app.
+    const path = decodeURIComponent(url.pathname + url.search);
+    if (/\.ipa(?:$|[/?&#;])/i.test(path)) return;
+    if (platform === "iOS" && /\.apk(?:$|[/?&#;])/i.test(path)) return;
+    return url.href;
   } catch {
     return;
   }
 }
 
-const downloadUrl = downloadLink(import.meta.env.VITE_APP_DOWNLOAD_URL);
+const downloads = [
+  {
+    platform: "iOS",
+    url: downloadLink(import.meta.env.VITE_IOS_DOWNLOAD_URL, "iOS"),
+    prefix: "Download for",
+    icon: (
+      <svg
+        width="18"
+        height="20"
+        viewBox="333 430 30 36"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d={logoPath} />
+      </svg>
+    ),
+  },
+  {
+    platform: "Android",
+    url: downloadLink(import.meta.env.VITE_ANDROID_DOWNLOAD_URL, "Android"),
+    prefix: "Download APK for",
+    icon: (
+      <svg
+        width="21"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          d="M1 18a11 11 0 0 1 22 0H1Zm6-6a1.2 1.2 0 1 0 0 2.4A1.2 1.2 0 0 0 7 12Zm10 0a1.2 1.2 0 1 0 0 2.4A1.2 1.2 0 0 0 17 12Z"
+          fillRule="evenodd"
+        />
+        <path
+          d="m5 4 3 5m11-5-3 5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    ),
+  },
+].filter(({ url }) => url);
 
 export function Credentials({
   brand,
@@ -77,16 +117,29 @@ export function Credentials({
     <div className="welcome">
       <div className="publicBar">
         {brand}
-        {landing && downloadUrl && (
-          <a
-            className="primary appDownload"
-            href={downloadUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+        {landing && downloads.length > 0 && (
+          <div
+            className="appDownloads"
+            role="group"
+            aria-label="Download AcadQuest"
           >
-            <Download size={18} aria-hidden="true" />
-            Download App
-          </a>
+            {downloads.map(({ platform, url, prefix, icon }) => (
+              <a
+                key={platform}
+                className="primary"
+                href={url}
+                aria-label={prefix + " " + platform}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {icon}
+                <span>
+                  <span className="downloadPrefix">{prefix} </span>
+                  {platform}
+                </span>
+              </a>
+            ))}
+          </div>
         )}
         <button
           type="button"

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { workbookAccent } from "./workbook.ts";
 import {
   attendanceCounts,
   attendanceStatuses,
@@ -61,7 +62,7 @@ export async function attendanceWorkbook(room: Room, filters: Filters) {
   sheet.getCell("A1").font = {
     bold: true,
     size: 18,
-    color: { argb: "FF164C93" },
+    color: { argb: workbookAccent },
   };
   sheet.mergeCells("A2:E2");
   sheet.getCell("A2").value =
@@ -83,7 +84,7 @@ export async function attendanceWorkbook(room: Room, filters: Filters) {
   sheet.getRow(4).fill = {
     type: "pattern",
     pattern: "solid",
-    fgColor: { argb: "FF164C93" },
+    fgColor: { argb: workbookAccent },
   };
   const data = rows(room, filters);
   sheet.mergeCells("A3:E3");

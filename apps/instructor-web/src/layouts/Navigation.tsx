@@ -2,12 +2,19 @@ import React from "react";
 import { href } from "../routes/routes";
 import { illustration } from "../../../../packages/shared/illustrations";
 import { categoryIcons } from "../../../../packages/shared/instructor";
-import { GraduationCap } from "lucide-react";
+import { markUrl } from "../../../../packages/shared/brand";
+import { useDarkMode } from "../theme";
 
 export function Brand() {
+  const dark = useDarkMode();
   return (
     <div className="brand">
-      <GraduationCap />
+      <img
+        src={dark ? markUrl.dark : markUrl.light}
+        alt=""
+        width={34}
+        height={34}
+      />
       AcadQuest
     </div>
   );

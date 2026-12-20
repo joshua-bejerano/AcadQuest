@@ -34,13 +34,20 @@ function checkText(text: string, background: string) {
 }
 
 for (const c of [colors, darkColors]) {
-  for (const fill of [c.primary, c.pressed, c.danger, c.dangerPressed])
+  for (const fill of [
+    c.accent,
+    c.primary,
+    c.pressed,
+    c.danger,
+    c.dangerPressed,
+  ])
     checkText(c.onPrimary, fill);
   for (const surface of [c.canvas, c.paper, c.surface, c.selected])
     for (const text of [
       c.ink,
       c.muted,
       c.placeholder,
+      c.accent,
       c.primary,
       c.pressed,
       c.danger,
@@ -80,9 +87,10 @@ Object.defineProperty(globalThis, "window", {
     }),
   },
 });
+const favicon = { href: "" };
 Object.defineProperty(globalThis, "document", {
   configurable: true,
-  value: { documentElement: root },
+  value: { documentElement: root, querySelector: () => favicon },
 });
 
 const { applyAppearance, currentAppearance } =
@@ -94,6 +102,8 @@ assert.equal(storage.get("aq.appearance"), "dark");
 assert.equal(root.dataset.theme, "dark");
 assert.equal(properties.get("--canvas"), "#121212");
 assert.equal(properties.get("--on-primary"), "#1B1B1B");
+const darkIcon = favicon.href;
+assert.match(darkIcon, /^data:image\/svg\+xml/);
 
 applyAppearance("system");
 systemIsDark = true;
@@ -106,6 +116,8 @@ systemIsDark = false;
 onSystemChange();
 assert.equal(root.dataset.theme, "light");
 assert.equal(properties.get("--canvas"), "#FFFFFF");
+assert.notEqual(darkIcon, favicon.href);
+assert.equal(properties.get("--primary"), "#003153");
 
 const { palette, updatePalette } = await import("../apps/mobile/palette.ts");
 const sharedPalette = palette;

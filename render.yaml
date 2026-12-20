@@ -13,7 +13,9 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: VITE_APP_DOWNLOAD_URL
+      - key: VITE_IOS_DOWNLOAD_URL
+        value: ""
+      - key: VITE_ANDROID_DOWNLOAD_URL
         value: ""
       - key: JWT_SECRET
         generateValue: true

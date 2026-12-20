@@ -13,7 +13,12 @@ import {
   Code,
   BookOpen,
 } from "lucide-react-native";
-import { sizes as d, type Appearance } from "../../packages/shared/design";
+import { mark } from "../../packages/shared/brand";
+import {
+  darkColors,
+  sizes as d,
+  type Appearance,
+} from "../../packages/shared/design";
 import { palette as c, updatePalette } from "./palette";
 export { palette } from "./palette";
 import type { Room } from "../../packages/shared";
@@ -38,6 +43,16 @@ const art = {
   empty: "Calendar",
   students: "Students",
 } as const;
+export function BrandMark({ size = 32 }: { size?: number }) {
+  return (
+    <SvgXml
+      xml={c.canvas === darkColors.canvas ? mark.dark : mark.light}
+      width={size}
+      height={size}
+    />
+  );
+}
+
 export function Art({
   name,
   size = 48,

@@ -1,3 +1,4 @@
+import { credit } from "../../../packages/shared/brand";
 import React from "react";
 import { View } from "react-native";
 import { credentialIssue } from "../../../packages/shared/recordFields";
@@ -131,6 +132,7 @@ export function ProfileSettings() {
           />
         </View>
       )}
+      <Text style={s.note}>{credit}</Text>
     </View>
   );
 }

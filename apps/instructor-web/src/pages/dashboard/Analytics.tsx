@@ -18,7 +18,7 @@ import { api } from "../../services/api";
 import { terms, type Dashboard } from "../../../../../packages/shared/teaching";
 import type { Room } from "../../../../../packages/shared";
 import { recordHref, href, param } from "../../routes/routes";
-const coral = "var(--accent)";
+const accent = "var(--accent)";
 const tooltipStyle = {
   contentStyle: {
     backgroundColor: "var(--paper)",
@@ -156,7 +156,7 @@ export function Analytics({
   const filteredRoom = rooms.find((room) => room.id === filters.get("room"));
   const submissionLabels = ["On time", "Pending", "Late", "Missing"];
   const submissionColors = [
-    coral,
+    accent,
     "var(--muted)",
     "var(--warning)",
     "var(--danger)",
@@ -249,7 +249,7 @@ export function Analytics({
                       dataKey="average"
                       name="Average"
                       unit="%"
-                      stroke={coral}
+                      stroke={accent}
                       strokeWidth={2}
                       isAnimationActive={false}
                     />
@@ -329,7 +329,7 @@ export function Analytics({
                     <Bar
                       dataKey="count"
                       name="Attempts"
-                      fill={coral}
+                      fill={accent}
                       isAnimationActive={false}
                     />
                   </BarChart>
@@ -392,7 +392,7 @@ export function Analytics({
                       <Tooltip {...tooltipStyle} />
                       <Bar
                         dataKey="earned"
-                        fill={coral}
+                        fill={accent}
                         isAnimationActive={false}
                       />
                     </BarChart>

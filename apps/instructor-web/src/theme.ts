@@ -1,3 +1,4 @@
+import { markUrl } from "../../../packages/shared/brand";
 import { useSyncExternalStore } from "react";
 import {
   floatingShadow,
@@ -35,6 +36,9 @@ function update() {
         ? "dark"
         : "light"
       : preference;
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (icon)
+    icon.href = root.dataset.theme === "dark" ? markUrl.dark : markUrl.light;
   for (const value of spacing)
     root.style.setProperty("--space-" + value / 4, value + "px");
   for (const [key, value] of Object.entries(sizes))

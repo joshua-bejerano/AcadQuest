@@ -1,3 +1,4 @@
+import { markUrl } from "../../packages/shared/brand.ts";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Page } from "./src/routes/routes.ts";
@@ -28,7 +29,11 @@ export function renderDocument(
             name: "viewport",
             content: "width=device-width,initial-scale=1",
           }),
-          h("link", { rel: "icon", href: "data:," }),
+          h("link", {
+            rel: "icon",
+            type: "image/svg+xml",
+            href: markUrl.light,
+          }),
           h("title", null, page + " · AcadQuest"),
           entry.css?.map((file) =>
             h("link", { key: file, rel: "stylesheet", href: "/" + file }),

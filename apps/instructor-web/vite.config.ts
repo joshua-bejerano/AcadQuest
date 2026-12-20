@@ -4,6 +4,19 @@ import { builtEntry, renderDocument } from "./document.ts";
 import { resolve } from "node:path";
 export default defineConfig({
   appType: "mpa",
+  resolve: { dedupe: ["react", "react-dom"] },
+  // Prebundle React and its consumers together before serving the first document.
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
+      "lucide-react",
+      "qrcode.react",
+      "recharts",
+    ],
+  },
   plugins: [
     {
       name: "acadquest-documents",

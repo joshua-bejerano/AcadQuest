@@ -1,7 +1,8 @@
 import { DashboardMotion, DashboardPointer } from "./DashboardMotion";
 import { spring } from "./camera";
 import { logoPath, screenWidth, screenHeight } from "./imac";
-import type { colors } from "./design";
+import { blues, darkColors, type colors } from "./design";
+import { mark } from "./brand";
 import type { Parts } from "./Showcase";
 
 // The desktop uses physical screen coordinates. Only the browser's content
@@ -9,23 +10,23 @@ import type { Parts } from "./Showcase";
 const wallpaper = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 408">
 <defs>
   <linearGradient id="sky" x2="70%" y2="100%">
-    <stop stop-color="#393374"/><stop offset=".44" stop-color="#9579ed"/>
-    <stop offset=".74" stop-color="#ffadb4"/><stop offset="1" stop-color="#ff735d"/>
+    <stop stop-color="${blues.midnight}"/><stop offset=".44" stop-color="${blues.ocean}"/>
+    <stop offset=".74" stop-color="${blues.sky}"/><stop offset="1" stop-color="${blues.ice}"/>
   </linearGradient>
   <linearGradient id="wave" x1="0%" y1="95%" x2="40%" y2="0%">
-    <stop stop-color="#101440"/><stop offset=".42" stop-color="#2452bc"/>
-    <stop offset=".85" stop-color="#8adbfb"/><stop offset="1" stop-color="#cbf2ff"/>
+    <stop stop-color="${blues.midnight}"/><stop offset=".42" stop-color="${blues.ocean}"/>
+    <stop offset=".85" stop-color="${blues.sky}"/><stop offset="1" stop-color="${blues.ice}"/>
   </linearGradient>
   <linearGradient id="fold" x2="0%" y2="100%">
-    <stop stop-color="#fd81ac"/><stop offset=".4" stop-color="#ad3b87"/>
-    <stop offset="1" stop-color="#42258b"/>
+    <stop stop-color="${blues.sky}"/><stop offset=".4" stop-color="${blues.azure}"/>
+    <stop offset="1" stop-color="${blues.prussian}"/>
   </linearGradient>
 </defs>
 <path fill="url(#sky)" d="M0 0h720v408H0Z"/>
 <path fill="url(#fold)" d="M0 104C135 13 199 310 440 179S673 153 720 172V408H0Z"/>
 <path fill="url(#wave)" d="M0 135C150 364 514 467 720 191V408H0Z"/>
 <path fill="url(#wave)" d="M0 212C203 431 497 237 720 318V408H0Z"/>
-<path fill="#241b65" opacity=".57" d="M0 302Q93 359 235 334T720 397V408H0Z"/>
+<path fill="${blues.midnight}" opacity=".57" d="M0 302Q93 359 235 334T720 397V408H0Z"/>
 </svg>`;
 
 const menuLogo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="333 430 30 36"><path d="${logoPath}" fill="white"/></svg>`;
@@ -189,6 +190,13 @@ export function MacDesktop({
                 w={10}
                 h={9}
                 xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 9"><path fill="none" stroke="${c.muted}" stroke-linecap="round" d="M8 3a3.3 3.3 0 1 0 0 3M8 1v2H6"/></svg>`}
+              />
+            </Box>
+            <Box x={106} y={2} w={8} h={8}>
+              <Vector
+                xml={c.canvas === darkColors.canvas ? mark.dark : mark.light}
+                w={8}
+                h={8}
               />
             </Box>
             <Label x={117} y={2} size={7} color={c.ink}>

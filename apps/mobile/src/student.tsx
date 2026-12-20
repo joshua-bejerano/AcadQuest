@@ -28,6 +28,7 @@ import {
   Skeleton,
   GradeLine,
   RewardLine,
+  BrandMark,
   Row,
   Segments,
   s,
@@ -589,11 +590,13 @@ export function StudentScreen({ page }: { page: Screen }) {
         return group(<Row icon={UserRound} title={user} detail="Student" />);
       case "About":
         return group(
-          <Row
-            icon={GraduationCap}
-            title="AcadQuest"
-            detail={"Student application · " + Constants.expoConfig?.version}
-          />,
+          <View style={[s.row, { padding: 16 }]}>
+            <BrandMark />
+            <View style={s.fill}>
+              <Text style={s.label}>AcadQuest</Text>
+              {note("Student application · " + Constants.expoConfig?.version)}
+            </View>
+          </View>,
         );
       case "Profile":
         return (

@@ -24,6 +24,8 @@ const { app, register } = await import("../apps/server/api.ts");
 const api = app.listen(4193, "127.0.0.1");
 const server = await createServer({
   root: "apps/instructor-web",
+  // A running development server can still be serving its own optimized chunks.
+  cacheDir: "node_modules/.vite-ui",
   server: { host: "127.0.0.1", port: 5193, strictPort: true },
 });
 await server.listen();
@@ -176,7 +178,13 @@ try {
   const demo = page.locator(".authBackdrop .previewStage");
   await page.locator('.authBackdrop [data-visible="true"]').waitFor();
   assert.equal(
-    await demo.locator("img:not(.cover, .navArt, .art), video, iframe").count(),
+    await demo.locator(".brand img").getAttribute("src"),
+    await page.locator('link[rel="icon"]').getAttribute("href"),
+  );
+  assert.equal(
+    await demo
+      .locator("img:not(.cover, .navArt, .art, .brand img), video, iframe")
+      .count(),
     0,
   );
   assert.equal(await demo.locator('[data-layer="phone"]').count(), 0);

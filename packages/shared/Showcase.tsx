@@ -2,7 +2,8 @@ import type { DesktopProps } from "./DashboardMotion";
 import { MacDesktop } from "./MacDesktop";
 import { assessmentCamera, desktopCamera, spring } from "./camera";
 import type { ComponentType, ReactNode } from "react";
-import type { colors } from "./design";
+import { blues, darkColors, type colors } from "./design";
+import { mark } from "./brand";
 import {
   chassis,
   displayHeight,
@@ -14,8 +15,7 @@ import {
 } from "./phone";
 import * as imac from "./imac";
 
-const shadow =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" preserveAspectRatio="none"><defs><radialGradient id="shade"><stop stop-color="#220817" stop-opacity=".32"/><stop offset="1" stop-color="#220817" stop-opacity="0"/></radialGradient></defs><ellipse cx="150" cy="16" rx="150" ry="16" fill="url(#shade)"/></svg>';
+const shadow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" preserveAspectRatio="none"><defs><radialGradient id="shade"><stop stop-color="${blues.midnight}" stop-opacity=".32"/><stop offset="1" stop-color="${blues.midnight}" stop-opacity="0"/></radialGradient></defs><ellipse cx="150" cy="16" rx="150" ry="16" fill="url(#shade)"/></svg>`;
 
 export const duration = 24;
 export const assessmentDuration = 18;
@@ -236,6 +236,13 @@ export function createShowcase({
       <>
         {icon(16, 54, "ChevronLeft", 23, c.ink)}
         {text(54, 52, value, 21, true)}
+        <Box x={300} y={51} w={28} h={28}>
+          <Vector
+            xml={c.canvas === darkColors.canvas ? mark.dark : mark.light}
+            w={28}
+            h={28}
+          />
+        </Box>
         <Box y={94} w={346} h={1} fill={c.line} />
       </>
     );

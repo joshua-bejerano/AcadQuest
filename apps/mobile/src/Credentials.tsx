@@ -10,7 +10,6 @@ import {
   Eye,
   EyeOff,
   UserRound,
-  GraduationCap,
 } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -20,7 +19,7 @@ import {
 } from "../../../packages/shared/design";
 import { credentialIssue } from "../../../packages/shared/recordFields";
 import { Text } from "../Type";
-import { palette as c, s } from "../ui";
+import { BrandMark, palette as c, s } from "../ui";
 import { api, SessionContext } from "./session";
 import { Button } from "./controls";
 export function Credentials() {
@@ -58,7 +57,7 @@ export function Credentials() {
           ]}
         >
           <View style={[s.row, { gap: 8, flexShrink: 1 }]}>
-            <GraduationCap color={c.primary} size={30} />
+            <BrandMark />
             <Text style={[s.title, { fontSize: 25, color: c.primary }]}>
               AcadQuest
             </Text>
