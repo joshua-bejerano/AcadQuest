@@ -1,0 +1,402 @@
+import { Sheet, usePrompt } from "./Sheet";
+import { WebView } from "react-native-webview";
+import { useContext, useState } from "react";
+import { ActivityIndicator, Modal, ScrollView, View } from "react-native";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import {
+  FileText,
+  FileType2,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+} from "lucide-react-native";
+import { useLessonFile } from "../../../packages/shared/useLessonFile";
+import { lessonMime } from "../../../packages/shared/documents";
+import type { Room } from "../../../packages/shared";
+import { api, SessionContext } from "./session";
+import { HeaderButton, PageHeader, StickyHeader } from "./Headers";
+import { Text } from "../Type";
+import { palette as c, s } from "../ui";
+import { Button } from "./controls";
+
+import { windowLabel } from "../../../packages/shared/access";
+import { lessonAccept } from "../../../packages/shared/documents";
+import { withFile } from "../../../packages/shared/uploads";
+import { chooseFile } from "./upload";
+type Document = { file: string; fileName: string; supplement?: string };
+export function LessonDocument({
+  room,
+  lesson,
+  complete,
+  refresh,
+  busy,
+  message,
+}: {
+  room: Room;
+  lesson: Room["lessons"][number];
+  refresh?: () => Promise<void>;
+  complete?: () => void;
+  busy?: boolean;
+  message?: string;
+}) {
+  const [notify, prompt] = usePrompt();
+  const [current, select] = useState<number>();
+  const [saving, save] = useState(false);
+  const path = "files/" + room.id + "/" + lesson.id;
+  const docs: Document[] = lesson.file
+    ? [
+        { file: lesson.file, fileName: lesson.fileName || "lesson.pdf" },
+        ...(lesson.supplements || []).map((x) => ({
+          ...x,
+          supplement: x.file,
+        })),
+      ]
+    : [];
+  async function manage(removeDocument?: string) {
+    if (!refresh || saving) return;
+    save(true);
+    try {
+      if (removeDocument)
+        await api.call(path, { removeDocument, removeFile: true });
+      else {
+        const file = await chooseFile(false, lessonAccept);
+        if (!file) return;
+        await api.call(
+          path,
+          withFile({ addDocument: true }, file, () => {}),
+        );
+      }
+      await refresh();
+    } catch (e) {
+      notify("Unable to update materials", (e as Error).message);
+    } finally {
+      save(false);
+    }
+  }
+  async function share(item: Document) {
+    if (saving) return;
+    save(true);
+    const name = item.fileName;
+    const file = new File(
+      Paths.cache,
+      Date.now() + "-" + name.replace(/[^a-z0-9._-]/gi, "-"),
+    );
+    try {
+      if (!(await Sharing.isAvailableAsync()))
+        throw Error("File sharing is unavailable on this device.");
+      await File.downloadFileAsync(
+        (await api.call(path, { supplement: item.supplement })).url,
+        file,
+      );
+      await Sharing.shareAsync(file.uri, {
+        mimeType: /\.docx$/i.test(name) ? lessonMime : "application/pdf",
+        dialogTitle: "Save lesson document",
+      });
+    } catch (e) {
+      notify("Download failed", (e as Error).message);
+    } finally {
+      save(false);
+      if (file.exists) file.delete();
+    }
+  }
+  const back = () =>
+    router.canGoBack()
+      ? router.back()
+      : router.replace(complete ? "/classes" : "/instructor/classes");
+
+  return (
+    <SafeAreaView style={[s.fill, { backgroundColor: c.canvas }]}>
+      <StickyHeader>
+        <PageHeader title="Lesson" back={back} />
+      </StickyHeader>
+      <ScrollView contentContainerStyle={[s.page, { paddingTop: 24, gap: 24 }]}>
+        <View style={{ gap: 12 }}>
+          <Text style={[s.label, { color: c.primary }]}>{room.name}</Text>
+          <Text
+            selectable
+            accessibilityRole="header"
+            style={[s.title, { lineHeight: 34 }]}
+          >
+            {lesson.title}
+          </Text>
+          <Text style={s.note}>
+            {[
+              lesson.term,
+              windowLabel(lesson),
+              complete && lesson.done.length ? "Completed" : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+        </View>
+        {!!lesson.body.trim() && (
+          <View style={{ gap: 12 }}>
+            {lesson.body.split(/```/).map((part, i) =>
+              part.trim() ? (
+                <Text
+                  key={i}
+                  selectable
+                  style={[
+                    s.body,
+                    { lineHeight: 26 },
+                    i % 2 === 1 && {
+                      fontFamily: "monospace",
+                      backgroundColor: c.surface,
+                      padding: 16,
+                    },
+                  ]}
+                >
+                  {part.trim()}
+                </Text>
+              ) : null,
+            )}
+          </View>
+        )}
+        <View
+          style={{
+            borderTopWidth: 1,
+            borderColor: c.line,
+            gap: 12,
+            paddingTop: 8,
+          }}
+        >
+          <Text accessibilityRole="header" style={s.heading}>
+            Learning materials
+          </Text>
+          {!docs.length && <Text style={s.note}>No documents available.</Text>}
+          {docs.map((item, i) => {
+            const word = /\.docx$/i.test(item.fileName);
+            const Icon = word ? FileType2 : FileText;
+            return (
+              <View
+                key={item.file}
+                style={{
+                  gap: 12,
+                  paddingVertical: 10,
+                  borderBottomWidth: 0.5,
+                  borderColor: c.line,
+                }}
+              >
+                <View style={s.row}>
+                  <View
+                    style={{
+                      padding: 11,
+                      borderRadius: 12,
+                      backgroundColor: word ? c.wordSurface : c.pdfSurface,
+                    }}
+                  >
+                    <Icon size={22} color={word ? c.wordInk : c.pdfInk} />
+                  </View>
+                  <View style={[s.fill, { gap: 4 }]}>
+                    <Text selectable style={[s.label, { lineHeight: 22 }]}>
+                      {item.fileName}
+                    </Text>
+                    <Text style={s.note}>
+                      {word ? "Word document" : "PDF document"}
+                    </Text>
+                  </View>
+                  {refresh && item.supplement && (
+                    <HeaderButton
+                      icon={Trash2}
+                      label={"Remove " + item.fileName}
+                      action={() =>
+                        notify("Remove document?", item.fileName, [
+                          { text: "Cancel" },
+                          {
+                            text: "Remove",
+                            style: "destructive",
+                            onPress: () => void manage(item.supplement),
+                          },
+                        ])
+                      }
+                    />
+                  )}
+                </View>
+                <View style={[s.row, { flexWrap: "wrap" }]}>
+                  <Button label="Preview" primary onPress={() => select(i)} />
+                  <Button
+                    label="Download"
+                    icon={Download}
+                    disabled={saving}
+                    onPress={() => void share(item)}
+                  />
+                </View>
+              </View>
+            );
+          })}
+          {refresh && (
+            <Button
+              label="Add PDF or DOCX"
+              disabled={saving}
+              onPress={() => void manage()}
+            />
+          )}
+          {saving && <ActivityIndicator color={c.primary} />}
+        </View>
+        {!!message && (
+          <Text accessibilityRole="alert" style={{ color: c.danger }}>
+            {message}
+          </Text>
+        )}
+        {complete && !lesson.done.length && (
+          <Button label="Mark complete" disabled={busy} onPress={complete} />
+        )}
+      </ScrollView>
+      {current === undefined && prompt && <Sheet {...prompt} />}
+      {current !== undefined && docs[current] && (
+        <Modal
+          visible
+          onRequestClose={() => select(undefined)}
+          supportedOrientations={["portrait", "landscape"]}
+        >
+          <Reader
+            key={docs[current].file}
+            room={room.id}
+            lesson={lesson.id}
+            item={docs[current]}
+            index={current}
+            count={docs.length}
+            select={select}
+            saving={saving}
+            share={() => share(docs[current])}
+          />
+          {prompt && <Sheet {...prompt} />}
+        </Modal>
+      )}
+    </SafeAreaView>
+  );
+}
+function Reader({
+  room,
+  lesson,
+  item,
+  index,
+  count,
+  select,
+  saving,
+  share,
+}: {
+  room: string;
+  lesson: string;
+  item: Document;
+  index: number;
+  count: number;
+  select: (index?: number) => void;
+  saving: boolean;
+  share: () => Promise<void>;
+}) {
+  const { appearance } = useContext(SessionContext)!;
+  const { url, error, reload } = useLessonFile(
+    api.call,
+    room,
+    lesson,
+    item.file,
+    appearance,
+    item.supplement,
+  );
+  const [expanded, expand] = useState(false),
+    [failed, fail] = useState(false);
+  return (
+    <SafeAreaView style={[s.fill, { backgroundColor: c.canvas }]}>
+      {(!expanded || failed || error || !url) && (
+        <StickyHeader>
+          <PageHeader
+            back={() => select()}
+            title={
+              count > 1
+                ? index + 1 + " / " + count + " · " + item.fileName
+                : item.fileName
+            }
+          >
+            {index > 0 && (
+              <HeaderButton
+                label="Previous document"
+                icon={ChevronLeft}
+                action={() => select(index - 1)}
+              />
+            )}
+            {index < count - 1 && (
+              <HeaderButton
+                label="Next document"
+                icon={ChevronRight}
+                action={() => select(index + 1)}
+              />
+            )}
+          </PageHeader>
+        </StickyHeader>
+      )}
+      {error || failed ? (
+        <View style={[s.fill, { padding: 20, gap: 12 }]}>
+          <Text accessibilityRole="alert" style={{ color: c.danger }}>
+            {error || "Unable to load the document."}
+          </Text>
+          <Button
+            label="Retry document"
+            onPress={() => {
+              fail(false);
+              reload();
+            }}
+          />
+          {expanded && (
+            <Button label="Exit full screen" onPress={() => expand(false)} />
+          )}
+        </View>
+      ) : !url ? (
+        <View
+          style={[
+            s.fill,
+            { alignItems: "center", justifyContent: "center", gap: 12 },
+          ]}
+        >
+          <ActivityIndicator color={c.primary} />
+          <Text style={s.note}>Loading lesson document…</Text>
+        </View>
+      ) : (
+        <View style={s.fill}>
+          <WebView
+            key={url}
+            source={{ uri: url }}
+            style={[s.fill, { backgroundColor: c.canvas }]}
+            startInLoadingState
+            renderLoading={() => (
+              <View
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  backgroundColor: c.canvas,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 12,
+                }}
+              >
+                <ActivityIndicator color={c.primary} />
+                <Text style={s.note}>Opening document…</Text>
+              </View>
+            )}
+            onContentProcessDidTerminate={() => fail(true)}
+            onRenderProcessGone={() => fail(true)}
+            allowFileAccess={false}
+            setSupportMultipleWindows={false}
+            domStorageEnabled={false}
+            bounces={false}
+            onShouldStartLoadWithRequest={(request) =>
+              request.url === url || request.url === "about:blank"
+            }
+            onError={() => fail(true)}
+            onHttpError={() => fail(true)}
+            onMessage={({ nativeEvent: { data } }) => {
+              if (data === "fullscreen") expand((v) => !v);
+              if (data === "download") void share();
+              if (data === "retry") reload();
+            }}
+          />
+        </View>
+      )}
+      {saving && <Text style={s.note}>Preparing download…</Text>}
+    </SafeAreaView>
+  );
+}

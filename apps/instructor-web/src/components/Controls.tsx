@@ -1,0 +1,188 @@
+import React, { useRef, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { TriangleAlert, X } from "lucide-react";
+export const DismissDialog = React.createContext<(() => void) | null>(null);
+export function Dialog({
+  title,
+  close,
+  children,
+  describedBy,
+}: {
+  title: string;
+  close: () => void;
+  children: React.ReactNode;
+  describedBy?: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const trigger = document.activeElement;
+    el.showModal();
+    // React autofocus runs while the dialog is still hidden.
+    el.querySelector<HTMLButtonElement>("[data-safe-focus]")?.focus();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (el.querySelector("form[data-dirty]")) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      el.close();
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
+  }, []);
+  async function dismiss() {
+    if (ref.current?.querySelector('[aria-busy="true"]')) return;
+    if (
+      !ref.current?.querySelector("form[data-dirty]") ||
+      (await confirmDiscard())
+    )
+      close();
+  }
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      aria-describedby={describedBy}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const { left, right, top, bottom } =
+          event.currentTarget.getBoundingClientRect();
+        if (
+          event.clientX < left ||
+          event.clientX > right ||
+          event.clientY < top ||
+          event.clientY > bottom
+        )
+          void dismiss();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+        // Native modal dialogs make the page inert, but keyboard focus can
+        // still leave the document at either end of the tab order.
+        const controls = Array.from(
+          e.currentTarget.querySelectorAll<HTMLElement>(
+            "button, input, select, textarea, a[href], [tabindex]",
+          ),
+        ).filter(
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.matches(":disabled") &&
+            el.getClientRects().length &&
+            getComputedStyle(el).visibility !== "hidden",
+        );
+        const first = controls[0],
+          last = controls.at(-1);
+        if (document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      }}
+      onChange={(e) => {
+        const form = (e.target as HTMLElement).closest("form");
+        if (form) form.dataset.dirty = "true";
+      }}
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+    >
+      <div className="spread">
+        <h2>{title}</h2>
+        <button type="button" aria-label="Close" onClick={dismiss}>
+          <X />
+        </button>
+      </div>
+      <DismissDialog.Provider value={dismiss}>
+        {children}
+      </DismissDialog.Provider>
+    </dialog>
+  );
+}
+// A separate host keeps the underlying form mounted and its focus trap
+// inactive while the confirmation is on the browser's top layer.
+export function confirmAction(
+  title: string,
+  action: string,
+  detail?: string,
+  destructive = false,
+) {
+  return new Promise<boolean>((resolve) => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    function finish(accepted: boolean) {
+      root.unmount();
+      host.remove();
+      resolve(accepted);
+    }
+    root.render(
+      <Dialog
+        title={title}
+        close={() => finish(false)}
+        describedBy={detail ? "confirm-detail" : undefined}
+      >
+        <div className="confirmContent">
+          {detail && (
+            <div
+              className={`confirmNote${destructive ? " danger" : ""}`}
+              id="confirm-detail"
+              role="alert"
+            >
+              {destructive && <TriangleAlert size={20} strokeWidth={2} />}
+              <div>
+                <p>{detail}</p>
+                {destructive && (
+                  <p className="confirmPermanent">This can't be undone.</p>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="confirmActions">
+            <button
+              type="button"
+              data-safe-focus={destructive || undefined}
+              onClick={() => finish(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={destructive ? "primary danger" : "primary"}
+              onClick={() => finish(true)}
+            >
+              {action}
+            </button>
+          </div>
+        </div>
+      </Dialog>,
+    );
+  });
+}
+export const confirmDiscard = () =>
+  confirmAction(
+    "Discard unsaved changes?",
+    "Discard",
+    "Your edits will be lost.",
+  );
+
+export function Segments({
+  options,
+  current,
+  set,
+}: {
+  options: string[];
+  current: string;
+  set: (x: string) => void;
+}) {
+  return (
+    <div className="segments">
+      {options.map((x) => (
+        <button key={x} aria-pressed={x === current} onClick={() => set(x)}>
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+}

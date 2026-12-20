@@ -1,0 +1,270 @@
+import React from "react";
+import { credentialIssue } from "../../../../../packages/shared/recordFields";
+import { api } from "../../services/api";
+import { confirmDiscard, Segments } from "../../components/Controls";
+export function SettingsPage({
+  account,
+  profile,
+  run,
+  collapsed,
+  collapse,
+  savingNav,
+  setModal,
+  busy,
+  reviewCount,
+  dirty,
+}: {
+  account: React.ReactNode;
+  profile: {
+    compact: boolean;
+    appearance: "system" | "light" | "dark";
+    version: number;
+    name: string;
+    email: string;
+  };
+  run: (fn: () => Promise<unknown>) => Promise<void>;
+  collapsed: boolean;
+  savingNav: boolean;
+  collapse: (v: boolean) => void;
+  setModal: (x: string) => void;
+  busy: boolean;
+  reviewCount: number;
+  dirty: React.MutableRefObject<boolean>;
+}) {
+  const [issue, setIssue] = React.useState("");
+  const [passwordIssue, setPasswordIssue] = React.useState("");
+  const [passwordStatus, setPasswordStatus] = React.useState("");
+  const nameDirty = React.useRef(false);
+  const passwordDirty = React.useRef(false);
+  return (
+    <div className="duo">
+      <section className="panel settings">
+        <h2>Personal information</h2>
+        {account}
+        <form
+          key={profile.version}
+          noValidate
+          onChange={() => {
+            nameDirty.current = true;
+            dirty.current = true;
+          }}
+          onReset={async (e) => {
+            if (nameDirty.current) {
+              e.preventDefault();
+              const form = e.currentTarget;
+              if (!(await confirmDiscard())) return;
+              nameDirty.current = false;
+              form.reset();
+              return;
+            }
+            setIssue("");
+            nameDirty.current = false;
+            dirty.current = passwordDirty.current;
+          }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const input = e.currentTarget.elements.namedItem(
+              "name",
+            ) as HTMLInputElement;
+            const problem = credentialIssue("name", input.value);
+            setIssue(problem);
+            if (problem) {
+              input.focus();
+              return;
+            }
+            const name = input.value.trim();
+            void run(() =>
+              api
+                .call("settings", {
+                  name,
+                  version: profile.version,
+                })
+                .then(() => {
+                  nameDirty.current = false;
+                  dirty.current = passwordDirty.current;
+                }),
+            );
+          }}
+        >
+          <label>
+            <span>
+              Full name <span aria-hidden="true">*</span>
+            </span>
+            <input
+              name="name"
+              required
+              aria-label="Full name"
+              aria-invalid={!!issue}
+              aria-describedby={issue ? "name-error" : undefined}
+              onBlur={(e) => setIssue(credentialIssue("name", e.target.value))}
+              onChange={(e) => {
+                if (issue) setIssue(credentialIssue("name", e.target.value));
+              }}
+              maxLength={100}
+              defaultValue={profile.name}
+            />
+            {issue && (
+              <small role="alert" id="name-error">
+                {issue}
+              </small>
+            )}
+          </label>
+          <label>
+            Email
+            <input readOnly value={profile.email} />
+          </label>
+          <div className="formActions">
+            <button type="reset" className="link" disabled={busy}>
+              Cancel
+            </button>
+            <button className="primary" disabled={busy}>
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
+        <section className="settingsSubsection">
+          <h2>Change password</h2>
+          <p>Verify your current password before choosing a new one.</p>
+          <form
+            noValidate
+            onChange={() => {
+              passwordDirty.current = true;
+              dirty.current = true;
+              setPasswordStatus("");
+            }}
+            onReset={() => {
+              setPasswordIssue("");
+              setPasswordStatus("");
+              passwordDirty.current = false;
+              dirty.current = nameDirty.current;
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (busy) return;
+              const form = e.currentTarget;
+              const currentPassword = (
+                form.elements.namedItem("currentPassword") as HTMLInputElement
+              ).value;
+              const newPassword = (
+                form.elements.namedItem("newPassword") as HTMLInputElement
+              ).value;
+              const confirmation = (
+                form.elements.namedItem("confirmPassword") as HTMLInputElement
+              ).value;
+              const problem = !currentPassword
+                ? "Enter your current password."
+                : credentialIssue("password", newPassword) ||
+                  (newPassword === currentPassword
+                    ? "Choose a new password different from your current password."
+                    : confirmation !== newPassword
+                      ? "Passwords do not match."
+                      : "");
+              setPasswordIssue(problem);
+              if (problem) return;
+              void run(() =>
+                api
+                  .call("password", { currentPassword, newPassword })
+                  .then(() => {
+                    form.reset();
+                    setPasswordStatus("Password updated.");
+                  }),
+              );
+            }}
+          >
+            <label>
+              Current password
+              <input
+                name="currentPassword"
+                type="password"
+                autoComplete="current-password"
+                aria-label="Current password"
+                maxLength={72}
+                required
+                aria-invalid={!!passwordIssue}
+                aria-describedby={passwordIssue ? "password-error" : undefined}
+              />
+            </label>
+            <label>
+              New password
+              <input
+                name="newPassword"
+                type="password"
+                autoComplete="new-password"
+                aria-label="New password"
+                minLength={10}
+                maxLength={72}
+                required
+                aria-invalid={!!passwordIssue}
+                aria-describedby={passwordIssue ? "password-error" : undefined}
+              />
+            </label>
+            <label>
+              Confirm new password
+              <input
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                aria-label="Confirm new password"
+                minLength={10}
+                maxLength={72}
+                aria-invalid={!!passwordIssue}
+                aria-describedby={passwordIssue ? "password-error" : undefined}
+                required
+              />
+            </label>
+            <small>Use at least 10 characters and no more than 72 bytes.</small>
+            {passwordIssue && (
+              <small role="alert" id="password-error">
+                {passwordIssue}
+              </small>
+            )}
+            {passwordStatus && <small role="status">{passwordStatus}</small>}
+            <div className="formActions">
+              <button type="reset" className="link" disabled={busy}>
+                Clear
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Updating…" : "Update password"}
+              </button>
+            </div>
+          </form>
+        </section>
+      </section>
+      <section className="panel">
+        <h2>Preferences</h2>
+        <p>Navigation preferences save automatically.</p>
+        <h3 className="preferenceHeading">Appearance</h3>
+        <p>Choose a theme or follow your device setting.</p>
+        <Segments
+          options={["System", "Light", "Dark"]}
+          current={
+            profile.appearance === "dark"
+              ? "Dark"
+              : profile.appearance === "light"
+                ? "Light"
+                : "System"
+          }
+          set={(value) => {
+            if (busy || profile.appearance === value.toLowerCase()) return;
+            void run(() =>
+              api.call("appearance", { appearance: value.toLowerCase() }),
+            );
+          }}
+        />
+        <button
+          className="line"
+          disabled={savingNav}
+          aria-pressed={collapsed}
+          onClick={() => {
+            collapse(!collapsed);
+          }}
+        >
+          Compact navigation <b>{collapsed ? "On" : "Off"}</b>
+        </button>
+        <button className="line" onClick={() => setModal("Needs review")}>
+          Notifications <b>{reviewCount}</b>
+        </button>
+      </section>
+    </div>
+  );
+}

@@ -1,9 +1,29 @@
+import {
+  credentialIssue,
+  fieldIssue,
+} from "../packages/shared/recordFields.ts";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { wallet } from "../packages/shared/index.ts";
+assert.ok(credentialIssue("email", "name@"));
+assert.ok(credentialIssue("password", "é".repeat(37)));
+assert.equal(credentialIssue("password", "é".repeat(36)), "");
+for (const [key, invalid, valid] of [
+  ["name", "  ", "Algebra"],
+  ["cost", "0", "1"],
+  ["cost", "2.5", "100000"],
+  ["grade", "101", "0"],
+  ["grade", " ", "100"],
+  ["due", "2027-02-29T12:00", "2028-02-29T12:00"],
+  ["semester", "x".repeat(31), ""],
+  ["feedback", " ", "Excellent"],
+]) {
+  assert.ok(fieldIssue(key, invalid));
+  assert.equal(fieldIssue(key, valid), "");
+}
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 try {
   process.env.MONGO_URI = mongo.getUri();
@@ -14,15 +34,29 @@ try {
     const b = { name, email: name + "@example.org", password: randomUUID() };
     if (teacher) await register(b, true);
     else await api.post("/api/v1/register").send(b).expect(200);
-    const { body } = await api.post("/api/v1/login").send(b).expect(200);
+    const { body } = await api
+      .post("/api/v1/login")
+      .send({ ...b, mobile: !teacher })
+      .expect(200);
     return {
       id: body.id,
+      password: b.password,
+      refresh: body.refresh,
+      token: body.token,
       post: (path: string, data = {}, status = 200) =>
         api
           .post("/api/v1/rooms" + path)
           .set("Authorization", "Bearer " + body.token)
           .send(data)
           .expect(status),
+      file: (path: string, data: object, bytes: Buffer, filename: string) => {
+        const upload = api
+          .post("/api/v1/rooms" + path)
+          .set("Authorization", "Bearer " + body.token);
+        return upload
+          .field("payload", JSON.stringify(data))
+          .attach("file", bytes, filename);
+      },
       rooms: async () =>
         (
           await api
@@ -36,6 +70,73 @@ try {
     students = await Promise.all(
       Array.from({ length: 10 }, (_, i) => account("student" + i)),
     );
+  const securityAccount = students[0],
+    securityHeaders = {
+      Authorization: "Bearer " + securityAccount.token,
+    },
+    updatedPassword = "AcadQuest-" + randomUUID();
+  await api
+    .post("/api/v1/password")
+    .set(securityHeaders)
+    .send({
+      currentPassword: "incorrect password",
+      newPassword: updatedPassword,
+    })
+    .expect(400);
+  await api
+    .post("/api/v1/password")
+    .set(securityHeaders)
+    .send({
+      currentPassword: securityAccount.password,
+      newPassword: "short",
+    })
+    .expect(400);
+  await api
+    .post("/api/v1/appearance")
+    .set(securityHeaders)
+    .send({ appearance: "dark" })
+    .expect(200);
+  const secondarySession = await api
+    .post("/api/v1/login")
+    .send({
+      email: "student0@example.org",
+      password: securityAccount.password,
+      mobile: true,
+    })
+    .expect(200);
+  assert.equal(secondarySession.body.appearance, "dark");
+  await api
+    .post("/api/v1/password")
+    .set(securityHeaders)
+    .send({
+      currentPassword: securityAccount.password,
+      newPassword: updatedPassword,
+    })
+    .expect(200);
+  await api
+    .get("/api/v1/rooms")
+    .set(securityHeaders)
+    .expect(200);
+  await api
+    .get("/api/v1/rooms")
+    .set("Authorization", "Bearer " + secondarySession.body.token)
+    .expect(401);
+  await api
+    .post("/api/v1/login")
+    .send({
+      email: "student0@example.org",
+      password: securityAccount.password,
+      mobile: true,
+    })
+    .expect(400);
+  await api
+    .post("/api/v1/login")
+    .send({
+      email: "student0@example.org",
+      password: updatedPassword,
+      mobile: true,
+    })
+    .expect(200);
   for (let run = 0; run < 2; run++) {
     await t.post("", { name: "Science " + run });
     const room = (await t.rooms()).find(
@@ -45,17 +146,45 @@ try {
       read = async () =>
         (await t.rooms()).find((r: { id: string }) => r.id === room.id);
     await students[0].post(path + "reward", { title: "Fake", cost: 1 }, 400);
+    await t.post(path + "reward", { title: "Bad cost", cost: true }, 400);
+    await t.post(
+      path + "activity",
+      { title: "Invalid date", due: Number.MAX_SAFE_INTEGER },
+      400,
+    );
     for (const s of students) {
       await s.post("/" + room.code + "/join");
+      assert.match(
+        (await s.post("/" + room.code + "/join", {}, 400)).body.error,
+        /awaiting approval/,
+      );
       await t.post(path + "approveStudent", { id: s.id });
     }
-    await t.post(path + "lesson", { title: "Reading", body: "Read this" });
+    const pdf = Buffer.from("%PDF-1.7\n%%EOF");
+    await t.post(path + "lesson", { title: "Reading", body: "Read this" }, 400);
+    await t.file(path + "lesson", { title: "Reading", body: "Read this" }, pdf, "reading.pdf").expect(200);
     await students[0].post(path + "complete", {
       id: (await read()).lessons[0].id,
     });
     await t.post(path + "activity", { title: "Write" });
     const task = (await read()).tasks[0].id;
     await students[0].post(path + "turnIn", { id: task, text: "Answer" });
+    await students[0].post(
+      path + "updateActivity",
+      { id: task, title: "Changed" },
+      400,
+    );
+    await t.post(path + "updateActivity", {
+      id: task,
+      title: "Write a reflection",
+      term: "Final",
+    });
+    assert.equal((await read()).tasks[0].title, "Write a reflection");
+    await t.post(
+      path + "grade",
+      { id: task, student: students[0].id, grade: " ", feedback: "Example" },
+      400,
+    );
     await t.post(path + "grade", {
       id: task,
       student: students[0].id,
@@ -95,6 +224,23 @@ try {
       s = students[0];
     await s.post(path + "request", { id: reward.id });
     await s.post(path + "request", { id: reward.id }, 400);
+    await s.post(
+      path + "updateReward",
+      { id: reward.id, title: "Free", cost: 1 },
+      400,
+    );
+    await t.post(
+      path + "updateReward",
+      { id: reward.id, title: "Longer extension", cost: 0 },
+      400,
+    );
+    await t.post(path + "updateReward", {
+      id: reward.id,
+      title: "Longer extension",
+      cost: 2,
+    });
+    assert.equal((await read()).rewards[0].cost, 2);
+    assert.equal((await read()).claims[0].cost, 1);
     assert.equal(wallet(await read(), s.id).reserved, 1);
     await t.post(path + "approve", { id: (await read()).claims[0].id });
     const c = (await read()).claims[0];
@@ -103,12 +249,24 @@ try {
     assert.equal(wallet(await read(), s.id).available, 0);
     console.log("API cycle passed", run + 1);
   }
+  const savedStudentRooms = await students[0].rooms();
   await mongoose.disconnect();
   await mongo.servers[0].stop({ doCleanup: false });
   await mongo.servers[0].start(true);
   await mongoose.connect(mongo.getUri());
   assert.equal((await t.rooms()).length, 2);
-  console.log("Database restart passed");
+  const { body: restored } = await api
+    .post("/api/v1/refresh")
+    .send({ mobile: true, refresh: students[0].refresh })
+    .expect(200);
+  assert.equal(restored.id, students[0].id);
+  assert.ok(restored.refresh && restored.refresh !== students[0].refresh);
+  const result = await api
+    .get("/api/v1/rooms")
+    .set("Authorization", "Bearer " + restored.token)
+    .expect(200);
+  assert.deepEqual(result.body, savedStudentRooms);
+  console.log("Database restart and mobile session restoration passed");
 } finally {
   await mongoose.disconnect();
   await mongo.stop();

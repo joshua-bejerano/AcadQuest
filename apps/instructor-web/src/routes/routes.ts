@@ -1,0 +1,77 @@
+import {
+  recordSection,
+  type RecordLink,
+} from "../../../../packages/shared/search.ts";
+
+export const routes = {
+  Landing: "/",
+  Login: "/login",
+  Dashboard: "/dashboard",
+  Classes: "/classes",
+  Classroom: "/classes/:id",
+  Lessons: "/lessons",
+  "New lesson": "/lessons/new",
+  "Lesson viewer": "/lessons/:id",
+  "Lesson editor": "/lessons/:id/edit",
+  Assessments: "/assessments",
+  "Question Banks": "/question-banks",
+  "Create assessment": "/assessments/new",
+  "Assessment editor": "/assessments/:id/edit",
+  "Assessment results": "/assessments/:id/results",
+  Activities: "/activities",
+  Submissions: "/activities/:id/submissions",
+  Students: "/students",
+  Attendance: "/attendance",
+  Grades: "/grades",
+  Rewards: "/rewards",
+  "Redemption requests": "/rewards/redemptions",
+  Settings: "/settings",
+  About: "/about",
+  Support: "/support",
+  Privacy: "/privacy",
+  Terms: "/terms",
+} as const;
+export type Page = keyof typeof routes;
+export const names = Object.keys(routes) as Page[];
+export function resolvePage(path: string) {
+  for (const page of names) {
+    const match = path.match(
+      new RegExp("^" + routes[page].replace(":id", "([a-zA-Z0-9-]+)") + "/?$"),
+    );
+    if (match) return { page, id: match[1] };
+  }
+}
+export function href(page: string, room?: string, id?: string, q?: string) {
+  if (!Object.hasOwn(routes, page)) return routes.Dashboard;
+  const path = routes[page as Page].replace(
+    ":id",
+    encodeURIComponent(id || room || ""),
+  );
+  const params = new URLSearchParams();
+  if (room && page !== "Classroom") params.set("class", room);
+  if (q) params.set("q", q);
+  return path + (params.size ? "?" + params : "");
+}
+export function param(key: string, value: string) {
+  const url = new URL(location.href);
+  if (value) url.searchParams.set(key, value);
+  else url.searchParams.delete(key);
+  if (key === "filter" || key === "q") url.searchParams.delete("page");
+  history.replaceState(null, "", url);
+}
+
+export function recordHref(record: RecordLink) {
+  const { room, id, student } = record;
+  const section = recordSection(record);
+  if (!room) return href(section);
+  if (section === "Classes") return href("Classroom", room);
+  if (!id) return href(section, room);
+  if (section === "Lessons") return href("Lesson viewer", room, id);
+  if (section === "Assessments") return href("Assessment results", room, id);
+  if (section === "Activities")
+    return (
+      href("Submissions", room, id) +
+      (student ? "&student=" + encodeURIComponent(student) : "")
+    );
+  return href(section, room) + "&target=" + encodeURIComponent(id);
+}

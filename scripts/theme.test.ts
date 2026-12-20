@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+
+import {
+  colors,
+  darkColors,
+  subjectAbbreviation,
+} from "../packages/shared/design.ts";
+
+for (const [name, expected] of [
+  ["Applied Mathematics · A", "AM"],
+  ["Computer Science", "CS"],
+  ["Introduction to the Arts", "IA"],
+  ["History", "HIS"],
+  ["CS101", "CS101"],
+  ["CS 101", "CS101"],
+  ["  Math 101  ", "M101"],
+  ["Éducation physique", "ÉP"],
+  ["  ", ""],
+])
+  assert.equal(subjectAbbreviation(name), expected);
+
+function luminance(hex: string) {
+  return [1, 3, 5].reduce((total, index, i) => {
+    const v = parseInt(hex.slice(index, index + 2), 16) / 255;
+    const linear = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    return total + linear * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+}
+
+function checkText(text: string, background: string) {
+  const [a, b] = [luminance(text), luminance(background)];
+  const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  assert(ratio >= 4.5, text + " on " + background + " contrast " + ratio);
+}
+
+for (const c of [colors, darkColors]) {
+  for (const fill of [c.primary, c.pressed, c.danger, c.dangerPressed])
+    checkText(c.onPrimary, fill);
+  for (const surface of [c.canvas, c.paper, c.surface, c.selected])
+    for (const text of [
+      c.ink,
+      c.muted,
+      c.placeholder,
+      c.primary,
+      c.pressed,
+      c.danger,
+      c.positive,
+      c.warning,
+    ])
+      checkText(text, surface);
+}
+
+const storage = new Map<string, string>([["aq.appearance", "dark"]]);
+const properties = new Map<string, string>();
+const root = {
+  dataset: {} as Record<string, string>,
+  style: {
+    setProperty: (name: string, value: string) => properties.set(name, value),
+  },
+};
+let systemIsDark = false;
+let onSystemChange = () => {};
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  },
+});
+Object.defineProperty(globalThis, "window", {
+  configurable: true,
+  value: {
+    matchMedia: () => ({
+      get matches() {
+        return systemIsDark;
+      },
+      addEventListener: (_event: string, listener: () => void) => {
+        onSystemChange = listener;
+      },
+    }),
+  },
+});
+Object.defineProperty(globalThis, "document", {
+  configurable: true,
+  value: { documentElement: root },
+});
+
+const { applyAppearance, currentAppearance } =
+  await import("../apps/instructor-web/src/theme.ts");
+
+assert.equal(currentAppearance(), "dark");
+applyAppearance("dark");
+assert.equal(storage.get("aq.appearance"), "dark");
+assert.equal(root.dataset.theme, "dark");
+assert.equal(properties.get("--canvas"), "#121212");
+assert.equal(properties.get("--on-primary"), "#1B1B1B");
+
+applyAppearance("system");
+systemIsDark = true;
+onSystemChange();
+assert.equal(storage.get("aq.appearance"), "system");
+assert.equal(root.dataset.theme, "dark");
+assert.equal(properties.get("--canvas"), "#121212");
+
+systemIsDark = false;
+onSystemChange();
+assert.equal(root.dataset.theme, "light");
+assert.equal(properties.get("--canvas"), "#FFFFFF");
+
+const { palette, updatePalette } = await import("../apps/mobile/palette.ts");
+const sharedPalette = palette;
+updatePalette("dark", "light");
+assert.equal(palette.ink, "#F7F7F7");
+assert.equal(palette, sharedPalette);
+updatePalette("light", "light");
+assert.equal(palette.ink, "#222222");
+
+const { pdfViewerHtml } = await import("../apps/server/pdf-viewer.ts");
+const darkViewer = pdfViewerHtml("nonce", "dark");
+assert.match(darkViewer, /--canvas:#121212/);
+assert.match(darkViewer, /--ink:#F7F7F7/);
+assert.match(darkViewer, /canvas\{[^}]*background:#fff/);
+const systemViewer = pdfViewerHtml("nonce", "system");
+assert.match(systemViewer, /prefers-color-scheme:dark/);
+
+console.log("Web and mobile theme persistence passed");

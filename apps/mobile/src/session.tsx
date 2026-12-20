@@ -1,0 +1,199 @@
+import React, { useEffect, useState } from "react";
+import Constants from "expo-constants";
+import { AppState, Platform, useColorScheme } from "react-native";
+import * as secure from "expo-secure-store";
+import { client } from "../../../packages/shared/client";
+import type { Room } from "../../../packages/shared/index";
+import type { Appearance } from "../../../packages/shared/design";
+import { apiUrl } from "../api-url";
+import { applyTheme } from "../ui";
+const serverUrl = apiUrl(
+  process.env.EXPO_PUBLIC_API_URL,
+  __DEV__ ? Constants.expoConfig?.hostUri : undefined,
+  Platform.OS,
+  __DEV__,
+);
+export const api = client(serverUrl, {
+  get: () => secure.getItemAsync("refresh"),
+  set: (s) => secure.setItemAsync("refresh", s),
+});
+function useSession() {
+  const systemColor = useColorScheme();
+  const [teacher, setTeacher] = useState(false);
+  const [user, setUser] = useState(""),
+    [appearance, setAppearanceState] = useState<Appearance>("system"),
+    [rooms, setRooms] = useState<Room[]>([]),
+    [selected, selectRoom] = useState(""),
+    [account, setAccount] = useState(""),
+    [busy, wait] = useState(false),
+    [message, say] = useState(""),
+    [loading, load] = useState(true),
+    [status, filter] = useState("All"),
+    [market, switchMarket] = useState("Available");
+  function applyAppearance(value: Appearance) {
+    applyTheme(
+      value,
+      systemColor === "dark"
+        ? "dark"
+        : systemColor === "light"
+          ? "light"
+          : "unspecified",
+    );
+  }
+  function setAppearance(value: Appearance) {
+    setAppearanceState(value);
+    applyAppearance(value);
+    void secure
+      .setItemAsync("appearance", value)
+      .catch(() => say("Could not save your appearance on this device."));
+  }
+  async function restoreAccount(credentials?: object) {
+    const session = await api.login(credentials);
+    setAccount(session.id);
+    selectRoom(
+      (await secure.getItemAsync("class." + session.id).catch(() => null)) ||
+        "",
+    );
+    setTeacher(session.teacher);
+    setUser(session.name);
+    setAppearance(session.appearance ?? "system");
+  }
+  React.useMemo(() => applyAppearance(appearance), [appearance, systemColor]);
+  function select(id: string) {
+    selectRoom(id);
+    if (account && id)
+      void secure
+        .setItemAsync("class." + account, id)
+        .catch(() => say("Could not remember this class on this device."));
+  }
+  const pending = React.useRef(false);
+  const version = React.useRef(0);
+  const teachingRevision = React.useRef(0);
+  async function run(fn: () => Promise<unknown>, after?: () => void) {
+    if (pending.current) return;
+    pending.current = true;
+    version.current++;
+    wait(true);
+    say("");
+    try {
+      await fn();
+      after?.();
+      if (!api.isTeacher()) {
+        try {
+          setRooms(await api.rooms());
+        } catch (e) {
+          if (!after) throw e;
+          say("Saved. Reload to see the latest records.");
+        }
+      }
+    } catch (e) {
+      const message = (e as Error).message;
+      say(
+        __DEV__ &&
+          /fetch failed|network request failed|could not connect|failed to fetch/i.test(
+            message,
+          )
+          ? "Cannot reach " +
+              serverUrl +
+              ". Check that your phone and computer are on the same Wi-Fi and the API is running."
+          : message,
+      );
+    } finally {
+      pending.current = false;
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    void (async () => {
+      try {
+        const stored = await secure.getItemAsync("appearance");
+        if (stored === "system" || stored === "light" || stored === "dark") {
+          applyAppearance(stored);
+          setAppearanceState(stored);
+        }
+        if (await secure.getItemAsync("refresh"))
+          await run(async () => restoreAccount());
+      } catch (e) {
+        say(
+          (e as Error).message || "Could not restore your saved preferences.",
+        );
+      } finally {
+        load(false);
+      }
+    })();
+  }, []);
+
+  // Keep open student screens in sync without interrupting answers or form state.
+  useEffect(() => {
+    if (teacher || !account) return;
+    let live = true,
+      fetching = false;
+    const sync = async () => {
+      if (pending.current || fetching || AppState.currentState !== "active")
+        return;
+      const token = version.current;
+      fetching = true;
+      try {
+        const next = await api.rooms();
+        if (live && token === version.current) setRooms(next);
+      } catch {
+        // Leave in-progress work intact during a temporary loss of connection.
+      } finally {
+        fetching = false;
+      }
+    };
+    const timer = setInterval(sync, 15000);
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void sync();
+    });
+    return () => {
+      live = false;
+      listener.remove();
+      clearInterval(timer);
+    };
+  }, [account, teacher]);
+  async function signOut() {
+    version.current++;
+    await api.logout();
+    setRooms([]);
+    setUser("");
+    setTeacher(false);
+    selectRoom("");
+    setAccount("");
+    say("");
+    filter("All");
+    switchMarket("Available");
+  }
+  return {
+    teachingRevision,
+    teacher,
+    appearance,
+    setAppearance,
+    signOut,
+    user,
+    rooms,
+
+    selected,
+    select,
+    busy,
+    message,
+    say,
+    loading,
+    status,
+    filter,
+    market,
+    switchMarket,
+    run,
+    restoreAccount,
+    updateName: setUser,
+  };
+}
+export const SessionContext = React.createContext<ReturnType<
+  typeof useSession
+> | null>(null);
+export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const value = useSession();
+  return (
+    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+  );
+}

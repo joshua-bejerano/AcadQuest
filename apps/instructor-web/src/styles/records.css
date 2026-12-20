@@ -1,0 +1,574 @@
+select,
+.filterStrip select,
+header select {
+  appearance: none;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 42px;
+  text-overflow: ellipsis;
+}
+.bankWorkspace,
+.records,
+.uploadField,
+.twoFields,
+.pickCounts {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.uploadField {
+  gap: var(--space-2);
+}
+.dropzone,
+.fileInfo,
+.bankTop,
+.bankTools,
+.bankChoices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dropzone {
+  border: 1px dashed var(--strong);
+  padding: 16px;
+  border-radius: 16px;
+}
+.dropzone.dragging {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+.dropzone > div,
+.fileInfo > div {
+  flex: 1 1 130px;
+  overflow-wrap: anywhere;
+}
+.fileInfo {
+  background: var(--surface);
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.fileInfo img {
+  height: 56px;
+  width: 68px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.fileInfo button,
+.bankWorkspace button:has(> svg:only-child):is([aria-label]) {
+  padding: 8px 11px;
+}
+progress {
+  accent-color: var(--primary);
+  width: 100%;
+}
+.dropzone input[hidden] {
+  display: none;
+}
+fieldset:has(.twoFields),
+.bankChoices {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+fieldset:has(.twoFields) legend,
+.bankChoices legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.editor form:has(input[type="datetime-local"]) .editorActions {
+  position: static;
+}
+.editor,
+.editor form,
+.editor fieldset,
+.editor section {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor .panel,
+.editor section,
+.summary b,
+.summary .badge {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.editor .inline label {
+  overflow-wrap: anywhere;
+}
+.bankWorkspace details[open] > summary {
+  margin-bottom: 6px;
+}
+.bankTop label,
+.bankTop select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.twoFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  gap: 12px;
+}
+.twoFields label,
+.bankWorkspace .inline,
+form label {
+  min-width: 0;
+}
+dialog:has(.bankWorkspace) {
+  width: min(900px, 94vw);
+}
+dialog:has(form input[type="datetime-local"]) {
+  width: min(600px, 94vw);
+}
+.bankTop {
+  justify-content: space-between;
+}
+.bankTop select {
+  width: min(270px, 38vw);
+}
+.bankTop .destructive {
+  color: var(--danger);
+}
+.bankChoices label {
+  display: inline-flex;
+  gap: 6px;
+  margin: 0 16px 6px 0;
+  overflow-wrap: anywhere;
+}
+.pickCounts {
+  grid-template-columns: 1fr 140px 140px;
+  border-block: var(--rule);
+  padding-block: 16px;
+  align-items: center;
+}
+.bankTools .localSearch,
+.records .localSearch {
+  max-width: 390px;
+  flex: 1 1 200px;
+}
+.bankTools select {
+  width: auto;
+}
+.records {
+  gap: 12px;
+}
+.table {
+  max-height: min(66vh, 650px);
+  scroll-padding-top: 54px;
+}
+.table table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-4);
+  height: 52px;
+}
+.table thead th,
+.table thead th:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  height: 44px;
+}
+.table thead th:first-child {
+  z-index: 3;
+}
+.table thead button {
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.table thead button svg {
+  width: 14px;
+  height: 14px;
+}
+.table thead [aria-sort="ascending"],
+.table thead [aria-sort="descending"] {
+  color: var(--ink);
+}
+.table tbody button:not(.classLink) {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.table .inline {
+  gap: 8px;
+}
+.table input[type="checkbox"] {
+  vertical-align: middle;
+  margin: 0 8px 0 0;
+}
+.attendancePage .segments {
+  max-width: 100%;
+}
+.attendancePage .filterStrip input {
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: var(--size-detail);
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+.attendancePage .filterStrip select {
+  max-width: 320px;
+  min-width: 0;
+}
+.attendancePage .editorActions[data-long="false"] {
+  position: static;
+}
+.attendancePage .sessionTime {
+  display: none;
+}
+.attendancePage .line {
+  overflow-wrap: anywhere;
+  scroll-margin-bottom: 88px;
+}
+.attendancePage .line:last-child {
+  border-bottom: 0;
+}
+.attendancePage .badge {
+  flex: none;
+  gap: var(--space-2);
+  font-weight: 600;
+  font-size: var(--size-detail);
+}
+.rollChoices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  flex: none;
+}
+.rollChoices button {
+  font-size: var(--size-detail);
+  padding-inline: var(--space-3);
+}
+.rollChoices svg,
+.attendancePage .badge svg {
+  width: 16px;
+  height: 16px;
+}
+.attendancePage [data-status="Present"] {
+  --tone: var(--positive);
+}
+.attendancePage [data-status="Absent"] {
+  --tone: var(--danger);
+}
+.attendancePage [data-status="Late"] {
+  --tone: var(--warning);
+}
+.attendancePage [data-status="Excused"] {
+  --tone: var(--muted);
+}
+.attendancePage .badge,
+.rollChoices button[aria-pressed="true"] {
+  color: var(--tone);
+}
+.rollChoices button[aria-pressed="true"] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 9%, var(--paper));
+}
+@media (max-width: 760px) {
+  .attendancePage .sessionTime {
+    display: inline;
+  }
+  .attendancePage .line:has(.rollChoices) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .attendancePage .segments button {
+    padding-inline: var(--space-2);
+  }
+  .rollChoices {
+    gap: var(--space-1);
+  }
+  .rollChoices button {
+    padding: 6px 0;
+    gap: var(--space-1);
+    font-size: var(--size-caption);
+    flex-direction: column;
+  }
+}
+.table details {
+  padding: 0;
+  border: 0;
+}
+.table summary {
+  min-height: 36px;
+  font-size: var(--size-detail);
+}
+.table summary:after {
+  font-size: 17px;
+}
+.table details p {
+  font-size: var(--size-detail);
+  padding: 6px 0;
+}
+.table td,
+.table tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 34ch;
+}
+.table .badge {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.badge.Available,
+.bankTable details svg {
+  color: var(--positive);
+}
+.bankTable td:nth-child(2) {
+  width: 55%;
+}
+.bankTable details:not([open]) summary {
+  max-height: 3.1em;
+  overflow: hidden;
+}
+.bankTable details[open] {
+  padding-block: 8px;
+}
+.bankTable th:first-child,
+.bankTable td:first-child {
+  width: 48px;
+}
+.table :focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .editorActions {
+    position: static;
+  }
+  .editor fieldset:not(:has(.twoFields)) {
+    padding: 12px;
+  }
+  .editor .stepper .segments {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bankWorkspace {
+    gap: var(--space-4);
+  }
+  .pickCounts {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+  }
+  .pickCounts > div {
+    grid-column: 1/-1;
+  }
+  .bankTop > .inline,
+  .bankTools {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .bankTop select {
+    flex: 1;
+    width: auto;
+    max-width: 100%;
+  }
+  .bankTop > .inline {
+    width: 100%;
+  }
+  .bankWorkspace button {
+    padding: 9px 12px;
+  }
+  .table {
+    max-height: none;
+    overflow: visible;
+  }
+  .table table,
+  .table thead,
+  .table tbody {
+    display: block;
+  }
+  .table thead tr,
+  .table tbody tr {
+    display: flex;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+    align-items: center;
+    border-bottom: var(--rule);
+    padding: 12px 0;
+  }
+  .table thead tr {
+    padding: 4px 0;
+  }
+  .table thead th,
+  .table thead th:first-child,
+  .table tbody th:first-child,
+  .table td,
+  .table tbody th {
+    display: block;
+    position: static;
+    padding: 0;
+    min-height: 0;
+    height: auto;
+    border: none;
+    background: transparent;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .table thead th:not(:has(button, input)) {
+    display: none;
+  }
+  .recordsTable tbody th,
+  .exams td:first-child,
+  .exams td:last-child {
+    width: 100%;
+  }
+  .recordsTable tbody td[data-label]::before,
+  .exams td[data-label]::before {
+    content: attr(data-label) " · ";
+    color: var(--muted);
+    font-size: var(--size-caption);
+  }
+  .table tbody tr:has(.rowMenu) td:last-child::before {
+    display: none;
+  }
+  .table .inline {
+    flex-wrap: wrap;
+  }
+  .bankTable tbody td:first-child,
+  .bankTable thead th:first-child {
+    width: 24px;
+  }
+  .bankTable td:nth-child(2) {
+    width: calc(100% - 40px);
+  }
+  .bankTable td:last-child {
+    margin-left: auto;
+  }
+  .table tbody button:not(.classLink) {
+    min-height: var(--size-control);
+  }
+  .table thead button {
+    max-width: 100%;
+    min-height: 40px;
+  }
+}
+@media (max-width: 480px) {
+  .bankTop .inline > svg {
+    display: none;
+  }
+  .bankTop select {
+    flex: 1;
+    width: 0;
+  }
+  .bankTop .wrap {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+  }
+  .bankTop .wrap button {
+    font-size: var(--size-caption);
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .bankTop .wrap svg {
+    display: none;
+  }
+  .bankTools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bankTools input[type="search"] {
+    font-size: var(--size-detail);
+    padding-inline: 10px;
+  }
+  .bankTools select {
+    font-size: var(--size-detail);
+    max-width: 125px;
+  }
+  .dropzone {
+    padding: 12px;
+  }
+  .dropzone button {
+    width: 100%;
+  }
+  .bankWorkspace .formActions {
+    gap: 8px;
+  }
+  .bankWorkspace .formActions button {
+    width: 100%;
+  }
+}
+
+.materialHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: var(--rule);
+  padding-top: 16px;
+}
+.materialHeading svg {
+  flex: none;
+  color: var(--primary);
+}
+.materialHeading small {
+  display: block;
+}
+.titleRow h1,
+.materialHeading,
+.activityRecord,
+.activityRecord button,
+.lessonDescriptionFull,
+.fileInfo {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  white-space: normal;
+}
+.activityBrief,
+.activityRecord .submissionReview {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  align-items: start;
+  padding-block: 18px;
+  border-block: var(--rule);
+  margin-block: 16px;
+}
+.activityRecord .submissionReview {
+  border-top: 0;
+  margin: 0;
+}
+.activityRecord p,
+.lessonDescriptionFull {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  max-width: 76ch;
+}
+.activityRecord > h3 {
+  margin: 24px 0 12px;
+}
+.activityBrief h3 {
+  margin: 8px 0 0;
+}
+.activityRecord > button,
+.activityRecord > a {
+  margin-block: 6px;
+}
+.lessonViewer {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.activityRecord .submissionReview > div {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  justify-items: start;
+}
+@media (min-width: 800px) {
+  .activityRecord .submissionReview {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 32px;
+    justify-items: stretch;
+    padding-block: 24px;
+  }
+}

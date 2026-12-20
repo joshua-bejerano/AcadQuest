@@ -12,5 +12,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npm run build -w apps/instructor-web
-      - run: cd apps/mobile && npx expo export --platform android
+      - run: npm run build
+      - run: cd apps/mobile && npx expo export --platform all
+        env:
+          EXPO_PUBLIC_API_URL: https://classes.example.org

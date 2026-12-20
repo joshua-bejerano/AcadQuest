@@ -4,15 +4,20 @@ export type Question = {
   key: number;
   tie: boolean;
 };
-export type Quiz = {
-  id: string;
-  title: string;
-  end: number;
-  seconds: number;
-  pass: number;
-  questions: Question[];
-  final: boolean;
-};
+export type Quiz = import("./access").Material &
+  import("./access").WindowDates & {
+    questionCount?: number;
+    term?: string;
+    type?: string;
+    start?: number;
+    id: string;
+    title: string;
+    end: number;
+    seconds: number;
+    pass: number;
+    questions: Question[];
+    final: boolean;
+  };
 export type Attempt = {
   student: string;
   quiz: string;
@@ -35,32 +40,62 @@ export type Claim = {
   expires: number;
   record?: string;
 };
+export type ClassSlot = {
+  id: string;
+  day: number;
+  start: string;
+  end: string;
+};
+export type AttendanceStatus = "Present" | "Absent" | "Late" | "Excused";
+export type AttendanceRecord = {
+  id: string;
+  date: string;
+  slot: ClassSlot;
+  marks: { student: string; status: AttendanceStatus }[];
+  updatedAt: number;
+};
 export type Room = {
+  instructor?: string;
+  leaderboard?: { name: string; earned: number; self: boolean }[];
   id: string;
   name: string;
   code: string;
+  year?: string;
+  section?: string;
+  semester?: string;
+  schedule?: ClassSlot[];
+  attendance?: AttendanceRecord[];
   owner: string;
   members: { id: string; name: string; active: boolean }[];
-  lessons: {
-    id: string;
-    title: string;
-    file?: string;
-    body: string;
-    done: string[];
-  }[];
+  lessons: (import("./access").WindowDates &
+    import("./access").Material & {
+      id: string;
+      title: string;
+      file?: string;
+      supplements?: { file: string; fileName: string }[];
+      body: string;
+      term?: string;
+      done: string[];
+    })[];
   quizzes: Quiz[];
   attempts: Attempt[];
-  tasks: {
-    id: string;
-    title: string;
-    work: {
-      student: string;
-      file?: string;
-      text: string;
-      grade?: number;
-      feedback?: string;
-    }[];
-  }[];
+  tasks: (import("./access").WindowDates &
+    import("./access").Material & {
+      id: string;
+      title: string;
+      instructions?: string;
+      criteria?: string;
+      due?: number;
+      term?: string;
+      work: (import("./access").Material & {
+        submitted?: number;
+        student: string;
+        file?: string;
+        text: string;
+        grade?: number;
+        feedback?: string;
+      })[];
+    })[];
   rewards: { id: string; title: string; cost: number }[];
   claims: Claim[];
   ledger: {

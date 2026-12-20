@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from "react";
+import type { Room } from "../../../../../packages/shared";
+import { useLessonFile } from "../../../../../packages/shared/useLessonFile";
+import { api } from "../../services/api";
+import { FileText, FileType2 } from "lucide-react";
+import { currentAppearance } from "../../theme";
+export function LessonViewer({ room, id }: { room: Room; id: string }) {
+  const lesson = room.lessons.find((l) => l.id === id);
+  const [selected, select] = useState("");
+  const extra = lesson?.supplements?.find((x) => x.file === selected);
+  const name = extra?.fileName || lesson?.fileName;
+  const appearance = currentAppearance();
+  const { url, error, reload, download } = useLessonFile(
+    api.call,
+    room.id,
+    id,
+    lesson?.file,
+    appearance,
+    extra?.file,
+  );
+  const [expanded, expand] = useState(false);
+  const [notice, report] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    function onMessage(e: MessageEvent) {
+      if (
+        !url ||
+        e.origin !== new URL(url).origin ||
+        e.source !== frame.current?.contentWindow
+      )
+        return;
+      if (e.data === "fullscreen") expand((v) => !v);
+      if (e.data === "retry") reload();
+      if (e.data === "download")
+        void download()
+          .then((link) => location.assign(link))
+          .catch((e) => report(e.message));
+    }
+    const exit = (e: KeyboardEvent) => {
+      if (e.key === "Escape") expand(false);
+    };
+    window.addEventListener("message", onMessage);
+    window.addEventListener("keydown", exit);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("keydown", exit);
+    };
+  }, [download, reload, url]);
+  if (!lesson)
+    return (
+      <p role="alert">Return to Lessons and choose an available lesson.</p>
+    );
+  return (
+    <section className="lessonViewer">
+      <small>{[room.name, lesson.term].filter(Boolean).join(" · ")}</small>
+      {lesson.body && <p className="lessonDescriptionFull">{lesson.body}</p>}
+      {!!lesson.supplements?.length && (
+        <select
+          aria-label="Learning material"
+          value={extra?.file || ""}
+          onChange={(e) => select(e.target.value)}
+        >
+          <option value="">{lesson.fileName || "Lesson document"}</option>
+          {lesson.supplements.map((f) => (
+            <option key={f.file} value={f.file}>
+              {f.fileName}
+            </option>
+          ))}
+        </select>
+      )}
+      {lesson.file && (
+        <div className="materialHeading">
+          {name?.toLowerCase().endsWith(".docx") ? <FileType2 /> : <FileText />}
+          <div>
+            <strong>{name || "Lesson document"}</strong>
+            <small>
+              {name?.toLowerCase().endsWith(".docx")
+                ? "Word document"
+                : "PDF document"}
+            </small>
+          </div>
+        </div>
+      )}
+      {notice && <small role="alert">{notice}</small>}
+      {!lesson.file ? null : error ? (
+        <div className="documentState" role="alert">
+          {error}
+          <button onClick={reload}>Retry document</button>
+        </div>
+      ) : url ? (
+        <iframe
+          ref={frame}
+          className={"lessonReader" + (expanded ? " expanded" : "")}
+          title={lesson.title}
+          src={url}
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <div className="documentState" role="status">
+          Loading lesson…
+        </div>
+      )}
+    </section>
+  );
+}

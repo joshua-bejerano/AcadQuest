@@ -1,4 +1,10 @@
-import { randomInt, randomUUID } from "node:crypto";
+import {
+  statusOf,
+  type WindowDates,
+  type Material,
+} from "../../packages/shared/access.ts";
+import { attendanceStatuses, slotIssue } from "../../packages/shared/attendance.ts";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   wallet,
@@ -11,7 +17,53 @@ export function check(x: unknown, msg = "Action unavailable"): asserts x {
   if (!x) throw new Invalid(msg);
 }
 const str = z.string().trim().min(1).max(5000),
-  positive = z.coerce.number().int().positive().max(100000);
+  numeric = z.union([z.number(), z.string().trim().min(1)]).transform(Number),
+  positive = numeric.pipe(z.number().int().positive().max(100000)),
+  percentage = numeric.pipe(z.number().min(0).max(100)),
+  deadline = z.number().int().positive().max(8640000000000000).optional();
+export function accessWindow(input: Record<string, unknown>) {
+  const start = deadline.parse(input.start),
+    end = deadline.parse(input.end);
+  check(
+    !start || !end || end > start,
+    "Closing time must be later than opening time.",
+  );
+  return { start, end };
+}
+function activityDates(b: Record<string, unknown>) {
+  const dates = accessWindow(b),
+    due = deadline.parse(b.due);
+  check(
+    !dates.start || !due || due >= dates.start,
+    "Deadline cannot precede opening time.",
+  );
+  const details = z
+    .object({
+      instructions: z.string().trim().max(5000).optional(),
+      criteria: z.string().trim().max(5000).optional(),
+    })
+    .parse(b);
+  return { ...dates, due, ...details };
+}
+export function setVisibility(
+  item: WindowDates & Material,
+  input: Record<string, unknown>,
+) {
+  const hidden = z.boolean().parse(input.hidden);
+  if (input.scope === "file") {
+    check(item.file, "Attachment unavailable.");
+    item.fileHidden = hidden;
+  } else {
+    check(input.scope === "content" && !input.student);
+    item.hidden = hidden;
+  }
+}
+export function checkAccess(item: WindowDates, now = Date.now()) {
+  check(
+    !item.hidden && statusOf(item, now) === "Available",
+    "This resource is outside its access period.",
+  );
+}
 function shuffle(n: number) {
   let a = Array.from({ length: n }, (_, i) => i);
   for (let i = n - 1; i; i--) {
@@ -56,7 +108,13 @@ export function act(
     target = b.id;
   const member = r.members.find((m) => m.id === u);
   if (op === "join") {
-    check(!user.teacher && !member && b.code === r.code);
+    check(!user.teacher && b.code === r.code);
+    check(
+      !member,
+      member?.active
+        ? "You are already enrolled in this classroom."
+        : "Your enrollment request is awaiting approval.",
+    );
     r.members.push({ id: u, name: user.name, active: false });
     return;
   }
@@ -74,8 +132,172 @@ export function act(
   ) {
     r.ledger.push({ student, amount, reserved, ref, time: now });
   }
+  const term = z
+    .enum(["Preliminary", "Midterm", "Prefinal", "Final"])
+    .optional()
+    .parse(b.term);
   if (t) {
     switch (op) {
+      case "deleteClass":
+        return;
+      case "deleteLesson":
+        check(
+          r.lessons.some((x) => x.id === target),
+          "Lesson unavailable.",
+        );
+        r.lessons = r.lessons.filter((x) => x.id !== target);
+        return;
+      case "deleteQuiz":
+        check(q, "Assessment unavailable.");
+        r.quizzes = r.quizzes.filter((x) => x.id !== target);
+        r.attempts = r.attempts.filter((x) => x.quiz !== target);
+        r.ledger = r.ledger.filter((x) => x.ref !== target);
+        return;
+      case "deleteExam":
+        check(q, "Exam unavailable.");
+        r.quizzes = r.quizzes.filter((x) => x.id !== target);
+        r.attempts = r.attempts.filter((x) => x.quiz !== target);
+        r.ledger = r.ledger.filter((x) => x.ref !== target);
+        return;
+      case "deleteActivity":
+        check(task, "Activity unavailable.");
+        r.tasks = r.tasks.filter((x) => x.id !== target);
+        return;
+      case "scheduleSlots": {
+        const slots = z
+          .array(
+            z
+              .object({
+                id: z.string().uuid(),
+                day: z.number().int().min(0).max(6),
+                start: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+                end: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+              })
+              .refine((slot) => slot.start < slot.end),
+          )
+          .max(14)
+          .parse(b.slots);
+        check(new Set(slots.map((slot) => slot.id)).size === slots.length);
+        const previous = r.schedule || [];
+        if (b.previousIds !== undefined) {
+          const ids = z.array(z.string()).parse(b.previousIds);
+          check(
+            ids.length === previous.length &&
+              previous.every((s) => ids.includes(s.id)),
+            "The schedule changed. Refresh before editing it again.",
+          );
+        }
+        for (const [i, slot] of slots.entries()) {
+          const issue = slotIssue(slots.slice(0, i), slot);
+          check(!issue, issue);
+          const original =
+            previous.find((s) => s.id === slot.id) ||
+            r.attendance?.find((a) => a.slot.id === slot.id)?.slot;
+          check(
+            !original ||
+              (slot.start === original.start &&
+                slot.end === original.end &&
+                slot.day === original.day),
+            "Remove the old time before adding a new one.",
+          );
+        }
+        r.schedule = slots;
+        return;
+      }
+      case "saveAttendance": {
+        const date = z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .refine((value) => {
+            const parsed = new Date(value + "T00:00:00Z");
+            return (
+              !Number.isNaN(parsed.getTime()) &&
+              parsed.toISOString().slice(0, 10) === value
+            );
+          })
+          .parse(b.date);
+        const history = (r.attendance ||= []);
+        const prior = history.find(
+          (item) => item.date === date && item.slot.id === b.slotId,
+        );
+        const slot =
+          prior?.slot || r.schedule?.find((item) => item.id === b.slotId);
+        check(slot, "Choose a scheduled class time.");
+        check(
+          new Date(date + "T00:00:00Z").getUTCDay() === slot.day,
+          "Choose a date that matches the class schedule.",
+        );
+        const marks = z
+          .array(
+            z.object({
+              student: z.string().min(1),
+              status: z.enum(attendanceStatuses),
+            }),
+          )
+          .min(1)
+          .max(500)
+          .parse(b.marks);
+        const students = prior
+          ? prior.marks.map((m) => m.student)
+          : r.members.filter((m) => m.active).map((m) => m.id);
+        const submitted = new Set(marks.map((m) => m.student));
+        check(
+          marks.length === students.length &&
+            submitted.size === students.length &&
+            students.every((id) => submitted.has(id)),
+          "Attendance must include each student in this session exactly once.",
+        );
+        check(
+          (b.expectedUpdatedAt ?? null) === (prior?.updatedAt ?? null),
+          "This session changed. Refresh and review the saved marks before editing again.",
+        );
+        if (prior) {
+          prior.marks = marks;
+          prior.updatedAt = Math.max(now, prior.updatedAt + 1);
+        } else {
+          check(
+            !history.some(
+              (item) => item.date === date && item.slot.start === slot.start,
+            ),
+            "Attendance already exists for this time. Open it in Records.",
+          );
+          history.push({
+            id: date + "_" + slot.id,
+            date,
+            slot: { ...slot },
+            marks,
+            updatedAt: now,
+          });
+        }
+        return;
+      }
+      case "regenerateCode":
+        r.code = randomBytes(6).toString("hex");
+        return;
+      case "visibility": {
+        const parent = task || q || r.lessons.find((x) => x.id === target);
+        check(parent);
+        if (b.student !== undefined) {
+          const work = task?.work.find((w) => w.student === b.student);
+          check(work && b.scope === "file");
+          setVisibility(work, b);
+        } else setVisibility(parent, b);
+        return;
+      }
+      case "rename":
+        r.name = z.string().trim().min(1).max(180).parse(b.name);
+        r.year = z.string().trim().max(30).optional().parse(b.year);
+        r.semester = z.string().trim().max(30).optional().parse(b.semester);
+        r.section = z.string().trim().max(30).optional().parse(b.section);
+        return;
+      case "rejectStudent":
+        check(r.members.some((m) => m.id === target && !m.active));
+        r.members = r.members.filter((m) => m.id !== target);
+        return;
+      case "retireReward":
+        check(r.rewards.some((x) => x.id === target));
+        r.rewards = r.rewards.filter((x) => x.id !== target);
+        return;
       case "approveStudent": {
         const m = r.members.find((m) => m.id === target);
         check(m);
@@ -84,19 +306,50 @@ export function act(
       }
       case "lesson":
         r.lessons.push({
+          ...accessWindow(b),
           id,
           title: str.parse(b.title),
           body: str.parse(b.body),
+          term,
           done: [],
         });
         return;
+      case "updateActivity":
+        check(task, "Activity unavailable.");
+        Object.assign(task, activityDates(b));
+        if (b.draft !== undefined) {
+          check(
+            !b.draft || !task.work.length,
+            "A submitted activity cannot return to draft.",
+          );
+          task.draft = z.boolean().parse(b.draft);
+        }
+        task.title = str.parse(b.title);
+        task.term = term;
+        return;
+      case "updateReward": {
+        const reward = r.rewards.find((x) => x.id === target);
+        check(reward, "Reward unavailable.");
+        reward.title = str.parse(b.title);
+        reward.cost = positive.parse(b.cost);
+        return;
+      }
       case "activity":
-        r.tasks.push({ id, title: str.parse(b.title), work: [] });
+        r.tasks.push({
+          ...activityDates(b),
+          draft: z.boolean().optional().parse(b.draft),
+          id,
+          title: str.parse(b.title),
+          work: [],
+          term,
+        });
         return;
       case "grade": {
         const w = task?.work.find((x) => x.student === b.student);
         check(w);
-        w.grade = z.coerce.number().min(0).max(100).parse(b.grade);
+        const result = percentage.safeParse(b.grade);
+        check(result.success, "Enter a grade from 0 to 100.");
+        w.grade = result.data;
         w.feedback = str.parse(b.feedback);
         return;
       }
@@ -122,15 +375,51 @@ export function act(
           .min(1)
           .max(100)
           .parse(b.questions);
+        const dates = accessWindow(b);
+        const start = dates.start || now;
+        const end = dates.end ?? start + positive.parse(b.minutes) * 60000;
+        check(
+          end > start && end <= 8640000000000000,
+          "Closing time must be later than opening time.",
+        );
         r.quizzes.push({
+          term,
+          start,
+          type: z.enum(["Quiz", "Exam"]).default("Quiz").parse(b.type),
           id,
           title: str.parse(b.title),
           questions,
           seconds: positive.parse(b.seconds),
-          pass: z.coerce.number().min(0).max(100).parse(b.pass),
-          end: now + positive.parse(b.minutes) * 60000,
+          pass: percentage.parse(b.pass),
+          end,
           final: false,
         });
+        return;
+      }
+      case "scheduleQuiz": {
+        check(q && !q.final, "Finalized assessments cannot be rescheduled.");
+        const { start, end } = accessWindow(b);
+        check(end && end > (start ?? now), "Set a closing time after opening.");
+        if (r.attempts.some((x) => x.quiz === q.id && x.score === undefined))
+          check(!start || start <= now, "Active attempts must keep access.");
+        q.start = start ?? now;
+        q.end = end;
+        for (const attempt of r.attempts)
+          if (attempt.quiz === q.id && attempt.score === undefined)
+            attempt.until = Math.min(attempt.until, end);
+        expire(r, now);
+        return;
+      }
+      case "approveStudents": {
+        const ids = z.array(z.string()).min(1).max(100).parse(b.ids);
+        const pending = r.members.filter(
+          (x) => ids.includes(x.id) && !x.active,
+        );
+        check(
+          pending.length === ids.length,
+          "Enrollment changed. Refresh the list.",
+        );
+        pending.forEach((x) => (x.active = true));
         return;
       }
       case "close":
@@ -184,15 +473,30 @@ export function act(
       case "complete": {
         let l = r.lessons.find((x) => x.id === target);
         check(l && !l.done.includes(u));
+        checkAccess(l, now);
         l.done.push(u);
+        return;
+      }
+      case "updateWork": {
+        check(task);
+        checkAccess(task, now);
+        const work = task.work.find((w) => w.student === u);
+        check(
+          work && work.grade === undefined,
+          "Graded submissions are locked.",
+        );
+        work.text = str.parse(b.text);
+        work.submitted = now;
         return;
       }
       case "turnIn":
         check(task && !task.work.some((w) => w.student === u));
-        task.work.push({ student: u, text: str.parse(b.text) });
+        checkAccess(task, now);
+        task.work.push({ student: u, submitted: now, text: str.parse(b.text) });
         return;
       case "start":
-        check(q && !a && q.end > now);
+        check(q && !a);
+        checkAccess(q, now);
         r.attempts.push({
           student: u,
           quiz: q.id,
@@ -205,6 +509,8 @@ export function act(
         return;
       case "answer":
       case "submit": {
+        check(q);
+        checkAccess(q, now);
         check(
           q && a && a.score === undefined && a.version === b.version,
           "Reload your latest attempt",

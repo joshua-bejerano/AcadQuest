@@ -7,6 +7,8 @@
   ],
   "type": "module",
   "devDependencies": {
+    "@babel/eslint-parser": "^7.29.20",
+    "@babel/plugin-syntax-typescript": "^7.29.17",
     "@types/bcrypt": "^6.0.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -14,19 +16,35 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.12",
     "@types/supertest": "^7.2.1",
+    "eslint": "^9.39.5",
     "mongodb-memory-server": "^12.0.0",
+    "playwright": "^1.66.0",
     "prettier": "^3.10.3",
     "supertest": "^7.3.2",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "jszip": "^3.10.2"
   },
   "scripts": {
-    "test": "node --import tsx scripts/test.ts",
+    "build": "npm run build -w apps/server && npm run build -w apps/instructor-web",
+    "start": "node apps/server/dist/apps/server/main.js",
+    "test": "node --import tsx scripts/test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts",
     "check": "tsc && tsc -p apps/mobile --noEmit",
     "web": "npm run dev -w apps/instructor-web",
     "mobile": "npm start -w apps/mobile",
     "api": "node --env-file=.env --import tsx apps/server/main.ts",
+    "api:dev": "node --watch --env-file=.env --import tsx apps/server/main.ts",
     "teacher": "npm run api -- --teacher",
-    "db": "node --import tsx scripts/db.ts"
+    "db": "node --import tsx scripts/db.ts",
+    "ui": "npm run build -w apps/server && node --import tsx scripts/ui.ts",
+    "lint": "eslint apps packages/shared scripts"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5"
+    }
+  },
+  "dependencies": {
+    "expo-system-ui": "~58.0.7"
   }
 }

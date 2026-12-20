@@ -10,6 +10,13 @@ if (process.argv.includes("--teacher")) {
   );
   process.exit();
 }
+if (process.env.WEB_DIST) {
+  const { documents } = await import("../instructor-web/serve.ts");
+  app.use(documents(process.env.WEB_DIST));
+}
 await sweep();
-setInterval(() => sweep().catch(console.error), 5000);
-app.listen(Number(process.env.PORT || 4000));
+setInterval(
+  () => sweep().catch(() => console.warn("Maintenance will retry.")),
+  5000,
+);
+app.listen(Number(process.env.PORT || 4000), "0.0.0.0");

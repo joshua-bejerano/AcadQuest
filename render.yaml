@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: acadquest
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ACADEMIC_TIME_ZONE
+        value: Asia/Manila

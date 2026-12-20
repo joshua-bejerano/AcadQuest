@@ -1,4 +1,22 @@
-import { upload, download } from "./files.ts";
+import { roomView } from "./roomView.ts";
+import { academicZone, setAcademicZone } from "../../packages/shared/access.ts";
+setAcademicZone(process.env.ACADEMIC_TIME_ZONE);
+import { analytics } from "./analytics.ts";
+import { banks } from "./banks.ts";
+import { imports } from "./imports.ts";
+import { portal } from "./portal.ts";
+import {
+  multipart,
+  payload,
+  saveMaterial,
+  materialTarget,
+  readMaterial,
+  cleanupMaterials,
+  retireMaterial,
+} from "./material.ts";
+import { download } from "./files.ts";
+import { wordHtml } from "./word-html.ts";
+import { lessonMime } from "../../packages/shared/documents.ts";
 import multer from "multer";
 import express from "express";
 import helmet from "helmet";
@@ -8,12 +26,37 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { act, check, expire, Invalid } from "./domain.ts";
+import { wordPreview } from "./office.ts";
+import { pdfViewerHtml } from "./pdf-viewer.ts";
+import { attendancePdf, attendanceWorkbook } from "./attendance.ts";
 import type { Room } from "../../packages/shared/index.ts";
 const secret = z.string().min(32).parse(process.env.JWT_SECRET);
-const origin = process.env.WEB_ORIGIN || "http://localhost:5173";
-await mongoose.connect(z.string().parse(process.env.MONGO_URI));
+const production = process.env.NODE_ENV === "production";
+const configuredOrigin =
+  process.env.WEB_ORIGIN || process.env.RENDER_EXTERNAL_URL;
+if (production && !configuredOrigin)
+  throw Error("Set WEB_ORIGIN or RENDER_EXTERNAL_URL.");
+const origin = new URL(configuredOrigin || "http://localhost:5173").origin;
+if (
+  production &&
+  !origin.startsWith("https://") &&
+  !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
+)
+  throw Error("The production web origin must use HTTPS.");
+await mongoose.connect(z.string().parse(process.env.MONGO_URI), {
+  ignoreUndefined: true,
+});
+if (production) {
+  const topology = await mongoose.connection.db!.command({ hello: 1 });
+  if (!topology.setName && topology.msg !== "isdbgrid")
+    throw Error(
+      "AcadQuest requires MongoDB transactions. Use a replica set or sharded cluster.",
+    );
+}
 
 type User = {
   id: string;
@@ -21,6 +64,7 @@ type User = {
   email: string;
   password: string;
   teacher: boolean;
+  appearance?: "system" | "light" | "dark";
 };
 const users = () => mongoose.connection.db!.collection<User>("users"),
   rooms = () =>
@@ -34,6 +78,9 @@ const users = () => mongoose.connection.db!.collection<User>("users"),
     }>("sessions");
 await Promise.all([
   users().createIndex({ email: 1 }, { unique: true }),
+  mongoose.connection
+    .db!.collection("materials")
+    .createIndex({ id: 1 }, { unique: true }),
   rooms().createIndex({ "data.code": 1 }, { unique: true }),
   rooms().createIndex({ "data.id": 1 }, { unique: true }),
   sessions().createIndex({ end: 1 }, { expireAfterSeconds: 0 }),
@@ -45,11 +92,29 @@ const credentials = z.object({
     .min(10)
     .refine((p) => Buffer.byteLength(p) <= 72),
 });
-export async function register(input: unknown, teacher = false) {
+// A fixed Mongo key makes competing first-account inserts mutually exclusive.
+const setupId = new mongoose.Types.ObjectId("acade0000000000000000001");
+async function setupOpen() {
+  return !(await users().findOne(
+    { $or: [{ teacher: true }, { _id: setupId }] },
+    { projection: { _id: 1 } },
+  ));
+}
+export async function register(
+  input: unknown,
+  teacher = false,
+  firstOnly = false,
+) {
   const b = credentials
     .extend({ name: z.string().trim().min(1).max(100) })
     .parse(input);
+  const first = teacher && (await setupOpen());
+  check(
+    !firstOnly || first,
+    "Setup is closed. Sign in with the existing instructor account.",
+  );
   await users().insertOne({
+    ...(first ? { _id: setupId } : {}),
     ...b,
     id: randomUUID(),
     teacher,
@@ -59,20 +124,226 @@ export async function register(input: unknown, teacher = false) {
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 export const app = express(),
   api = express.Router();
-app.use(
-  helmet(),
-  cors({ origin, credentials: true }),
-  express.json({ limit: "128kb" }),
+const pdfjsRoot = dirname(
+  dirname(createRequire(import.meta.url).resolve("pdfjs-dist")),
+);
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
+app.use(helmet());
+app.get("/healthz", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (mongoose.connection.readyState !== 1) return res.sendStatus(503);
+  try {
+    await mongoose.connection.db!.command({ ping: 1 }, { timeoutMS: 2000 });
+    res.sendStatus(200);
+  } catch {
+    res.sendStatus(503);
+  }
+});
+api.use(
+  cors({ origin, credentials: true, exposedHeaders: ["X-Academic-Zone"] }),
+  (_req, res, next) => {
+    res.set("X-Academic-Zone", academicZone);
+    res.set("Cache-Control", "no-store");
+    next();
+  },
+  express.json({ limit: "1mb" }),
 );
 app.use("/api/v1", api);
-api.use(rateLimit({ limit: 240, windowMs: 60000 }), (req, res, next) => {
-  if (req.headers.origin && req.headers.origin !== origin)
-    return res.sendStatus(403);
-  next();
-});
+const reads = rateLimit({ limit: 600, windowMs: 60000 });
+const writes = rateLimit({ limit: 240, windowMs: 60000 });
+api.use(
+  (req, res, next) =>
+    (req.method === "GET" || req.path === "/refresh/session" ? reads : writes)(
+      req,
+      res,
+      next,
+    ),
+  (req, res, next) => {
+    const pdfjsAsset =
+      ["GET", "HEAD"].includes(req.method) && req.path.startsWith("/pdfjs/");
+    const ticketedDocument =
+      req.method === "GET" &&
+      req.path.startsWith("/material/") &&
+      (req.query.viewer === "pdfjs" ||
+        req.query.inline === "1" ||
+        req.query.view === "html");
+    const crossOriginRead = pdfjsAsset || ticketedDocument;
+    if (req.headers.origin && req.headers.origin !== origin && !crossOriginRead)
+      return res.sendStatus(403);
+    if (
+      req.headers.origin &&
+      req.headers.origin !== origin &&
+      crossOriginRead
+    ) {
+      res.set("Access-Control-Allow-Origin", "*");
+      res.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+    next();
+  },
+);
+api.get("/pdfjs/viewer.mjs", (_req, res) =>
+  res.sendFile(join(import.meta.dirname, "viewer.mjs")),
+);
+for (const asset of ["pdf.mjs", "pdf.worker.mjs"] as const) {
+  api.get("/pdfjs/" + asset, (_req, res, next) => {
+    res.sendFile(join(pdfjsRoot, "build", asset), (error) => {
+      if (error) next(error);
+    });
+  });
+}
+for (const directory of ["cmaps", "standard_fonts"] as const) {
+  api.use(
+    "/pdfjs/" + directory,
+    express.static(join(pdfjsRoot, directory), {
+      dotfiles: "deny",
+      fallthrough: false,
+      index: false,
+    }),
+  );
+}
+// Only a local development browser and local database may bootstrap the portal.
+api.post(
+  "/instructor-setup",
+  rateLimit({
+    limit: 12,
+    windowMs: 60000,
+    skip: (req) => req.body?.checkOnly === true,
+  }),
+  async (req, res) => {
+    const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
+    if (
+      process.env.NODE_ENV === "production" ||
+      !/^mongodb:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(
+        process.env.MONGO_URI || "",
+      ) ||
+      !loopback.includes(req.socket.remoteAddress || "") ||
+      !["localhost", "127.0.0.1"].includes(req.hostname) ||
+      !/^http:\/\/(localhost|127\.0\.0\.1):[0-9]+$/.test(origin) ||
+      req.headers.origin !== origin ||
+      !req.is("application/json") ||
+      Object.keys(req.headers).some(
+        (k) => k === "forwarded" || k.startsWith("x-forwarded-"),
+      )
+    )
+      return res.sendStatus(403);
+    res.set("Cache-Control", "no-store");
+    if (req.body?.checkOnly === true)
+      return res.json({ available: await setupOpen() });
+    await register(req.body, true, true);
+    res.status(201).json({ ok: true });
+  },
+);
 api.post("/register", async (req, res) => {
   await register(req.body);
   res.json({ ok: true });
+});
+// Revalidate the session and current access before delivering a signed download.
+api.get("/material/:ticket", async (req, res) => {
+  let access: jwt.JwtPayload;
+  try {
+    access = jwt.verify(req.params.ticket, secret, {
+      audience: "material",
+    }) as jwt.JwtPayload;
+  } catch {
+    throw new Invalid("Attachment link expired.");
+  }
+  const session = await sessions().findOne({
+    sid: access.materialSession,
+    end: { $gt: new Date() },
+  });
+  check(session);
+  const row = await rooms().findOne({ "data.id": access.room });
+  check(row);
+  const item = materialTarget(
+    row.data,
+    access.target,
+    session.user,
+    access.student,
+    access.supplement,
+  );
+  check(item.file && item.file === access.file);
+  res.set("Cache-Control", "private, no-store");
+  if (req.query.viewer === "pdfjs") {
+    check(
+      /\.(pdf|docx)$/i.test(item.fileName || item.file),
+      "Document preview unavailable.",
+    );
+    res.removeHeader("X-Frame-Options");
+    res.set("Cross-Origin-Resource-Policy", "cross-origin");
+    const nonce = randomBytes(18).toString("base64");
+    res.set(
+      "Content-Security-Policy",
+      `default-src 'none'; script-src 'self' 'nonce-${nonce}'; worker-src 'self' blob:; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self' ${new URL(origin).origin}`,
+    );
+    res.set("Referrer-Policy", "no-referrer");
+    const appearance =
+      req.query.appearance === "light" || req.query.appearance === "dark"
+        ? req.query.appearance
+        : "system";
+    return res.type("html").send(pdfViewerHtml(nonce, appearance));
+  }
+  const data = item.file.startsWith("db-")
+    ? await readMaterial(item.file)
+    : await download(item.file);
+  if (req.query.view === "html") {
+    check(data.type === lessonMime, "Document preview unavailable.");
+    return wordHtml(res, Buffer.from(data.data));
+  }
+  if (req.query.inline === "1" && data.type === lessonMime) {
+    const preview = await wordPreview(item.file, Buffer.from(data.data));
+    // The schedule, session or visibility may have changed during conversion.
+    const latest = await rooms().findOne({ "data.id": access.room });
+    check(
+      latest &&
+        materialTarget(
+          latest.data,
+          access.target,
+          session.user,
+          access.student,
+          access.supplement,
+        ).file === item.file,
+    );
+    check(
+      await sessions().findOne({
+        sid: access.materialSession,
+        end: { $gt: new Date() },
+      }),
+    );
+    return res
+      .type("application/pdf")
+      .set("Content-Disposition", "inline")
+      .send(preview);
+  }
+  const inlinePdf = req.query.inline === "1" && data.type === "application/pdf";
+  res.type(data.type);
+  if (inlinePdf)
+    return res
+      .set("Content-Disposition", "inline")
+      .send(Buffer.from(data.data));
+  res.attachment(data.name).send(Buffer.from(data.data));
+});
+api.post("/refresh/session", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (req.headers.origin !== origin || !req.is("application/json"))
+    return res.sendStatus(403);
+  const token = req.headers.cookie?.match(/(?:^|; )refresh=([a-f0-9]+)/)?.[1];
+  const session =
+    token &&
+    (await sessions().findOne({
+      hash: digest(token),
+      end: { $gt: new Date() },
+    }));
+  if (!session) return res.json({ authenticated: false });
+  const user = await users().findOne({ id: session.user, teacher: true });
+  if (!user) return res.json({ authenticated: false });
+  res.json({
+    authenticated: true,
+    id: user.id,
+    name: user.name,
+    teacher: true,
+    appearance: user.appearance ?? "system",
+    token: jwt.sign({ sid: session.sid }, secret, { expiresIn: "15m" }),
+  });
 });
 api.post(
   ["/login", "/refresh"],
@@ -82,6 +353,12 @@ api.post(
       hash = digest(refresh),
       sid = randomUUID(),
       end = new Date(Date.now() + 604800000);
+    if (
+      req.path === "/refresh" &&
+      req.headers.cookie?.includes("refresh=") &&
+      req.headers.origin !== origin
+    )
+      return res.sendStatus(403);
     let user: string;
     if (req.path === "/login") {
       const b = credentials.parse(req.body),
@@ -118,6 +395,7 @@ api.post(
       id: user,
       name: u.name,
       teacher: u.teacher,
+      appearance: u.appearance ?? "system",
       token: jwt.sign({ sid }, secret, { expiresIn: "15m" }),
       refresh: mobile ? refresh : undefined,
     });
@@ -135,57 +413,171 @@ api.use(async (req, res, next) => {
   } catch {
     return res.sendStatus(401);
   }
+  if (typeof sid !== "string") return res.sendStatus(401);
   const s = await sessions().findOne({ sid, end: { $gt: new Date() } });
   if (!s) return res.sendStatus(401);
   res.locals.user = await users().findOne({ id: s.user });
   res.locals.sid = sid;
   next();
 });
-api.post("/logout", async (req, res) => {
+api.post(
+  "/password",
+  rateLimit({ limit: 5, windowMs: 15 * 60 * 1000 }),
+  async (req, res) => {
+    const u: User = res.locals.user;
+    check(u);
+    const input = z
+      .object({
+        currentPassword: z.string().min(1),
+        newPassword: z
+          .string()
+          .min(10)
+          .refine((value) => Buffer.byteLength(value) <= 72),
+      })
+      .parse(req.body);
+    check(
+      await bcrypt.compare(input.currentPassword, u.password),
+      "Current password is incorrect.",
+    );
+    check(
+      input.currentPassword !== input.newPassword,
+      "Choose a new password different from your current password.",
+    );
+    const result = await users().updateOne(
+      { id: u.id, password: u.password },
+      { $set: { password: await bcrypt.hash(input.newPassword, 12) } },
+    );
+    check(
+      result.modifiedCount === 1,
+      "Password changed elsewhere. Sign in again.",
+    );
+    await sessions().deleteMany({
+      user: u.id,
+      sid: { $ne: res.locals.sid },
+    });
+    res.json({ ok: true });
+  },
+);
+await portal(api);
+await imports(api);
+await banks(api);
+await analytics(api);
+api.post("/logout", async (_req, res) => {
   await sessions().deleteOne({ sid: res.locals.sid });
   res.clearCookie("refresh", { path: "/api/v1/refresh" });
   res.json({ ok: true });
 });
 api.get("/rooms", async (req, res) => {
   const u: User = res.locals.user;
+  if (u.teacher && req.query.summary === "1") {
+    const rows = await rooms()
+      .find(
+        { "data.owner": u.id },
+        {
+          projection: {
+            "data.id": 1,
+            "data.code": 1,
+            "data.name": 1,
+            "data.section": 1,
+            "data.year": 1,
+            "data.semester": 1,
+            "data.members.name": 1,
+            "data.members.id": 1,
+            "data.members.active": 1,
+            "data.tasks.title": 1,
+            "data.tasks.id": 1,
+            "data.tasks.work.grade": 1,
+            "data.tasks.work.student": 1,
+            "data.schedule": 1,
+            "data.attendance.id": 1,
+            "data.attendance.date": 1,
+            "data.attendance.slot": 1,
+            "data.claims.id": 1,
+            "data.claims.title": 1,
+            "data.claims.student": 1,
+            "data.quizzes.type": 1,
+            "data.lessons.title": 1,
+            "data.lessons.id": 1,
+            "data.quizzes.title": 1,
+            "data.quizzes.id": 1,
+            "data.quizzes.end": 1,
+            "data.quizzes.final": 1,
+            "data.claims.status": 1,
+            "data.rewards.title": 1,
+            "data.rewards.id": 1,
+          },
+        },
+      )
+      .toArray();
+    return res.json(rows.map((row) => row.data));
+  }
   const rows = await rooms()
     .find({ $or: [{ "data.owner": u.id }, { "data.members.id": u.id }] })
     .toArray();
-  res.json(
-    rows.map(({ data: r }) => {
-      if (r.owner === u.id) return r;
-      r.members = r.members.filter((m) => m.id === u.id);
-      if (!r.members[0]?.active)
-        return { id: r.id, name: r.name, members: r.members };
-      r.code = "";
-      r.attempts = r.attempts.filter((a) => a.student === u.id);
-      r.ledger = r.ledger.filter((a) => a.student === u.id);
-      r.claims = r.claims.filter((a) => a.student === u.id);
-      for (let l of r.lessons) l.done = l.done.filter((x) => x === u.id);
-      for (let t of r.tasks) t.work = t.work.filter((x) => x.student === u.id);
-      return {
-        ...r,
-        quizzes: r.quizzes.map((q) => ({
-          ...q,
-          questions: r.attempts.some((a) => a.quiz === q.id)
-            ? q.questions.map(({ prompt, choices }) => ({ prompt, choices }))
-            : [],
-        })),
-      };
-    }),
+  const owners = rows
+    .filter(({ data }) => data.members.some((m) => m.id === u.id && m.active))
+    .map((x) => x.data.owner);
+  const instructors = new Map(
+    owners.length
+      ? (
+          await users()
+            .find({ id: { $in: owners } }, { projection: { id: 1, name: 1 } })
+            .toArray()
+        ).map((x) => [x.id, x.name])
+      : [],
   );
+  res.json(rows.map(({ data }) => roomView(data, u.id, instructors)));
+});
+api.get("/rooms/invitation/:code", async (req, res) => {
+  const user: User = res.locals.user;
+  check(!user.teacher, "Student account required.");
+  const code = z
+    .string()
+    .regex(/^[a-f0-9]{12}$/i)
+    .parse(req.params.code);
+  const row = await rooms().findOne(
+    { "data.code": code.toLowerCase() },
+    {
+      projection: {
+        "data.id": 1,
+        "data.name": 1,
+        "data.section": 1,
+        "data.year": 1,
+        "data.semester": 1,
+        "data.members": 1,
+      },
+    },
+  );
+  check(row, "Classroom code not found or no longer active.");
+  const member = row.data.members.find((item) => item.id === user.id);
+  res.json({
+    id: row.data.id,
+    name: row.data.name,
+    section: row.data.section,
+    semester: row.data.semester,
+    year: row.data.year,
+    enrollment:
+      member?.active === true ? "enrolled" : member ? "pending" : "available",
+  });
 });
 api.post("/rooms", async (req, res) => {
   const u: User = res.locals.user;
   check(u.teacher);
+  const id = randomUUID(),
+    code = randomBytes(6).toString("hex");
   await rooms().insertOne({
     rev: 0,
     data: {
-      id: randomUUID(),
+      id,
+      code,
       owner: u.id,
-      code: randomBytes(6).toString("hex"),
+      year: z.string().max(30).optional().parse(req.body.year),
+      section: z.string().trim().max(30).optional().parse(req.body.section),
+      semester: z.string().max(30).optional().parse(req.body.semester),
       name: z.string().trim().min(1).max(180).parse(req.body.name),
       members: [],
+      schedule: [],
+      attendance: [],
       tasks: [],
       quizzes: [],
       lessons: [],
@@ -195,51 +587,204 @@ api.post("/rooms", async (req, res) => {
       ledger: [],
     },
   });
-  res.json({ ok: true });
+  res.json({ ok: true, id, code });
 });
-api.post(
-  "/files/:room/:target",
-  multer({ limits: { fileSize: 8388608, files: 1, fields: 1 } }).single("file"),
-  async (req, res) => {
-    const { room, target } = req.params;
-    const row = await rooms().findOne({ "data.id": room });
-    check(row);
-    const r = row.data,
-      u: User = res.locals.user,
-      teacher = u.id === r.owner;
-    check(teacher || r.members.some((m) => m.id === u.id && m.active));
-    const lesson = r.lessons.find((x) => x.id === target);
-    const work = r.tasks
-      .find((x) => x.id === target)
-      ?.work.find((w) => w.student === (teacher ? req.body.student : u.id));
-    const item = lesson || work;
-    check(item);
-    if (!req.file) {
-      check(item.file);
-      res.json({ url: await download(item.file) });
-      return;
-    }
-    check(
-      !item.file && (lesson ? teacher : !teacher && work?.grade === undefined),
-    );
-    item.file = await upload(req.file);
-    const result = await rooms().updateOne(
-      { _id: row._id, rev: row.rev },
-      { $set: { data: r }, $inc: { rev: 1 } },
-    );
-    check(result.modifiedCount, "Class changed. Refresh and try again.");
-    res.json({ ok: true });
-  },
-);
-api.post("/rooms/:room/:op", async (req, res) => {
-  const { room, op } = req.params;
+async function attendanceExport(req: express.Request, res: express.Response) {
+  const room = String(req.params.room),
+    row = await rooms().findOne({
+      "data.id": room,
+      "data.owner": res.locals.user.id,
+    });
+  check(row, "Classroom unavailable.");
+  const filters = {
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .parse(req.query.date),
+    student: z.string().min(1).optional().parse(req.query.student),
+  };
+  check(
+    !filters.student ||
+      row.data.members.some((member) => member.id === filters.student),
+    "Student unavailable.",
+  );
+  return { room: row.data, filters };
+}
+api.get("/attendance/:room/export.xlsx", async (req, res) => {
+  const { room, filters } = await attendanceExport(req, res);
+  const data = await attendanceWorkbook(room, filters);
+  res
+    .type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    .attachment("acadquest-attendance.xlsx")
+    .send(data);
+});
+api.get("/attendance/:room/export.pdf", async (req, res) => {
+  const { room, filters } = await attendanceExport(req, res);
+  res
+    .type("application/pdf")
+    .attachment("acadquest-attendance.pdf")
+    .send(attendancePdf(room, filters));
+});
+api.post("/files/:room/:target", multipart, payload, async (req, res) => {
+  const room = String(req.params.room),
+    target = String(req.params.target),
+    u = res.locals.user;
+  if (req.body?.addDocument === true || req.body?.removeDocument) {
+    await mongoose.connection.transaction(async (session) => {
+      const row = await rooms().findOne(
+        { "data.id": room, "data.owner": u.id },
+        { session },
+      );
+      const lesson = row?.data.lessons.find((l) => l.id === target);
+      check(row && lesson?.file);
+      const files = (lesson.supplements ||= []);
+      if (req.body.removeDocument) {
+        const index = files.findIndex(
+          (f) => f.file === req.body.removeDocument,
+        );
+        check(index >= 0 && !req.file && req.body.removeFile === true);
+        await saveMaterial(req, files[index], session, true);
+        files.splice(index, 1);
+      } else {
+        check(req.file);
+        const file: import("../../packages/shared/access.ts").Material = {};
+        await saveMaterial(req, file, session, true);
+        check(file.file && file.fileName);
+        files.push({ file: file.file, fileName: file.fileName });
+      }
+      await rooms().updateOne(
+        { _id: row._id },
+        { $set: { data: row.data }, $inc: { rev: 1 } },
+        { session },
+      );
+    });
+    return res.json({ ok: true });
+  }
+  if (req.file) {
+    await mongoose.connection.transaction(async (session) => {
+      const row = await rooms().findOne({ "data.id": room }, { session });
+      check(row);
+      const r = row.data,
+        teacher = u.id === r.owner;
+      const item = materialTarget(r, target, u.id, teacher ? undefined : u.id);
+      check(
+        !item.file &&
+          (teacher
+            ? r.lessons.includes(item as Room["lessons"][number])
+            : "student" in item && item.grade === undefined),
+      );
+      await saveMaterial(req, item, session);
+      await rooms().updateOne(
+        { _id: row._id },
+        { $set: { data: r }, $inc: { rev: 1 } },
+        { session },
+      );
+    });
+    return res.json({ ok: true });
+  }
+  const row = await rooms().findOne({ "data.id": room });
+  check(row);
+  const student = req.body?.student;
+  const supplement = req.body?.supplement;
+  const item = materialTarget(row.data, target, u.id, student, supplement);
+  check(item.file, "No attachment.");
+  const ticket = jwt.sign(
+    {
+      room,
+      target,
+      student,
+      supplement,
+      file: item.file,
+      materialSession: res.locals.sid,
+    },
+    secret,
+    { audience: "material", expiresIn: 60 },
+  );
+  res.json({ url: "/api/v1/material/" + ticket });
+});
+api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
+  const room = String(req.params.room),
+    op = String(req.params.op);
   await mongoose.connection.transaction(async (session) => {
     const row = await rooms().findOne(
       op === "join" ? { "data.code": room } : { "data.id": room },
       { session },
     );
-    check(row);
+    check(
+      row,
+      op === "join"
+        ? "Classroom code not found. Check the code with your instructor."
+        : "Classroom unavailable.",
+    );
+    const target = req.body?.id;
+    const materialIds = new Set<string>();
+    const collect = (item: {
+      file?: string;
+      supplements?: { file: string }[];
+    }) => {
+      if (item.file) materialIds.add(item.file);
+      for (const supplement of item.supplements || [])
+        materialIds.add(supplement.file);
+    };
+    if (op === "deleteClass") {
+      row.data.lessons.forEach(collect);
+      row.data.quizzes.forEach(collect);
+      row.data.tasks.forEach((task) => {
+        collect(task);
+        task.work.forEach(collect);
+      });
+    } else if (op === "deleteLesson") {
+      const lesson = row.data.lessons.find((item) => item.id === target);
+      check(lesson, "Lesson unavailable.");
+      collect(lesson);
+    } else if (op === "deleteQuiz") {
+      const quiz = row.data.quizzes.find((item) => item.id === target);
+      check(quiz, "Assessment unavailable.");
+      collect(quiz);
+    } else if (op === "deleteExam") {
+      const exam = row.data.quizzes.find((item) => item.id === target);
+      check(exam, "Exam unavailable.");
+      collect(exam);
+    } else if (op === "deleteActivity") {
+      const task = row.data.tasks.find((item) => item.id === target);
+      check(task, "Activity unavailable.");
+      collect(task);
+      task.work.forEach(collect);
+    }
     act(row.data, res.locals.user, op, { ...req.body, code: room });
+    for (const id of materialIds) await retireMaterial(id, session);
+    if (op === "deleteClass") {
+      const removed = await rooms().deleteOne({ _id: row._id }, { session });
+      check(
+        removed.deletedCount === 1,
+        "Classroom changed. Refresh and retry.",
+      );
+      return;
+    }
+    if (op === "lesson")
+      check(req.file, "Attach a PDF or DOCX lesson document.");
+    if (req.file || req.body?.removeFile === true) {
+      const r = row.data,
+        own = res.locals.user.id === r.owner;
+      const task = r.tasks.find((t) => t.id === req.body.id);
+      const item = own
+        ? op === "activity"
+          ? r.tasks.at(-1)
+          : op === "updateActivity"
+            ? task
+            : op === "lesson"
+              ? r.lessons.at(-1)
+              : op === "quiz"
+                ? r.quizzes.at(-1)
+                : undefined
+        : ["turnIn", "updateWork"].includes(op)
+          ? task?.work.find((w) => w.student === res.locals.user.id)
+          : undefined;
+      check(item, "Attachments are unavailable for this action.");
+      check(own || !item.fileHidden, "This attachment is locked.");
+      await saveMaterial(req, item, session, op === "lesson");
+    }
     await rooms().replaceOne(
       { _id: row._id },
       { data: row.data, rev: row.rev + 1 },
@@ -249,6 +794,9 @@ api.post("/rooms/:room/:op", async (req, res) => {
   res.json({ ok: true });
 });
 export async function sweep() {
+  await cleanupMaterials().catch(() =>
+    console.warn("Attachment cleanup will retry."),
+  );
   for await (const row of rooms().find({
     "data.attempts": {
       $elemMatch: { until: { $lte: Date.now() }, score: { $exists: false } },
@@ -260,7 +808,14 @@ export async function sweep() {
         { $set: { data: row.data }, $inc: { rev: 1 } },
       );
 }
-app.use(((e, req, res, next) => {
+app.use(((e, _req, res, _next) => {
+  if (e.code === 11000 && _req.originalUrl.startsWith("/api/v1/banks"))
+    return res.status(400).json({
+      error:
+        "A bank with this name or a question with this prompt already exists.",
+    });
+  if (e.code === "LIMIT_FILE_SIZE" || e.status === 413)
+    return res.status(413).json({ error: "Upload exceeds the size limit." });
   if (
     e instanceof Invalid ||
     e instanceof z.ZodError ||

@@ -1,1 +1,8 @@
-{"name":"@acadquest/shared","private":true,"type":"module"}
+{
+  "name": "@acadquest/shared",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jszip": "^3.10.2"
+  }
+}
