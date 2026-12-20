@@ -10,7 +10,7 @@ import { api, SessionContext } from "./session";
 const appearanceOptions = ["System", "Light", "Dark"];
 
 export function ProfileSettings() {
-  const { appearance, setAppearance, run, busy } =
+  const { admin, appearance, setAppearance, run, busy } =
     React.useContext(SessionContext)!;
   const [values, setValues] = React.useState({
     currentPassword: "",
@@ -29,6 +29,7 @@ export function ProfileSettings() {
   function chooseAppearance(value: string) {
     const next = value.toLowerCase() as Appearance;
     if (next === appearance || busy) return;
+    if (admin) return setAppearance(next);
     void run(
       () => api.call("appearance", { appearance: next }),
       () => setAppearance(next),
@@ -78,53 +79,58 @@ export function ProfileSettings() {
           onChange={chooseAppearance}
         />
       </View>
-      <View style={{ gap: 12 }}>
-        <Text style={s.heading}>Change password</Text>
-        <Text style={s.note}>
-          Verify your current password before choosing a new one.
-        </Text>
-        {(
-          [
-            ["currentPassword", "Current password"],
-            ["newPassword", "New password"],
-            ["confirmPassword", "Confirm new password"],
-          ] as const
-        ).map(([key, label]) => (
-          <Input
-            key={key}
-            label={label}
-            password={
-              key === "currentPassword" ? "current-password" : "new-password"
-            }
-            maxLength={72}
-            value={values[key]}
-            set={(value) => {
-              setValues((old) => ({ ...old, [key]: value }));
-              setIssue("");
-              setNotice("");
-            }}
+      {!admin && (
+        <View style={{ gap: 12 }}>
+          <Text style={s.heading}>Change password</Text>
+          <Text style={s.note}>
+            Verify your current password before choosing a new one.
+          </Text>
+          {(
+            [
+              ["currentPassword", "Current password"],
+              ["newPassword", "New password"],
+              ["confirmPassword", "Confirm new password"],
+            ] as const
+          ).map(([key, label]) => (
+            <Input
+              key={key}
+              label={label}
+              password={
+                key === "currentPassword" ? "current-password" : "new-password"
+              }
+              maxLength={72}
+              value={values[key]}
+              set={(value) => {
+                setValues((old) => ({ ...old, [key]: value }));
+                setIssue("");
+                setNotice("");
+              }}
+            />
+          ))}
+          <Text style={s.note}>
+            Use at least 10 characters and no more than 72 bytes.
+          </Text>
+          {!!issue && (
+            <Text
+              accessibilityRole="alert"
+              style={[s.note, { color: c.danger }]}
+            >
+              {issue}
+            </Text>
+          )}
+          {!!notice && (
+            <Text accessibilityRole="status" style={s.note}>
+              {notice}
+            </Text>
+          )}
+          <Button
+            label={busy ? "Updating…" : "Update password"}
+            primary
+            disabled={busy}
+            onPress={changePassword}
           />
-        ))}
-        <Text style={s.note}>
-          Use at least 10 characters and no more than 72 bytes.
-        </Text>
-        {!!issue && (
-          <Text accessibilityRole="alert" style={[s.note, { color: c.danger }]}>
-            {issue}
-          </Text>
-        )}
-        {!!notice && (
-          <Text accessibilityRole="status" style={s.note}>
-            {notice}
-          </Text>
-        )}
-        <Button
-          label={busy ? "Updating…" : "Update password"}
-          primary
-          disabled={busy}
-          onPress={changePassword}
-        />
-      </View>
+        </View>
+      )}
     </View>
   );
 }

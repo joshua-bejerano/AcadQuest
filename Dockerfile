@@ -12,6 +12,7 @@ COPY tsconfig.json .
 COPY apps/server apps/server
 COPY apps/instructor-web apps/instructor-web
 COPY packages/shared packages/shared
+ARG VITE_APP_DOWNLOAD_URL
 RUN npm run build
 
 FROM manifests AS production

@@ -18,6 +18,8 @@ export async function verifyDocuments(
   process.env.NODE_ENV = "production";
   // Exercise the same single-origin deployment as Render after the API restarts.
   process.env.VITE_API_URL = "";
+  const download = "https://downloads.example.org/app";
+  process.env.VITE_APP_DOWNLOAD_URL = download;
   const base = process.env.WEB_ORIGIN!;
   const outDir = mkdtempSync(join(tmpdir(), "aq-web-"));
   await build({
@@ -96,6 +98,12 @@ export async function verifyDocuments(
         await tab
           .locator(info ? ".publicInfo" : pub ? ".welcome" : ".workspace main")
           .waitFor({ timeout: 7000 });
+        if (name === "Landing" || name === "Login") {
+          const link = tab.getByRole("link", { name: "Download App" });
+          if (name === "Landing")
+            assert.equal(await link.getAttribute("href"), download);
+          else assert.equal(await link.count(), 0);
+        }
         if (name === "Lesson viewer")
           await tab
             .frameLocator("iframe.lessonReader")

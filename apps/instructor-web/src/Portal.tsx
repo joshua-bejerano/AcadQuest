@@ -86,6 +86,8 @@ const signIn = () =>
 export function Portal() {
   const [drafts, setDrafts] = useState<Draft[]>([]),
     [profile, profileSet] = useState({
+      admin: false,
+      id: "",
       email: "",
       name: "",
       compact: false,
@@ -120,7 +122,7 @@ export function Portal() {
   const [bankRefresh, reloadBanks] = useState(0);
   const restoredNav = React.useRef(false);
   const [savingNav, setSavingNav] = useState(false);
-  const navKey = (email: string) => "aq.navigation." + email;
+  const navKey = (account: string) => "aq.navigation." + account;
   async function syncNavigation(key: string, compact: boolean) {
     setSavingNav(true);
     try {
@@ -139,11 +141,11 @@ export function Portal() {
   function toggleNavigation(compact: boolean) {
     if (savingNav) return;
     collapse(compact);
-    const key = navKey(profile.email);
+    const key = navKey(profile.id || profile.email);
     try {
       localStorage.setItem(key, String(compact));
     } catch {}
-    void syncNavigation(key, compact);
+    if (!profile.admin) void syncNavigation(key, compact);
   }
   const [canSetup, allowSetup] = useState(false);
   useEffect(() => {
@@ -239,7 +241,8 @@ export function Portal() {
       api.call(tab === "Dashboard" ? "workspace?summary=1" : "workspace"),
     ]);
     if (version !== refreshVersion.current) return;
-    const key = "aq.class." + workspace.profile.email;
+    const account = workspace.profile.id || workspace.profile.email;
+    const key = "aq.class." + account;
     let preferred = data[0]?.id;
     try {
       const previous = localStorage.getItem(key);
@@ -251,18 +254,22 @@ export function Portal() {
     }
     if (!selected && !resource && preferred) remember(preferred);
     setRooms(data);
-    profileSet(workspace.profile);
+    profileSet(
+      workspace.profile.admin
+        ? { ...workspace.profile, appearance: currentAppearance() }
+        : workspace.profile,
+    );
     setUser(workspace.profile.name);
     setDrafts(workspace.drafts);
     if (!restoredNav.current) {
       restoredNav.current = true;
       let compact = workspace.profile.compact;
       try {
-        const key = navKey(workspace.profile.email);
+        const key = navKey(account);
         const pending = localStorage.getItem(key);
         if (pending !== null) {
           compact = pending === "true";
-          void syncNavigation(key, compact);
+          if (!workspace.profile.admin) void syncNavigation(key, compact);
         }
       } catch {}
       collapse(compact);
@@ -542,7 +549,7 @@ export function Portal() {
         {avatar}
         <div>
           <b>{user}</b>
-          <small>Instructor</small>
+          <small>{profile.admin ? "Administrator" : "Instructor"}</small>
         </div>
       </div>
       <button
@@ -744,6 +751,8 @@ export function Portal() {
             account,
             dirty,
             profile,
+            setAppearance: (appearance) =>
+              profileSet((p) => ({ ...p, appearance })),
             run,
             collapsed,
             collapse: toggleNavigation,

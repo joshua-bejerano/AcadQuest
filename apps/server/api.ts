@@ -64,6 +64,7 @@ type User = {
   email: string;
   password: string;
   teacher: boolean;
+  admin?: boolean;
   appearance?: "system" | "light" | "dark";
 };
 const users = () => mongoose.connection.db!.collection<User>("users"),
@@ -92,6 +93,53 @@ const credentials = z.object({
     .min(10)
     .refine((p) => Buffer.byteLength(p) <= 72),
 });
+// Reserve one identity across restarts and competing service instances.
+// Never promote an existing account based on its email.
+const adminId = new mongoose.Types.ObjectId("acade0000000000000000002");
+export async function initializeAdmin() {
+  const email = process.env.ADMIN_EMAIL?.trim();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email && !password) return;
+  const parsed = credentials.safeParse({ email, password });
+  if (!parsed.success || !parsed.data.password.trim())
+    throw Error("Check ADMIN_EMAIL and ADMIN_PASSWORD.");
+  const existing = await users().findOne({ _id: adminId });
+  if (!existing) {
+    const hash = await bcrypt.hash(parsed.data.password, 12);
+    try {
+      await users().updateOne(
+        { _id: adminId },
+        {
+          $setOnInsert: {
+            id: randomUUID(),
+            name: "Administrator",
+            email: parsed.data.email,
+            password: hash,
+            teacher: true,
+            admin: true,
+          },
+        },
+        { upsert: true },
+      );
+    } catch {
+      // Mongo duplicate-key errors can include the configured email.
+      throw Error(
+        "Cannot provision administrator. Check database access and email availability.",
+      );
+    }
+  }
+  const account = existing ?? (await users().findOne({ _id: adminId }));
+  if (
+    !account?.admin ||
+    !account.teacher ||
+    account.email !== parsed.data.email
+  )
+    throw Error(
+      "Administrator configuration conflicts with the reserved account.",
+    );
+}
+await initializeAdmin();
+
 // A fixed Mongo key makes competing first-account inserts mutually exclusive.
 const setupId = new mongoose.Types.ObjectId("acade0000000000000000001");
 async function setupOpen() {
@@ -341,6 +389,7 @@ api.post("/refresh/session", async (req, res) => {
     id: user.id,
     name: user.name,
     teacher: true,
+    admin: user.admin,
     appearance: user.appearance ?? "system",
     token: jwt.sign({ sid: session.sid }, secret, { expiresIn: "15m" }),
   });
@@ -395,6 +444,7 @@ api.post(
       id: user,
       name: u.name,
       teacher: u.teacher,
+      admin: u.admin,
       appearance: u.appearance ?? "system",
       token: jwt.sign({ sid }, secret, { expiresIn: "15m" }),
       refresh: mobile ? refresh : undefined,
@@ -417,9 +467,20 @@ api.use(async (req, res, next) => {
   const s = await sessions().findOne({ sid, end: { $gt: new Date() } });
   if (!s) return res.sendStatus(401);
   res.locals.user = await users().findOne({ id: s.user });
+  if (!res.locals.user) return res.sendStatus(401);
   res.locals.sid = sid;
   next();
 });
+api.post(
+  ["/password", "/appearance", "/navigation", "/settings"],
+  (_req, res, next) => {
+    if (res.locals.user.admin)
+      return res
+        .status(403)
+        .json({ error: "This account is managed by the server." });
+    next();
+  },
+);
 api.post(
   "/password",
   rateLimit({ limit: 5, windowMs: 15 * 60 * 1000 }),
@@ -444,7 +505,7 @@ api.post(
       "Choose a new password different from your current password.",
     );
     const result = await users().updateOne(
-      { id: u.id, password: u.password },
+      { id: u.id, admin: { $ne: true }, password: u.password },
       { $set: { password: await bcrypt.hash(input.newPassword, 12) } },
     );
     check(

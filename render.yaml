@@ -9,6 +9,12 @@ services:
     envVars:
       - key: MONGO_URI
         sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: VITE_APP_DOWNLOAD_URL
+        value: ""
       - key: JWT_SECRET
         generateValue: true
       - key: ACADEMIC_TIME_ZONE

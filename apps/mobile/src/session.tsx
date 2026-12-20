@@ -19,6 +19,7 @@ export const api = client(serverUrl, {
 });
 function useSession() {
   const systemColor = useColorScheme();
+  const [admin, setAdmin] = useState(false);
   const [teacher, setTeacher] = useState(false);
   const [user, setUser] = useState(""),
     [appearance, setAppearanceState] = useState<Appearance>("system"),
@@ -54,9 +55,10 @@ function useSession() {
       (await secure.getItemAsync("class." + session.id).catch(() => null)) ||
         "",
     );
+    setAdmin(!!session.admin);
     setTeacher(session.teacher);
     setUser(session.name);
-    setAppearance(session.appearance ?? "system");
+    if (!session.admin) setAppearance(session.appearance ?? "system");
   }
   React.useMemo(() => applyAppearance(appearance), [appearance, systemColor]);
   function select(id: string) {
@@ -158,6 +160,7 @@ function useSession() {
     setRooms([]);
     setUser("");
     setTeacher(false);
+    setAdmin(false);
     selectRoom("");
     setAccount("");
     say("");
@@ -167,6 +170,7 @@ function useSession() {
   return {
     teachingRevision,
     teacher,
+    admin,
     appearance,
     setAppearance,
     signOut,

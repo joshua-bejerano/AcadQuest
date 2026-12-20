@@ -7,7 +7,11 @@ if (process.argv.includes("--teacher")) {
       password: process.env.PASSWORD,
     },
     true,
-  );
+  ).catch(() => {
+    throw Error(
+      "Cannot provision instructor. Check account details and email availability.",
+    );
+  });
   process.exit();
 }
 if (process.env.WEB_DIST) {

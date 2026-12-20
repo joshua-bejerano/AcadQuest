@@ -54,6 +54,7 @@ const users = () =>
   db().collection<{
     id: string;
     name: string;
+    admin?: boolean;
     compact?: boolean;
     appearance?: z.infer<typeof appearanceSchema>;
     settingsVersion?: number;
@@ -74,7 +75,7 @@ export async function portal(api: Router) {
             .toArray(),
       profile: {
         name: u.name,
-        email: u.email,
+        ...(u.admin ? { admin: true, id: u.id } : { email: u.email }),
         compact: u.compact ?? false,
         appearance: u.appearance ?? "system",
         version: u.settingsVersion ?? 0,
@@ -84,7 +85,7 @@ export async function portal(api: Router) {
   api.post("/appearance", async (req, res) => {
     const appearance = appearanceSchema.parse(req.body.appearance);
     await users().updateOne(
-      { id: res.locals.user.id },
+      { id: res.locals.user.id, admin: { $ne: true } },
       { $set: { appearance } },
     );
     res.json({ appearance });
@@ -93,7 +94,10 @@ export async function portal(api: Router) {
     const u = res.locals.user;
     check(u.teacher);
     const compact = z.boolean().parse(req.body.compact);
-    await users().updateOne({ id: u.id }, { $set: { compact } });
+    await users().updateOne(
+      { id: u.id, admin: { $ne: true } },
+      { $set: { compact } },
+    );
     res.json({ compact });
   });
   api.post("/settings", async (req, res) => {
@@ -103,6 +107,7 @@ export async function portal(api: Router) {
     const result = await users().updateOne(
       {
         id: u.id,
+        admin: { $ne: true },
         ...(version
           ? { settingsVersion: version }
           : {

@@ -28,7 +28,10 @@ const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 try {
   process.env.MONGO_URI = mongo.getUri();
   process.env.JWT_SECRET = randomUUID();
-  const { app, register } = await import("../apps/server/api.ts");
+  delete process.env.ADMIN_EMAIL;
+  delete process.env.ADMIN_PASSWORD;
+  const { app, register, initializeAdmin } =
+    await import("../apps/server/api.ts");
   const api = request(app);
   async function account(name: string, teacher = false) {
     const b = { name, email: name + "@example.org", password: randomUUID() };
@@ -70,6 +73,73 @@ try {
     students = await Promise.all(
       Array.from({ length: 10 }, (_, i) => account("student" + i)),
     );
+  // A reserved login must never elevate an existing student.
+  process.env.ADMIN_EMAIL = "student0@example.org";
+  await assert.rejects(initializeAdmin, /Check ADMIN_EMAIL/);
+  const password = randomUUID();
+  process.env.ADMIN_PASSWORD = password;
+  await assert.rejects(initializeAdmin, /email availability/);
+  const users = mongoose.connection.db!.collection("users");
+  assert(!(await users.findOne({ id: students[0].id }))?.teacher);
+  const email = randomUUID() + "@example.org";
+  process.env.ADMIN_EMAIL = email.toUpperCase();
+  await Promise.all([initializeAdmin(), initializeAdmin()]);
+  const admin = await users.findOne({ admin: true });
+  assert(admin?.teacher && admin.email === email);
+  assert(admin.password !== password && admin.password.startsWith("$2"));
+  await initializeAdmin();
+  assert.equal(await users.countDocuments({ admin: true }), 1);
+  await api
+    .post("/api/v1/register")
+    .send({ email, password, name: "Duplicate" })
+    .expect(400);
+  const login = await api
+    .post("/api/v1/login")
+    .send({ email, password, mobile: true })
+    .expect(200);
+  const refreshed = await api
+    .post("/api/v1/refresh")
+    .send({ refresh: login.body.refresh, mobile: true })
+    .expect(200);
+  const headers = { Authorization: "Bearer " + refreshed.body.token };
+  const workspace = await api.get("/api/v1/workspace").set(headers).expect(200);
+  assert(
+    login.body.admin && refreshed.body.teacher && workspace.body.profile.admin,
+  );
+  for (const response of [login, refreshed, workspace]) {
+    for (const secret of [email, password, admin.password])
+      assert(!response.text.includes(secret));
+  }
+  await api.get("/api/v1/analytics/dashboard").set(headers).expect(200);
+  for (const [path, body] of Object.entries({
+    settings: {
+      name: "Changed",
+      version: 0,
+      admin: false,
+      teacher: false,
+      active: false,
+    },
+    password: { currentPassword: password, newPassword: randomUUID() },
+    appearance: { appearance: "dark" },
+    navigation: { compact: true },
+  }))
+    await api
+      .post("/api/v1/" + path)
+      .set(headers)
+      .send(body)
+      .expect(403);
+  await api
+    .delete("/api/v1/users/" + admin.id)
+    .set(headers)
+    .expect(404);
+  assert(
+    JSON.stringify(await users.findOne({ _id: admin._id })) ===
+      JSON.stringify(admin),
+  );
+  console.log(
+    "Protected administrator initialization, access and immutability passed",
+  );
+
   const securityAccount = students[0],
     securityHeaders = {
       Authorization: "Bearer " + securityAccount.token,

@@ -89,8 +89,15 @@ export function TeachingScreen({
   const [banks, showBanks] = useState(false);
   const [review, reviewing] = useState(false),
     [more, menu] = useState(false);
-  const { user, selected, select, signOut, updateName, teachingRevision } =
-    useContext(SessionContext)!;
+  const {
+    admin,
+    user,
+    selected,
+    select,
+    signOut,
+    updateName,
+    teachingRevision,
+  } = useContext(SessionContext)!;
   const [details, profileData] = useState<{
     name: string;
     email: string;
@@ -198,7 +205,7 @@ export function TeachingScreen({
       return [];
     }
     if (profile) {
-      profileData((await api.call("workspace?summary=1")).profile);
+      if (!admin) profileData((await api.call("workspace?summary=1")).profile);
       return [];
     }
     const [list, workspace] = await Promise.all([
@@ -211,7 +218,7 @@ export function TeachingScreen({
     setRooms(list);
     setDrafts(workspace.drafts);
     return workspace.drafts as Draft[];
-  }, [tab, room, term]);
+  }, [admin, tab, room, term]);
   const pending = React.useRef(false);
   const lastRead = React.useRef<{
     load: typeof reload;
@@ -552,7 +559,12 @@ export function TeachingScreen({
                     )}
                     {profile && (
                       <Card title={user}>
-                        {details && (
+                        {admin && (
+                          <Text style={s.note}>
+                            This account is managed by the server.
+                          </Text>
+                        )}
+                        {!admin && details && (
                           <>
                             <Text style={s.note}>
                               {details.email} · Instructor

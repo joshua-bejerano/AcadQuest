@@ -7,6 +7,7 @@ type Session = {
   id: string;
   name: string;
   teacher: boolean;
+  admin?: boolean;
   appearance?: "system" | "light" | "dark";
 };
 export function client(

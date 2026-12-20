@@ -13,18 +13,10 @@ The React Native app uses five Expo Router tabs per role and role-protected deta
 1. Create a [Render Blueprint](https://render.com/docs/blueprint-spec) from the repository root. The Dockerfile builds the web app and API with `npm run build`, includes LibreOffice Writer for DOCX previews and starts the compiled server on Render’s `PORT`. One service serves the portal, all deep links and `/api/v1` on the same HTTPS origin. No catch-all rewrite is needed.
 2. Supply `MONGO_URI` privately for a persistent MongoDB replica set or sharded cluster. Include a database name, grant the application read and write access to that database, allow the service’s outbound addresses and enable backups. MongoDB holds accounts, sessions, classes and new uploads. A Render disk is unnecessary. Keep the generated `JWT_SECRET` stable. For an existing installation preserve its secret and any legacy S3 settings.
 3. The default origin is `RENDER_EXTERNAL_URL`. For a custom domain set `WEB_ORIGIN` to the canonical HTTPS origin and use that address for sign-in. Leave `VITE_API_URL` unset. Confirm `/healthz` returns 200.
-4. For a new database, use the service shell to provision an instructor. Supply the name and email interactively and keep the password out of shell history.
-
-```bash
-read -rp "Instructor name " NAME
-read -rp "Email " EMAIL
-read -rsp "Password " PASSWORD
-NAME="$NAME" EMAIL="$EMAIL" PASSWORD="$PASSWORD" node apps/server/dist/apps/server/main.js --teacher
-unset NAME EMAIL PASSWORD
-```
-
-5. Set `EXPO_PUBLIC_API_URL` in the mobile production build environment to the public HTTPS origin without `/api/v1`. Rebuild both apps. Only public values belong in the client environment. See [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
-6. Before use, sign in, reload a protected route, upload a test lesson and confirm its document opens after a restart. Check both roles on mobile.
+4. Set server secrets `ADMIN_EMAIL` and `ADMIN_PASSWORD` together. Choose an unused email and a strong password of 10 or more characters, up to 72 bytes. Startup creates one protected administrator with full instructor capabilities and the same classroom ownership rules. It never converts another account or resets an existing password. Leave both unset for local first-instructor setup.
+5. Optionally set `VITE_APP_DOWNLOAD_URL` in the Blueprint to a public HTTPS download or app store link and rebuild. The landing page hides the link by default.
+6. Set `EXPO_PUBLIC_API_URL` in the mobile production build environment to the public HTTPS origin without `/api/v1`. Rebuild both apps. Only public values belong in the client environment. See [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
+7. Before use, sign in, reload a protected route, upload a test lesson and confirm its document opens after a restart. Check both roles on mobile.
 
 ## Run locally
 

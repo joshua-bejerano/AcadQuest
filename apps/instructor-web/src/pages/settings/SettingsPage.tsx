@@ -5,6 +5,7 @@ import { confirmDiscard, Segments } from "../../components/Controls";
 export function SettingsPage({
   account,
   profile,
+  setAppearance,
   run,
   collapsed,
   collapse,
@@ -15,12 +16,14 @@ export function SettingsPage({
   dirty,
 }: {
   account: React.ReactNode;
+  setAppearance: (value: "system" | "light" | "dark") => void;
   profile: {
+    admin?: boolean;
     compact: boolean;
     appearance: "system" | "light" | "dark";
     version: number;
     name: string;
-    email: string;
+    email?: string;
   };
   run: (fn: () => Promise<unknown>) => Promise<void>;
   collapsed: boolean;
@@ -36,11 +39,10 @@ export function SettingsPage({
   const [passwordStatus, setPasswordStatus] = React.useState("");
   const nameDirty = React.useRef(false);
   const passwordDirty = React.useRef(false);
-  return (
-    <div className="duo">
-      <section className="panel settings">
-        <h2>Personal information</h2>
-        {account}
+  function accountFields() {
+    if (profile.admin) return <p>This account is managed by the server.</p>;
+    return (
+      <>
         <form
           key={profile.version}
           noValidate
@@ -229,6 +231,15 @@ export function SettingsPage({
             </div>
           </form>
         </section>
+      </>
+    );
+  }
+  return (
+    <div className="duo">
+      <section className="panel settings">
+        <h2>Personal information</h2>
+        {account}
+        {accountFields()}
       </section>
       <section className="panel">
         <h2>Preferences</h2>
@@ -245,10 +256,10 @@ export function SettingsPage({
                 : "System"
           }
           set={(value) => {
-            if (busy || profile.appearance === value.toLowerCase()) return;
-            void run(() =>
-              api.call("appearance", { appearance: value.toLowerCase() }),
-            );
+            const appearance = value.toLowerCase() as typeof profile.appearance;
+            if (busy || profile.appearance === appearance) return;
+            if (profile.admin) return setAppearance(appearance);
+            void run(() => api.call("appearance", { appearance }));
           }}
         />
         <button

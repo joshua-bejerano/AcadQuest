@@ -5,7 +5,29 @@ import { ProductShowcase } from "../components/ProductShowcase";
 import { Footer } from "./Footer";
 import React, { useState } from "react";
 import { applyAppearance, useDarkMode } from "../theme";
-import { Sun, Moon, Users, Mail, LockKeyhole, Eye, EyeOff } from "lucide-react";
+import {
+  Download,
+  Sun,
+  Moon,
+  Users,
+  Mail,
+  LockKeyhole,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+function downloadLink(value?: string) {
+  const link = value?.trim();
+  if (!link || !/^https:\/\/[^/\s\\]+/i.test(link)) return;
+  try {
+    const url = new URL(link);
+    if (!url.username && !url.password) return url.href;
+  } catch {
+    return;
+  }
+}
+
+const downloadUrl = downloadLink(import.meta.env.VITE_APP_DOWNLOAD_URL);
+
 export function Credentials({
   brand,
   landing,
@@ -55,6 +77,17 @@ export function Credentials({
     <div className="welcome">
       <div className="publicBar">
         {brand}
+        {landing && downloadUrl && (
+          <a
+            className="primary appDownload"
+            href={downloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Download size={18} aria-hidden="true" />
+            Download App
+          </a>
+        )}
         <button
           type="button"
           aria-label={`Switch to ${nextTheme} mode`}
