@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../session";
 import type { Room } from "../../../../packages/shared";
@@ -51,23 +52,25 @@ export default function TeachingLesson() {
       />
     );
   return (
-    <SafeAreaView style={s.page}>
-      <PageHeader
-        title="Lesson"
-        back={() =>
-          router.canGoBack()
-            ? router.back()
-            : router.replace("/instructor/classes")
-        }
-      />
-      {error ? (
-        <>
-          <Text accessibilityRole="alert">{error}</Text>
-          <Button label="Retry" onPress={() => retry((x) => x + 1)} />
-        </>
-      ) : (
-        <Skeleton />
-      )}
+    <SafeAreaView edges={["top", "left", "right"]} style={s.fill}>
+      <View style={s.page}>
+        <PageHeader
+          title="Lesson"
+          back={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace("/instructor/classes")
+          }
+        />
+        {error ? (
+          <>
+            <Text accessibilityRole="alert">{error}</Text>
+            <Button label="Retry" onPress={() => retry((x) => x + 1)} />
+          </>
+        ) : (
+          <Skeleton />
+        )}
+      </View>
     </SafeAreaView>
   );
 }

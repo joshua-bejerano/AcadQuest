@@ -1,3 +1,5 @@
+import {captureMail} from "./mail.ts";
+import { groups } from "../packages/shared/navigation.ts";
 import { verifyViewer } from "./viewer.ts";
 import { mixedPdf, mixedWord } from "./pageFixtures.ts";
 import { client } from "../packages/shared/client.ts";
@@ -12,10 +14,13 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+const mail=captureMail();
 const mongo = await MongoMemoryReplSet.create({
   instanceOpts: [{ launchTimeout: 60000 }],
   replSet: { count: 1 },
 });
+process.env.VITE_ANDROID_DOWNLOAD_URL = "";
+process.env.VITE_IOS_DOWNLOAD_URL = "";
 process.env.JWT_SECRET = randomUUID();
 process.env.MONGO_URI = mongo.getUri();
 process.env.WEB_ORIGIN = "http://127.0.0.1:5193";
@@ -55,6 +60,55 @@ try {
   await page.goto(process.env.WEB_ORIGIN);
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).first().click();
+  async function navigateTo(name: string) {
+    const nav = page.locator(".masthead nav");
+    const label = name === "Assessments" ? "All assessments" : name;
+    const group = Object.entries(groups).find(([, pages]) =>
+      pages.some((item) => item === label),
+    )?.[0];
+    if (group) {
+      const trigger = nav.getByRole("button", { name: group, exact: true });
+      assert(
+        await nav.evaluate((rail) => {
+          const bounds = rail.getBoundingClientRect();
+          return Array.from(rail.querySelectorAll(".navItem img")).every(
+            (icon) => {
+              const image = icon.getBoundingClientRect();
+              return (
+                image.top >= bounds.top &&
+                image.bottom <= bounds.bottom &&
+                image.height >= 20
+              );
+            },
+          );
+        }),
+        "Navigation icons should fit the rail",
+      );
+      await trigger.click();
+      const menu = nav.locator(".navMenu:popover-open");
+      await menu.waitFor();
+      const box = await menu.evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((a) => a.finished));
+        const b = el.getBoundingClientRect();
+        return {
+          left: b.left,
+          right: b.right,
+          top: b.top,
+          bottom: b.bottom,
+          width: innerWidth,
+          height: innerHeight,
+        };
+      });
+      assert(
+        box.left >= 0 &&
+          box.right <= box.width &&
+          box.bottom <= box.height &&
+          box.top >= 0,
+        name + " " + JSON.stringify(box),
+      );
+    }
+    await nav.getByRole("link", { name: label, exact: true }).click();
+  }
   const chooseAction = (name: string) =>
     page
       .locator("dialog .confirmActions")
@@ -189,14 +243,20 @@ try {
   );
   assert.equal(await demo.locator('[data-layer="phone"]').count(), 0);
   assert.equal(await demo.getByText("Safari", { exact: true }).count(), 1);
-  // The main navigation includes the Attendance section.
   assert.equal(
-    await demo.locator(".previewDesktop[inert] .navArt").count(),
-    11,
+    await page
+      .locator(".mobilePromo button:disabled")
+      .getByText("Coming Soon")
+      .count(),
+    2,
   );
   assert.equal(
-    await demo.locator(".previewDesktop .shortcuts button").count(),
-    6,
+    await demo.locator(".previewDesktop[inert] nav .navItem").count(),
+    5,
+  );
+  assert.equal(
+    await demo.locator(".previewDesktop h1").innerText(),
+    "Analytics",
   );
   const promo = page.locator(".mobilePromo .previewStage");
   assert.equal(await promo.locator(".previewDesktop").count(), 0);
@@ -399,7 +459,21 @@ try {
   await field("Full name", "Alex Santos");
   await field("Email", email);
   await field("Password", password);
-  await click("Create and sign in");
+  await click("Create account");
+  await page.getByRole("heading",{name:"Check your email"}).waitFor();
+  assert(await page.getByRole("button",{name:/Resend in/}).isDisabled());
+  const verification=await page.context().newPage();
+  await verification.goto(mail.link(email).href);
+  await verification.getByRole("heading",{name:"Email verified"}).waitFor();
+  assert.equal(new URL(verification.url()).hash,"");
+  await verification.goto(mail.link(email).href);
+  await verification.reload();
+  await verification.getByRole("heading",{name:/Invalid or already used/}).waitFor();
+  await verification.close();
+  await click("Back to sign in");
+  await field("Email",email);
+  await field("Password",password);
+  await click("Sign In");
   await page
     .getByRole("button", { name: "Create Class", exact: true })
     .waitFor();
@@ -421,7 +495,7 @@ try {
   };
   await toggleNav();
   await page.locator(".shell.compact").waitFor();
-  await click("Settings");
+  await navigateTo("Settings");
   await page.locator(".shell.compact").waitFor();
   await page.reload();
   await page.locator(".shell.compact").waitFor();
@@ -525,10 +599,7 @@ try {
   await page.getByText("Select the code to copy it manually.").waitFor();
   assert.equal(await page.getByText("Code copied").count(), 0);
   await page.keyboard.press("Escape");
-  await page
-    .locator("nav")
-    .getByRole("button", { name: "Dashboard", exact: true })
-    .click();
+  await navigateTo("Dashboard");
   await click("Add Lesson");
   await field("Title", "Probability");
   await field("Lesson description", "Sample space");
@@ -589,7 +660,7 @@ try {
   await page.waitForURL(/\/lessons\?/);
   await page.getByText("Word pages", { exact: true }).click();
   await verifyViewer(page, "docx");
-  await click("Question Banks");
+  await navigateTo("Question Banks");
   const questions = Array.from(
     { length: 12 },
     (_, i) =>
@@ -755,7 +826,7 @@ try {
   console.log(
     "All bank formats imported, searched and paged. Manual creation, editing and deletion passed",
   );
-  await click("Dashboard");
+  await navigateTo("Dashboard");
   await click("Create Assessment");
   await click("Continue");
   await page.getByText("Enter assessment title.").waitFor();
@@ -859,7 +930,7 @@ try {
   await page.reload();
   await page.locator(".classroomShare").first().waitFor();
   // Use the same class and three approved learners across web and mobile.
-  await page.locator("nav").getByRole("button", { name: "Attendance" }).click();
+  await navigateTo("Attendance");
   await click("Add class time");
   const group = (name: string) =>
     page.getByRole("group", { name, exact: true });
@@ -931,6 +1002,7 @@ try {
     await page.setViewportSize({ width, height: 900 });
     for (const name of [
       "Dashboard",
+      "Analytics",
       "Classes",
       "Lessons",
       "Assessments",
@@ -942,10 +1014,7 @@ try {
       "Rewards",
       "Settings",
     ]) {
-      await page
-        .locator("nav")
-        .getByRole("button", { name, exact: true })
-        .click();
+      await navigateTo(name);
       await page.locator(".workspace main").waitFor();
       if (name === "Question Banks") {
         await page.locator(".bankTable tbody tr").first().waitFor();
@@ -985,10 +1054,22 @@ try {
         await page.getByText("Practice", { exact: false }).first().waitFor();
     }
   }
-  await page
-    .locator("nav")
-    .getByRole("button", { name: "Assessments" })
-    .click();
+  for (const label of ["Exams", "Quizzes"]) {
+    await navigateTo(label);
+    await page
+      .getByRole("heading", { name: label, exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await page.locator(".shell nav [data-active]").innerText(),
+      "Assessments",
+    );
+    assert.equal(
+      await page.locator(".shell nav .navMenu [aria-current=page]").innerText(),
+      label,
+    );
+  }
+  await navigateTo("Assessments");
   await click("Next");
   await page.getByText("Review Quiz", { exact: true }).waitFor();
   await click("Finalized");
@@ -1015,8 +1096,10 @@ try {
     },
     { times: 1 },
   );
-  await click("Dashboard");
-  await page.getByText("Quick Actions", { exact: true }).waitFor();
+  await navigateTo("Dashboard");
+  const shortcuts = page.locator(".dashboardLinks");
+  await shortcuts.getByRole("link", { name: "Analytics" }).click();
+  await page.getByRole("heading", { name: "Analytics", exact: true }).waitFor();
   for (const [title, url] of [
     ["Legacy submission", "/activities?class=" + room.id],
     ["Unknown activity", "/classes/" + room.id],
@@ -1028,6 +1111,8 @@ try {
     const link = page.getByRole("link", { name: new RegExp(title) });
     assert.equal(await link.getAttribute("href"), url);
   }
+  await navigateTo("Dashboard");
+  await page.locator(".dashboardLinks").waitFor();
   const beforeSearch = page.url();
   await field("Search", "absent-term-12345");
   await page.getByText("No matches. Try another search.").waitFor();
@@ -1043,13 +1128,13 @@ try {
     .getByText(/^Saved ·/)
     .first()
     .waitFor();
-  await click("Dashboard");
+  await navigateTo("Dashboard");
   await field("Search", "Review Quiz");
   await options.first().waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.waitForURL(/assessments\/[^/]+\/results/);
-  await click("Dashboard");
+  await navigateTo("Dashboard");
   await page.locator('button[title="Notifications"]').click();
   await page
     .getByRole("dialog")
@@ -1067,7 +1152,7 @@ try {
   });
   await click("Save grade");
   await page.getByText("Well reasoned").first().waitFor();
-  await click("Classes");
+  await navigateTo("Classes");
   await page.locator(".classLink").first().waitFor();
   for (const view of ["Grid", "List"]) {
     await click(view);
@@ -1106,14 +1191,14 @@ try {
     animations: "disabled",
     path: "docs/screens/classroom.png",
   });
-  await click("Students");
+  await navigateTo("Students");
   await click("Enrolled");
   await page.getByRole("row").nth(1).waitFor();
   await page.locator("thead button").first().click();
   await page.locator('th[aria-sort="ascending"]').waitFor();
   await page.locator("thead button").first().click();
   await page.locator('th[aria-sort="descending"]').waitFor();
-  await click("Rewards");
+  await navigateTo("Rewards");
   await click("New reward");
   await field("Title", "Extra reading time");
   await field("Cost", "0");
@@ -1139,7 +1224,7 @@ try {
   await page.locator('button[title="Notifications"]').click();
   await page.getByRole("dialog").waitFor();
   await click("Close");
-  await click("Settings");
+  await navigateTo("Settings");
   await field("Full name", "   ");
   await click("Save changes");
   await page
@@ -1270,7 +1355,7 @@ try {
     1,
   );
   assert.deepEqual(graded, (await instructor.rooms())[0]);
-  await click("Dashboard");
+  await navigateTo("Analytics");
   await page.getByText("95.5%", { exact: true }).first().waitFor();
   await page.getByLabel("Term", { exact: true }).selectOption("Midterm");
   await page.getByText("82%", { exact: true }).first().waitFor();
@@ -1283,10 +1368,13 @@ try {
     path: "docs/screens/analytics.png",
     fullPage: true,
   });
-  // Keep the header on the original classroom and filter analytics to a second one.
+  // Choose a new class for dashboard actions independently of analytics filters.
   const extra = await instructor.call("rooms", { name: "Computer Science" });
   await page.reload();
   await page.getByLabel("Analytics classroom").selectOption(extra.id);
+  await navigateTo("Dashboard");
+  await page.getByLabel("Classroom", { exact: true }).selectOption(extra.id);
+  await page.waitForURL((url) => url.searchParams.get("class") === extra.id);
   await click("Create Activity");
   const dialog = page.getByRole("dialog");
   await dialog.getByText("Computer Science", { exact: true }).waitFor();
@@ -1349,6 +1437,8 @@ try {
   const kept = (await instructor.rooms()).find((r) => r.id === extra.id)!;
   assert.equal(kept.tasks[0].file, assigned.tasks[0].file);
   console.log("Cancelled material removal preserved the original file");
+  const deletionFixture = { name: "Demo", email:"delete@example.org", password:randomUUID() };
+  await register(deletionFixture);
   const expected = await Promise.all(
     ["rooms", "workspace"].map(
       async (path) =>
@@ -1360,6 +1450,8 @@ try {
         ).body,
     ),
   );
+  // Stop the development client's polling before replacing both servers.
+  await page.goto("about:blank");
   await server.close();
   await new Promise<void>((resolve) => api.close(() => resolve()));
   await mongoose.disconnect();
@@ -1369,6 +1461,7 @@ try {
     retainedId,
     teacher.token,
     expected,
+    deletionFixture,
   );
   await page.getByText("Welcome back").waitFor();
   assert.deepEqual(errors, []);

@@ -1,9 +1,9 @@
+import { sizes } from "../../../packages/shared/design";
 import { Text } from "../Type";
 
 import React from "react";
 import { TextInput, Pressable, View, RefreshControl } from "react-native";
 import { s, palette as c, Segments } from "../ui";
-import type { LucideIcon } from "lucide-react-native";
 
 export function Summary({
   values,
@@ -50,63 +50,15 @@ export function Card({
   children?: React.ReactNode;
 }) {
   return (
-    <View
-      style={[
-        s.group,
-        { padding: 16, gap: 16, borderWidth: 1, borderBottomWidth: 1 },
-      ]}
-    >
-      <Text style={s.label}>{title}</Text>
+    <View style={{ gap: sizes.gap, paddingVertical: 4 }}>
+      <Text accessibilityRole="header" style={s.heading}>
+        {title}
+      </Text>
       {children}
     </View>
   );
 }
-export function Button({
-  label,
-  onPress,
-  primary = false,
-  disabled = false,
-  destructive = false,
-  icon: Icon,
-}: {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-  disabled?: boolean;
-  destructive?: boolean;
-  icon?: LucideIcon;
-}) {
-  const color = primary || destructive ? c.onPrimary : c.ink;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => {
-        const fill = primary
-          ? pressed
-            ? c.pressed
-            : c.primary
-          : destructive
-            ? pressed
-              ? c.dangerPressed
-              : c.danger
-            : undefined;
-        return [
-          s.button,
-          fill && { backgroundColor: fill, borderColor: fill },
-          { opacity: disabled ? 0.48 : pressed && !fill ? 0.76 : 1 },
-        ];
-      }}
-    >
-      <View style={[s.row, { justifyContent: "center", gap: 8 }]}>
-        {Icon && <Icon size={18} strokeWidth={1.8} color={color} />}
-        <Text style={[s.label, { color, textAlign: "center" }]}>{label}</Text>
-      </View>
-    </Pressable>
-  );
-}
+export { Button } from "../ui";
 export function Input({
   label,
   value,

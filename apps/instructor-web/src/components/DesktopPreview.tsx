@@ -5,7 +5,7 @@ import {
   desktopScale,
   desktopWidth,
 } from "../../../../packages/shared/imac";
-import { Plus, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import {
   exampleClass,
   exampleDashboard,
@@ -13,10 +13,7 @@ import {
 import { Brand, Navigation } from "../layouts/Navigation";
 import { Toolbar } from "../layouts/Toolbar";
 import { PageHeader } from "../layouts/PageHeader";
-import {
-  DashboardSummary,
-  QuickActions,
-} from "../pages/dashboard/DashboardSummary";
+import { DashboardSummary } from "../pages/dashboard/DashboardSummary";
 
 const noop = () => {};
 
@@ -39,7 +36,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
       <Navigation
         brand={<Brand />}
         room={exampleClass.id}
-        parent="Dashboard"
+        parent="Analytics"
         avatar={<span className="avatar">A</span>}
         user="Alex"
         onAccount={noop}
@@ -54,8 +51,8 @@ export function DesktopPreview({ scroll }: DesktopProps) {
             r={exampleClass}
             rooms={[]}
             navigate={noop}
-            tab="Dashboard"
-            parent="Dashboard"
+            tab="Analytics"
+            parent="Analytics"
             busy={false}
             setModal={noop}
             refresh={noop}
@@ -63,12 +60,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
             pending
           />
           <main>
-            <PageHeader tab="Dashboard" user="Alex">
-              <button className="primary">
-                <Plus />
-                Create Class
-              </button>
-            </PageHeader>
+            <PageHeader tab="Analytics" user="Alex" />
             <div className="analytics">
               <div className="filterStrip">
                 <div className="filters">
@@ -85,9 +77,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
                   <SlidersHorizontal /> Filters
                 </button>
               </div>
-              <DashboardSummary data={exampleDashboard}>
-                <QuickActions name={exampleClass.name} />
-              </DashboardSummary>
+              <DashboardSummary data={exampleDashboard} />
             </div>
           </main>
         </>,

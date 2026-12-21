@@ -1,3 +1,22 @@
+import {
+  dashboardLinks,
+  quickActions,
+} from "../../../../packages/shared/instructor";
+import { Shortcuts } from "../Shortcuts";
+import {
+  Bell,
+  X,
+  Ellipsis,
+  FileText,
+  Layers,
+  Users,
+  Gift,
+} from "lucide-react-native";
+import {
+  matchesType,
+  assessmentType,
+  assessmentLabel,
+} from "../../../../packages/shared/navigation";
 import { SearchBar, SearchSurface } from "../Search";
 import {
   workspaceSearch,
@@ -15,7 +34,6 @@ import {
   sections,
   type Section,
 } from "../Classroom";
-import { Categories } from "../../Discovery";
 import {
   DashboardHeader,
   StickyHeader,
@@ -24,21 +42,15 @@ import {
 } from "../Headers";
 import { ClassListings, Review } from "./Review";
 import { VisibilityControls, availability } from "./Visibility";
-import { Ellipsis } from "lucide-react-native";
 import { Text } from "../../Type";
 import React, { useState, useContext, useCallback } from "react";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
-import { View, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
+import { View, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
 import { api, SessionContext } from "../session";
 import { s, palette as c, Skeleton } from "../../ui";
-import {
-  SetEditing,
-  tabInset,
-  useOpenTab,
-  usePageScroll,
-} from "../../navigation";
+import { useOpenTab, usePageScroll } from "../../navigation";
 
 import type { Room } from "../../../../packages/shared";
 import type {
@@ -47,10 +59,11 @@ import type {
 } from "../../../../packages/shared/teaching";
 import { Button, Card, Options, usePullToRefresh, type Run } from "../controls";
 import { ProfileSettings } from "../ProfileSettings";
-import { Banks, Workspace } from "./Banks";
-import { Dashboard, DashboardFilters } from "./Dashboard";
+import { Workspace } from "./Banks";
+import { Analytics, AnalyticsFilters } from "./Dashboard";
 import {
   Activities,
+  ActivityForm,
   ClassroomForm,
   People,
   Published,
@@ -60,6 +73,7 @@ import { Editor, type EditorItem } from "./Editor";
 import { Attendance } from "./Attendance";
 const tabs = {
   Dashboard: "/instructor",
+  Analytics: "/instructor/analytics",
   Classes: "/instructor/classes",
   Assessments: "/instructor/assessments",
   Activities: "/instructor/activities",
@@ -76,17 +90,23 @@ export function TeachingScreen({
   const {
     roomId,
     section: route,
+    type,
+    view,
+    compose,
     target,
     student,
   } = useLocalSearchParams<{
     roomId?: string;
     section?: string;
+    type?: string;
+    view?: string;
+    compose?: string;
     target?: string;
     student?: string;
   }>();
   const section =
     route && Object.hasOwn(sections, route) ? (route as Section) : undefined;
-  const [banks, showBanks] = useState(false);
+  const kind = tab === "Assessments" ? assessmentType(type) : undefined;
   const [review, reviewing] = useState(false),
     [more, menu] = useState(false);
   const {
@@ -117,14 +137,21 @@ export function TeachingScreen({
     [message, say] = useState(""),
     [edit, open] = useState<EditorItem>();
   const dashboard = tab === "Dashboard",
+    analytics = tab === "Analytics",
     profile = tab === "Profile",
     classes = tab === "Classes" && !detail,
     quiz = tab === "Assessments" || section === "Assessments";
-  const current = detail
-    ? rooms.find((x) => x.id === roomId)
-    : rooms.find((x) => x.id === selected) || rooms[0];
+  const current =
+    detail && roomId
+      ? rooms.find((x) => x.id === roomId)
+      : rooms.find((x) => x.id === selected) || rooms[0];
   // Put the record opened from search first without changing the stored order.
   const r = React.useMemo(() => {
+    if (current && kind)
+      return {
+        ...current,
+        quizzes: current.quizzes.filter((item) => matchesType(item, kind)),
+      };
     if (!current || !target) return current;
     function firstMatch<T extends { id: string }>(items: T[]) {
       const i = items.findIndex((item) => item.id === target);
@@ -151,7 +178,7 @@ export function TeachingScreen({
       default:
         return current;
     }
-  }, [current, target, section]);
+  }, [current, target, section, kind]);
   const unavailable =
     r &&
     target &&
@@ -189,6 +216,11 @@ export function TeachingScreen({
   const reload = useCallback(async () => {
     const token = ++revision.current;
     if (dashboard) {
+      const summary = await api.call("rooms?summary=1");
+      if (token === revision.current) setRooms(summary);
+      return [];
+    }
+    if (analytics) {
       const filters = [
         room && "room=" + encodeURIComponent(room),
         term !== "All terms" && "term=" + encodeURIComponent(term),
@@ -258,15 +290,10 @@ export function TeachingScreen({
       wait(false);
     }
   };
+  const banks = tab === "Assessments" && view === "banks" && !edit;
   const focused = useIsFocused();
-  const setEditing = useContext(SetEditing);
-  React.useLayoutEffect(() => {
-    if (!focused) return;
-    setEditing(!!edit);
-    return () => setEditing(false);
-  }, [focused, !!edit, setEditing]);
   React.useEffect(() => {
-    if (!focused || pending.current) return;
+    if (!focused || banks || pending.current) return;
     const last = lastRead.current;
     if (
       last?.load === reload &&
@@ -280,9 +307,9 @@ export function TeachingScreen({
       .finally(() => {
         if (!pending.current) wait(false);
       });
-  }, [focused, reload]);
+  }, [focused, banks, reload]);
   React.useEffect(() => {
-    if (!focused || edit || profile) return;
+    if (!focused || banks || edit || profile) return;
     const timer = setInterval(() => {
       if (!pending.current)
         void refresh().catch(() =>
@@ -290,7 +317,7 @@ export function TeachingScreen({
         );
     }, 20000);
     return () => clearInterval(timer);
-  }, [focused, edit, profile, reload]);
+  }, [focused, banks, edit, profile, reload]);
   const act = (op: string, body: object, after?: () => void) =>
     r && run(() => api.call("rooms/" + r.id + "/" + op, body), after);
   const refreshControl = usePullToRefresh(run);
@@ -307,8 +334,8 @@ export function TeachingScreen({
     [rooms, classes, dashboard],
   );
   const reviews = React.useMemo(
-    () => (dashboard ? reviewItems(rooms) : []),
-    [rooms, dashboard],
+    () => (dashboard || analytics ? reviewItems(rooms) : []),
+    [rooms, dashboard, analytics],
   );
   function go(record: RecordLink) {
     const { room, id, student } = record;
@@ -330,8 +357,59 @@ export function TeachingScreen({
       student,
     );
   }
+  function createMaterial() {
+    if (!r) return;
+    open({
+      id: randomUUID(),
+      room: r.id,
+      kind: quiz ? "quiz" : "lesson",
+      title: "",
+      version: 0,
+      ...(quiz
+        ? {
+            questions: [],
+            type: kind || "Quiz",
+            minutes: "60",
+            seconds: "600",
+            pass: "50",
+          }
+        : { body: "" }),
+    });
+  }
+  React.useEffect(() => {
+    if (!focused || !detail || !r || !list || compose !== "new" || edit) return;
+    router.setParams({ compose: "" });
+    createMaterial();
+  }, [focused, detail, r?.id, list, compose, edit]);
+  const createClass = (body: object, done: () => void) =>
+    run(async () => {
+      const made = await api.call("rooms", body);
+      select(made.id);
+    }, done);
+  function shortcut(name: string) {
+    if (name === "Question Banks")
+      return openTab("/instructor/assessments?view=banks&type=");
+    if (name === "Assessments")
+      return openTab("/instructor/assessments?view=&type=");
+    if (Object.hasOwn(tabs, name)) return navigate(name);
+    if (!r) return navigate("Classes");
+    if (name === "New lesson" || name === "Create assessment") {
+      return router.push({
+        pathname: "/teaching-class",
+        params: {
+          roomId: r.id,
+          section: name === "New lesson" ? "Lessons" : "Assessments",
+          compose: "new",
+        },
+      });
+    }
+    visit(r, name as Section);
+  }
   const savedDrafts = drafts.filter(
-    (d) => d.room === r?.id && d.kind === (quiz ? "quiz" : "lesson"),
+    (d) =>
+      d.room === r?.id &&
+      matchesType(d, kind) &&
+      d.kind === (quiz ? "quiz" : "lesson"),
   );
   const draftRows =
     list &&
@@ -351,452 +429,458 @@ export function TeachingScreen({
         />
       </Disclosure>
     ));
-  const scroll = usePageScroll(detail ? undefined : tabs[tab], focused);
+  const scroll = usePageScroll(
+    detail ? undefined : tabs[tab],
+    focused,
+    banks ? view : kind,
+  );
   React.useEffect(() => {
     if (message) scroll.current?.scrollTo({ y: 0, animated: false });
   }, [message]);
+  if (banks)
+    return <Workspace inline close={() => router.setParams({ view: "" })} />;
+  const classPicker =
+    r &&
+    (rooms.length > 1 ? (
+      <Options
+        items={rooms.map((x, i) => i + 1 + ". " + x.name)}
+        value={rooms.findIndex((x) => x.id === r.id) + 1 + ". " + r.name}
+        set={(label) => select(rooms[parseInt(label) - 1].id)}
+      />
+    ) : (
+      <Text style={s.note}>{r.name}</Text>
+    ));
   return (
-    <SafeAreaView style={[s.fill, { backgroundColor: c.canvas }]}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={[s.fill, { backgroundColor: c.canvas }]}
+    >
       <RequestState.Provider
         value={{ busy, error: message, saved: () => acknowledge(Date.now()) }}
       >
-        <KeyboardAvoidingView
-          style={s.fill}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
-          {edit ? (
-            <Editor
-              key={edit.id}
-              message={message}
-              initial={edit}
-              roomName={r?.name || ""}
-              busy={busy}
-              run={run}
-              close={() => open(undefined)}
-              reload={reload}
-            />
-          ) : (
-            <>
-              <SearchSurface>
-                <StickyHeader>
-                  {dashboard ? (
-                    <>
-                      <DashboardHeader
-                        user={user}
-                        pending={!!reviews.length}
-                        selected={review}
-                        alerts={() => {
-                          reviewing(!review);
-                          scroll.current?.scrollTo({ y: 0 });
-                        }}
-                        profile={() => navigate("Profile")}
-                      />
-                      <SearchBar
-                        source={source}
-                        placeholder="Search classes, students, or content"
-                        select={go}
-                      />
-                      {!review && (
-                        <Categories
-                          instructor
-                          go={(key) => {
-                            if (key === "Question Banks")
-                              return showBanks(true);
-                            if (
-                              key === "Classes" ||
-                              key === "Assessments" ||
-                              key === "Activities"
-                            ) {
-                              if (room) select(room);
-                              return navigate(key);
-                            }
-                            const destination =
-                              rooms.find((x) => x.id === room) || r;
-                            if (destination) visit(destination, key as Section);
-                            else navigate("Classes");
-                          }}
+        {edit ? (
+          <Editor
+            key={edit.id}
+            message={message}
+            initial={edit}
+            roomName={r?.name || ""}
+            busy={busy}
+            run={run}
+            close={() => open(undefined)}
+            reload={reload}
+          />
+        ) : (
+          <>
+            <SearchSurface>
+              <StickyHeader>
+                {dashboard ? (
+                  <>
+                    <DashboardHeader
+                      user={user}
+                      pending={!!reviews.length}
+                      selected={review}
+                      alerts={() => {
+                        reviewing(!review);
+                        scroll.current?.scrollTo({ y: 0 });
+                      }}
+                      profile={() => navigate("Profile")}
+                    />
+                    <SearchBar
+                      source={source}
+                      placeholder="Search classes, students, or content"
+                      select={go}
+                    />
+                  </>
+                ) : (
+                  !edit && (
+                    <PageHeader
+                      category={detail ? section || "Classes" : undefined}
+                      title={
+                        detail
+                          ? section || r?.name || "Classroom"
+                          : kind
+                            ? assessmentLabel(kind)
+                            : tab
+                      }
+                      back={
+                        detail
+                          ? () =>
+                              router.canGoBack()
+                                ? router.back()
+                                : router.replace("/instructor/classes")
+                          : undefined
+                      }
+                    >
+                      {analytics && (
+                        <HeaderButton
+                          icon={review ? X : Bell}
+                          label={review ? "Back to analytics" : "Needs review"}
+                          action={() => reviewing(!review)}
                         />
                       )}
-                      {banks && <Workspace close={() => showBanks(false)} />}
-                    </>
-                  ) : (
-                    !edit && (
-                      <PageHeader
-                        title={detail ? section || r?.name || "Classroom" : tab}
-                        back={
-                          detail
-                            ? () =>
-                                router.canGoBack()
-                                  ? router.back()
-                                  : router.replace("/instructor/classes")
-                            : undefined
-                        }
-                      >
-                        {detail && !section && !edit && r && (
-                          <Invitation r={r} run={run} />
-                        )}
-                        {detail && !section && !edit && r && (
-                          <HeaderButton
-                            label="Classroom options"
-                            icon={Ellipsis}
-                            selected={more}
-                            action={() => menu(!more)}
-                          />
-                        )}
-                        {classes && (
-                          <ClassroomForm
-                            save={(body, done) =>
-                              run(async () => {
-                                const made = await api.call("rooms", body);
-                                select(made.id);
-                              }, done)
-                            }
-                          />
-                        )}
-                      </PageHeader>
-                    )
+                      {detail && !section && !edit && r && (
+                        <Invitation r={r} run={run} />
+                      )}
+                      {detail && !section && !edit && r && (
+                        <HeaderButton
+                          label="Classroom options"
+                          icon={Ellipsis}
+                          selected={more}
+                          action={() => menu(!more)}
+                        />
+                      )}
+                      {classes && <ClassroomForm save={createClass} />}
+                    </PageHeader>
+                  )
+                )}
+                {classes && <SearchBar source={source} select={go} />}
+                {analytics && !review && (
+                  <AnalyticsFilters
+                    rooms={rooms}
+                    term={term}
+                    room={room}
+                    filter={(id, t) => {
+                      stats(undefined);
+                      setRoom(id);
+                      setTerm(t);
+                    }}
+                  />
+                )}
+                {!analytics &&
+                  !dashboard &&
+                  !profile &&
+                  !classes &&
+                  !detail &&
+                  classPicker}
+              </StickyHeader>
+              <ScrollView
+                ref={scroll}
+                keyboardShouldPersistTaps="handled"
+                contentInsetAdjustmentBehavior="never"
+                key={
+                  detail ? [roomId, section, target, student].join("/") : tab
+                }
+                refreshControl={refreshControl}
+                contentContainerStyle={[
+                  s.page,
+                  {
+                    paddingTop: 12,
+                    paddingBottom: 20,
+                  },
+                ]}
+              >
+                {busy &&
+                  !edit &&
+                  (analytics ? !data : profile ? !details : !rooms.length) && (
+                    <Skeleton inline />
                   )}
-                  {classes && <SearchBar source={source} select={go} />}
-                  {dashboard && !review && (
-                    <DashboardFilters
-                      rooms={rooms}
-                      term={term}
-                      room={room}
-                      filter={(id, t) => {
-                        stats(undefined);
-                        setRoom(id);
-                        setTerm(t);
+                {!!message && (
+                  <View style={{ gap: 8 }}>
+                    <Text accessibilityRole="alert" style={{ color: c.danger }}>
+                      {message}
+                    </Text>
+                    {!edit && (
+                      <Button
+                        label="Reload records"
+                        onPress={() => run(async () => {})}
+                      />
+                    )}
+                  </View>
+                )}
+                <View
+                  style={{ gap: 20 }}
+                  pointerEvents={busy ? "none" : "auto"}
+                >
+                  {(dashboard || analytics) && review && (
+                    <Review items={reviews} open={go} />
+                  )}
+                  {dashboard && !review && (!busy || !!rooms.length) && (
+                    <Shortcuts
+                      links={dashboardLinks(!!r)}
+                      visit={shortcut}
+                      context={classPicker}
+                    >
+                      {quickActions.map(([key, label, action]) => {
+                        if (action === "New classroom")
+                          return (
+                            <ClassroomForm
+                              key={action}
+                              shortcut
+                              save={createClass}
+                            />
+                          );
+                        if (!r) return null;
+                        if (action === "New activity")
+                          return (
+                            <ActivityForm key={action} shortcut act={act} />
+                          );
+                        return (
+                          <Button
+                            key={action}
+                            label={label}
+                            icon={{ FileText, Layers, Gift, Users }[key]}
+                            onPress={() => shortcut(action)}
+                          />
+                        );
+                      })}
+                    </Shortcuts>
+                  )}
+                  {analytics && !review && data && (
+                    <Analytics
+                      data={data}
+                      go={go}
+                      review={() => {
+                        reviewing(true);
+                        scroll.current?.scrollTo({ y: 0 });
+                      }}
+                      navigate={(key) => {
+                        if (
+                          key === "Lessons" ||
+                          key === "Students" ||
+                          key === "Rewards"
+                        ) {
+                          const destination =
+                            rooms.find((x) => x.id === room) || r;
+                          if (destination) visit(destination, key as Section);
+                          else navigate("Classes");
+                        } else {
+                          if (room) select(room);
+                          navigate(key);
+                        }
                       }}
                     />
                   )}
-                  {!dashboard && !profile && !classes && r && (
-                    <>
-                      {!detail &&
-                        (rooms.length > 1 ? (
-                          <Options
-                            items={rooms.map((x, i) => i + 1 + ". " + x.name)}
-                            value={rooms.indexOf(r) + 1 + ". " + r.name}
-                            set={(value) =>
-                              select(rooms[parseInt(value) - 1].id)
+                  {profile && (
+                    <Card title={user}>
+                      {admin && (
+                        <Text style={s.note}>
+                          This account is managed by the server.
+                        </Text>
+                      )}
+                      {!admin && details && (
+                        <>
+                          <Text style={s.note}>
+                            {details.email} · Instructor
+                          </Text>
+                          <Text style={s.note}>
+                            {details.compact ? "Compact" : "Standard"} website
+                            navigation
+                          </Text>
+                          <RecordSheet
+                            title="Edit profile"
+                            fields={["displayName", "navigation"]}
+                            initial={{
+                              displayName: details.name,
+                              navigation: details.compact
+                                ? "Compact"
+                                : "Standard",
+                            }}
+                            submit="Save changes"
+                            save={({ displayName, navigation }, done) =>
+                              run(async () => {
+                                const name = displayName.trim();
+                                await api.call("settings", {
+                                  name,
+                                  ...(details.compact !==
+                                  (navigation === "Compact")
+                                    ? { compact: navigation === "Compact" }
+                                    : {}),
+                                  version: details.version,
+                                });
+                                updateName(name);
+                              }, done)
                             }
                           />
-                        ) : (
-                          <Text style={s.note}>{r.name}</Text>
-                        ))}
-                    </>
+                        </>
+                      )}
+                      <ProfileSettings />
+                      <Button
+                        label="Sign out"
+                        onPress={() =>
+                          notify("Sign out?", undefined, [
+                            { text: "Cancel" },
+                            {
+                              text: "Sign out",
+                              style: "destructive",
+                              onPress: () =>
+                                signOut().catch((e) => say(e.message)),
+                            },
+                          ])
+                        }
+                      />
+                    </Card>
                   )}
-                </StickyHeader>
-                <ScrollView
-                  ref={scroll}
-                  keyboardShouldPersistTaps="handled"
-                  contentInsetAdjustmentBehavior="never"
-                  key={
-                    detail ? [roomId, section, target, student].join("/") : tab
-                  }
-                  refreshControl={refreshControl}
-                  contentContainerStyle={[
-                    s.page,
-                    {
-                      paddingTop: 12,
-                      paddingBottom: edit || detail ? 32 : tabInset + 20,
-                    },
-                  ]}
-                >
-                  {busy &&
-                    !edit &&
-                    (dashboard
-                      ? !data
-                      : profile
-                        ? !details
-                        : !rooms.length) && <Skeleton inline />}
-                  {!!message && (
-                    <View style={{ gap: 8 }}>
-                      <Text
-                        accessibilityRole="alert"
-                        style={{ color: c.danger }}
-                      >
-                        {message}
-                      </Text>
-                      {!edit && (
+                  {!analytics && !dashboard && !profile && !edit && (
+                    <>
+                      {tab === "Assessments" && (
                         <Button
-                          label="Reload records"
-                          onPress={() => run(async () => {})}
+                          label="Question Banks"
+                          onPress={() => router.setParams({ view: "banks" })}
                         />
                       )}
-                    </View>
-                  )}
-                  <View
-                    style={{ gap: 12 }}
-                    pointerEvents={busy ? "none" : "auto"}
-                  >
-                    {dashboard && review && (
-                      <Review items={reviews} open={go} />
-                    )}
-                    {dashboard && !review && data && (
-                      <Dashboard
-                        data={data}
-                        go={go}
-                        review={() => {
-                          reviewing(true);
-                          scroll.current?.scrollTo({ y: 0 });
-                        }}
-                        navigate={(key) => {
-                          if (
-                            key === "Lessons" ||
-                            key === "Students" ||
-                            key === "Rewards"
-                          ) {
-                            const destination =
-                              rooms.find((x) => x.id === room) || r;
-                            if (destination) visit(destination, key as Section);
-                            else navigate("Classes");
-                          } else {
-                            if (room) select(room);
-                            navigate(key);
-                          }
-                        }}
-                      />
-                    )}
-                    {profile && (
-                      <Card title={user}>
-                        {admin && (
-                          <Text style={s.note}>
-                            This account is managed by the server.
+                      {!rooms.length && !busy && !message && (
+                        <Text style={s.note}>
+                          {detail
+                            ? "Classroom unavailable."
+                            : "Create a classroom in Classes to begin."}
+                        </Text>
+                      )}
+                      {classes && !!rooms.length && (
+                        <ClassListings rooms={rooms} visit={visit} />
+                      )}
+                      {detail && !r && !!rooms.length && (
+                        <Text style={s.note}>Classroom unavailable.</Text>
+                      )}
+                      {unavailable && (
+                        <>
+                          <Text accessibilityRole="alert" style={s.note}>
+                            This record is no longer available.
                           </Text>
-                        )}
-                        {!admin && details && (
-                          <>
-                            <Text style={s.note}>
-                              {details.email} · Instructor
-                            </Text>
-                            <Text style={s.note}>
-                              {details.compact ? "Compact" : "Standard"} website
-                              navigation
-                            </Text>
-                            <RecordSheet
-                              title="Edit profile"
-                              fields={["displayName", "navigation"]}
-                              initial={{
-                                displayName: details.name,
-                                navigation: details.compact
-                                  ? "Compact"
-                                  : "Standard",
-                              }}
-                              submit="Save changes"
-                              save={({ displayName, navigation }, done) =>
-                                run(async () => {
-                                  const name = displayName.trim();
-                                  await api.call("settings", {
-                                    name,
-                                    ...(details.compact !==
-                                    (navigation === "Compact")
-                                      ? { compact: navigation === "Compact" }
-                                      : {}),
-                                    version: details.version,
-                                  });
-                                  updateName(name);
-                                }, done)
-                              }
-                            />
-                          </>
-                        )}
-                        <ProfileSettings />
-                        <Button
-                          label="Sign out"
-                          onPress={() =>
-                            notify("Sign out?", undefined, [
-                              { text: "Cancel" },
-                              {
-                                text: "Sign out",
-                                style: "destructive",
-                                onPress: () =>
-                                  signOut().catch((e) => say(e.message)),
-                              },
-                            ])
-                          }
-                        />
-                      </Card>
-                    )}
-                    {!dashboard && !profile && !edit && (
-                      <>
-                        {tab === "Assessments" && <Banks />}
-                        {!rooms.length && !busy && !message && (
-                          <Text style={s.note}>
-                            {detail
-                              ? "Classroom unavailable."
-                              : "Create a classroom in Classes to begin."}
-                          </Text>
-                        )}
-                        {classes && !!rooms.length && (
-                          <ClassListings rooms={rooms} visit={visit} />
-                        )}
-                        {detail && !r && !!rooms.length && (
-                          <Text style={s.note}>Classroom unavailable.</Text>
-                        )}
-                        {unavailable && (
-                          <>
-                            <Text accessibilityRole="alert" style={s.note}>
-                              This record is no longer available.
-                            </Text>
-                            <Button
-                              label="View all"
-                              onPress={() =>
-                                router.setParams({ target: "", student: "" })
-                              }
-                            />
-                          </>
-                        )}
-                        {!classes && r && !unavailable && (
-                          <View key={r.id} style={{ gap: 12 }}>
-                            {detail && !section && (
-                              <>
-                                {more && (
-                                  <>
-                                    <ClassroomForm
-                                      room={r}
-                                      save={(body, done) =>
-                                        act("rename", body, done)
-                                      }
-                                    />
-                                    <Button
-                                      label="Delete classroom"
-                                      destructive
-                                      onPress={() =>
-                                        notify(
-                                          "Delete this classroom?",
-                                          "This removes its student roster, lessons, assessments, activities, attendance, and attached files.",
-                                          [
-                                            { text: "Cancel", style: "cancel" },
-                                            {
-                                              text: "Delete classroom",
-                                              style: "destructive",
-                                              onPress: () =>
-                                                act("deleteClass", {}, () => {
-                                                  select("");
-                                                  router.replace(
-                                                    "/instructor/classes",
-                                                  );
-                                                }),
-                                            },
-                                          ],
-                                        )
-                                      }
-                                    />
-                                  </>
-                                )}
-                                <ClassroomOverview
-                                  room={r}
-                                  instructor
-                                  go={(name) => visit(r, name)}
-                                />
-                              </>
-                            )}
-                            {detail && section && section !== "Attendance" && (
-                              <Text style={s.note}>{r.name}</Text>
-                            )}
-                            {(section === "Students" ||
-                              section === "Grades") && (
-                              <People
-                                r={r}
-                                act={act}
-                                grades={section === "Grades"}
-                                target={target}
-                              />
-                            )}
-                            {section === "Rewards" && (
-                              <Rewards r={r} act={act} target={target} />
-                            )}
-                            {section === "Attendance" && (
-                              <Attendance
-                                target={target}
+                          <Button
+                            label="View all"
+                            onPress={() =>
+                              router.setParams({ target: "", student: "" })
+                            }
+                          />
+                        </>
+                      )}
+                      {!classes && r && !unavailable && (
+                        <View key={r.id} style={{ gap: 12 }}>
+                          {detail && !section && (
+                            <>
+                              {more && (
+                                <>
+                                  <ClassroomForm
+                                    room={r}
+                                    save={(body, done) =>
+                                      act("rename", body, done)
+                                    }
+                                  />
+                                  <Button
+                                    label="Delete classroom"
+                                    destructive
+                                    onPress={() =>
+                                      notify(
+                                        "Delete this classroom?",
+                                        "This removes its student roster, lessons, assessments, activities, attendance, and attached files.",
+                                        [
+                                          { text: "Cancel", style: "cancel" },
+                                          {
+                                            text: "Delete classroom",
+                                            style: "destructive",
+                                            onPress: () =>
+                                              act("deleteClass", {}, () => {
+                                                select("");
+                                                router.replace(
+                                                  "/instructor/classes",
+                                                );
+                                              }),
+                                          },
+                                        ],
+                                      )
+                                    }
+                                  />
+                                </>
+                              )}
+                              <ClassroomOverview
                                 room={r}
-                                rooms={rooms}
-                                busy={busy}
-                                act={act}
-                                toTop={() =>
-                                  scroll.current?.scrollTo({
-                                    y: 0,
-                                    animated: false,
-                                  })
-                                }
-                                chooseRoom={(id) => {
-                                  select(id);
-                                  router.setParams({ roomId: id, target: "" });
-                                }}
+                                instructor
+                                go={(name) => visit(r, name)}
                               />
-                            )}
-                            {(tab === "Activities" ||
-                              section === "Activities") && (
-                              <Activities
-                                student={student}
+                            </>
+                          )}
+                          {detail && section && section !== "Attendance" && (
+                            <Text style={s.note}>{r.name}</Text>
+                          )}
+                          {(section === "Students" || section === "Grades") && (
+                            <People
+                              r={r}
+                              act={act}
+                              grades={section === "Grades"}
+                              target={target}
+                            />
+                          )}
+                          {section === "Rewards" && (
+                            <Rewards r={r} act={act} target={target} />
+                          )}
+                          {section === "Attendance" && (
+                            <Attendance
+                              target={target}
+                              room={r}
+                              rooms={rooms}
+                              busy={busy}
+                              act={act}
+                              toTop={() =>
+                                scroll.current?.scrollTo({
+                                  y: 0,
+                                  animated: false,
+                                })
+                              }
+                              chooseRoom={(id) => {
+                                select(id);
+                                router.setParams({ roomId: id, target: "" });
+                              }}
+                            />
+                          )}
+                          {(tab === "Activities" ||
+                            section === "Activities") && (
+                            <Activities
+                              student={student}
+                              r={r}
+                              act={act}
+                              run={run}
+                              target={target}
+                            />
+                          )}
+                          {list && (
+                            <>
+                              <Button
+                                label={
+                                  quiz ? "Create assessment" : "New lesson"
+                                }
+                                onPress={createMaterial}
+                              />
+                              {!target && draftRows}
+                              {!savedDrafts.length &&
+                                !(quiz ? r.quizzes : r.lessons).length && (
+                                  <Text style={s.note}>
+                                    {quiz
+                                      ? kind
+                                        ? "No " +
+                                          assessmentLabel(kind).toLowerCase() +
+                                          " yet."
+                                        : "No assessments yet."
+                                      : "No lessons yet."}
+                                  </Text>
+                                )}
+                              <Published
+                                target={target}
+                                edit={open}
                                 r={r}
                                 act={act}
                                 run={run}
-                                target={target}
+                                quiz={quiz}
                               />
-                            )}
-                            {list && (
-                              <>
-                                <Button
-                                  label={
-                                    quiz ? "Create assessment" : "New lesson"
-                                  }
-                                  onPress={() =>
-                                    open({
-                                      id: randomUUID(),
-                                      room: r.id,
-                                      kind: quiz ? "quiz" : "lesson",
-                                      title: "",
-                                      version: 0,
-                                      ...(quiz
-                                        ? {
-                                            questions: [],
-                                            type: "Quiz",
-                                            minutes: "60",
-                                            seconds: "600",
-                                            pass: "50",
-                                          }
-                                        : { body: "" }),
-                                    })
-                                  }
-                                />
-                                {!target && draftRows}
-                                {!savedDrafts.length &&
-                                  !(quiz ? r.quizzes : r.lessons).length && (
-                                    <Text style={s.note}>
-                                      {quiz
-                                        ? "No assessments yet."
-                                        : "No lessons yet."}
-                                    </Text>
-                                  )}
-                                <Published
-                                  target={target}
-                                  edit={open}
-                                  r={r}
-                                  act={act}
-                                  run={run}
-                                  quiz={quiz}
-                                />
-                                {!!target && draftRows}
-                              </>
-                            )}
-                          </View>
-                        )}
-                      </>
-                    )}
-                  </View>
-                </ScrollView>
-              </SearchSurface>
-            </>
-          )}
-        </KeyboardAvoidingView>
+                              {!!target && draftRows}
+                            </>
+                          )}
+                        </View>
+                      )}
+                    </>
+                  )}
+                </View>
+              </ScrollView>
+            </SearchSurface>
+          </>
+        )}
+
         {!!savedAt && !message && (
           <View
             pointerEvents="none"
             style={{
               alignSelf: "center",
               position: "absolute",
-              bottom: detail ? 36 : tabInset + 16,
+              bottom: 12,
               paddingHorizontal: 20,
               paddingVertical: 12,
               backgroundColor: c.ink,

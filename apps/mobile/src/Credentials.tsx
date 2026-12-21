@@ -1,3 +1,5 @@
+import {useVerification} from "../../../packages/shared/useVerification";
+import { PrivacyLink } from "./AccountPrivacy";
 import { DeviceStage, Welcome } from "../welcome";
 import { useDialog } from "./Sheet";
 import { useContext, useState } from "react";
@@ -24,6 +26,7 @@ import { api, SessionContext } from "./session";
 import { Button } from "./controls";
 export function Credentials() {
   const notify = useDialog();
+  const verification=useVerification(api);
   const { run, restoreAccount, say, message, busy, setAppearance } =
     useContext(SessionContext)!;
   const dark = c.canvas === darkColors.canvas;
@@ -33,7 +36,11 @@ export function Credentials() {
   const [signup, toggle] = useState(false),
     [visible, reveal] = useState(false);
   const button = (label: string, onPress: () => void, primary = true) => (
-    <Button {...{ label, onPress, primary }} disabled={busy} />
+    <Button
+      {...{ label, onPress, primary }}
+      disabled={busy}
+      loading={primary && busy}
+    />
   );
   const [attempted, validate] = useState(false);
   function authIssue(key: string) {
@@ -73,7 +80,8 @@ export function Credentials() {
               {
                 width: sizes.control,
                 minHeight: sizes.control,
-                padding: 0,
+                paddingHorizontal: 0,
+                paddingVertical: 0,
                 borderRadius: sizes.control / 2,
                 opacity: pressed ? 0.72 : 1,
               },
@@ -111,6 +119,14 @@ export function Credentials() {
             gap: 12,
           }}
         >
+          {verification.email ? <>
+            <Text accessibilityRole="header" style={s.title}>Check your email</Text>
+            <Text style={s.body}>Open the verification link sent to {verification.email}, then return here to sign in.</Text>
+            <Text style={s.note}>Check your spam folder if it hasn’t arrived.</Text>
+            {!!verification.notice && <Text accessibilityRole="alert" style={s.note}>{verification.notice}</Text>}
+            <Button primary label="Back to sign in" disabled={verification.sending} onPress={verification.back}/>
+            <Button label={verification.label} onPress={verification.resend} disabled={verification.disabled} loading={verification.sending}/>
+          </>:<>
           <Text accessibilityRole="header" style={s.title}>
             {signup ? "Create your account" : "Welcome back"}
           </Text>
@@ -226,12 +242,10 @@ export function Credentials() {
                 email: fields.Email?.trim(),
                 password: fields.Password,
               };
-              if (signup) {
-                await api.call("register", { ...d, name: fields.Name });
-                toggle(false);
-              }
-              await restoreAccount(d);
-              set({});
+              const signedIn=await verification.attempt(d.email,()=>signup ? api.call("register",{...d,name:fields.Name},false):restoreAccount(d));
+              toggle(false);
+              reveal(false);
+              set(signedIn ? {} : {Email:d.email});
               validate(false);
             });
           })}
@@ -275,6 +289,8 @@ export function Credentials() {
             },
             false,
           )}
+          </>}
+          <PrivacyLink />
         </View>
       </View>
     </Welcome>

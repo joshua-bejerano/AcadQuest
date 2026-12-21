@@ -13,9 +13,13 @@ const serverUrl = apiUrl(
   Platform.OS,
   __DEV__,
 );
+const portal = new URL(serverUrl);
+if (__DEV__ && portal.port === "4000") portal.port = "5173";
+export const portalOrigin = portal.origin;
 export const api = client(serverUrl, {
   get: () => secure.getItemAsync("refresh"),
-  set: (s) => secure.setItemAsync("refresh", s),
+  set: (s) =>
+    s ? secure.setItemAsync("refresh", s) : secure.deleteItemAsync("refresh"),
 });
 function useSession() {
   const systemColor = useColorScheme();
@@ -80,7 +84,7 @@ function useSession() {
     try {
       await fn();
       after?.();
-      if (!api.isTeacher()) {
+      if (api.isAuthenticated() && !api.isTeacher()) {
         try {
           setRooms(await api.rooms());
         } catch (e) {
@@ -157,6 +161,16 @@ function useSession() {
   async function signOut() {
     version.current++;
     await api.logout();
+    clearAccount();
+  }
+  async function deleteAccount(password: string) {
+    version.current++;
+    const result = await api.deleteAccount(password);
+    clearAccount();
+    await secure.deleteItemAsync("class." + account).catch(() => {});
+    return result;
+  }
+  function clearAccount() {
     setRooms([]);
     setUser("");
     setTeacher(false);
@@ -174,6 +188,7 @@ function useSession() {
     appearance,
     setAppearance,
     signOut,
+    deleteAccount,
     user,
     rooms,
 

@@ -1,3 +1,4 @@
+import { Plus, ClipboardList } from "lucide-react-native";
 import { useDialog } from "../Sheet";
 import { router } from "expo-router";
 import { Disclosure } from "../Classroom";
@@ -18,14 +19,21 @@ import { s } from "../../ui";
 import { Button, type Run } from "../controls";
 export type Action = (op: string, body: object, after?: () => void) => void;
 export function ClassroomForm({
+  shortcut,
   room,
   save,
 }: {
+  shortcut?: boolean;
   room?: Room;
   save: (body: object, done: () => void) => void;
 }) {
   return (
     <RecordSheet
+      trigger={
+        shortcut
+          ? { label: "Create Class", icon: Plus, primary: true }
+          : undefined
+      }
       title={room ? "Edit classroom" : "New classroom"}
       fields={["name", "section", "year", "semester"]}
       initial={{
@@ -178,6 +186,60 @@ function Submission({
     </Disclosure>
   );
 }
+export function ActivityForm({
+  task,
+  act,
+  shortcut,
+}: {
+  task?: Task;
+  act: Action;
+  shortcut?: boolean;
+}) {
+  return (
+    <RecordSheet
+      trigger={
+        shortcut ? { label: "Create Activity", icon: ClipboardList } : undefined
+      }
+      title={task ? "Edit activity" : "New activity"}
+      fields={[
+        "title",
+        "instructions",
+        "criteria",
+        "term",
+        "draft",
+        "start",
+        "end",
+        "due",
+        "file",
+      ]}
+      initial={{
+        title: task?.title || "",
+        instructions: task?.instructions || "",
+        criteria: task?.criteria || "",
+        ...scheduleFields(task),
+        term: task?.term || "",
+        draft: task?.draft ? "Draft" : "Published",
+        file: task?.fileName || "",
+      }}
+      submit={task ? "Save changes" : "Save activity"}
+      save={(data, done, wrap) =>
+        act(
+          task ? "updateActivity" : "activity",
+          wrap({
+            id: task?.id,
+            title: data.title,
+            instructions: data.instructions,
+            criteria: data.criteria,
+            term: data.term || undefined,
+            ...scheduleValues(data),
+            draft: data.draft === "Draft",
+          }),
+          done,
+        )
+      }
+    />
+  );
+}
 export function Activities({
   student,
   r,
@@ -193,52 +255,9 @@ export function Activities({
 }) {
   const [open, show] = useState(target || "");
   const notify = useDialog();
-  function activity(task?: Task) {
-    return (
-      <RecordSheet
-        title={task ? "Edit activity" : "New activity"}
-        fields={[
-          "title",
-          "instructions",
-          "criteria",
-          "term",
-          "draft",
-          "start",
-          "end",
-          "due",
-          "file",
-        ]}
-        initial={{
-          title: task?.title || "",
-          instructions: task?.instructions || "",
-          criteria: task?.criteria || "",
-          ...scheduleFields(task),
-          term: task?.term || "",
-          draft: task?.draft ? "Draft" : "Published",
-          file: task?.fileName || "",
-        }}
-        submit={task ? "Save changes" : "Save activity"}
-        save={(data, done, wrap) =>
-          act(
-            task ? "updateActivity" : "activity",
-            wrap({
-              id: task?.id,
-              title: data.title,
-              instructions: data.instructions,
-              criteria: data.criteria,
-              term: data.term || undefined,
-              ...scheduleValues(data),
-              draft: data.draft === "Draft",
-            }),
-            done,
-          )
-        }
-      />
-    );
-  }
   return (
     <>
-      {activity()}
+      <ActivityForm act={act} />
       {!r.tasks.length && <Text style={s.note}>No activities yet.</Text>}
       {r.tasks.map((t) => (
         <Disclosure
@@ -280,7 +299,7 @@ export function Activities({
           <VisibilityControls item={t} noun="activity" act={act} />
           {t.file && <MaterialLink room={r.id} item={t} run={run} />}
           {!!t.due && <Text style={s.note}>Due {displayTime(t.due)}</Text>}
-          {activity(t)}
+          <ActivityForm act={act} task={t} />
           <Button
             label="Delete activity"
             destructive

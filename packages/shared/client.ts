@@ -1,6 +1,9 @@
 import { send } from "./uploads.ts";
 import { setAcademicZone } from "./access.ts";
 import type { Room } from "./index.ts";
+export class VerificationRequired extends Error {
+  constructor(message:string,readonly retryAfter:number){super(message);}
+}
 type Session = {
   token: string;
   refresh?: string;
@@ -77,6 +80,8 @@ export function client(
           ". Restart the API with the latest code.",
       );
     }
+    if (!response.ok && (value?.code==="EMAIL_UNVERIFIED" || (path==="verification/resend" && value?.retryAfter)))
+      throw new VerificationRequired(value.error,value.retryAfter);
     if (!response.ok)
       throw Error(value?.error || "Unable to connect. Try again.");
     if (value === null)
@@ -112,16 +117,29 @@ export function client(
     }
     return next;
   }
-  async function logout() {
-    await call("logout", {});
+  async function forgetSession() {
     session = undefined;
     await storage?.set("");
+  }
+  async function logout() {
+    await call("logout", {});
+    await forgetSession();
+  }
+  async function deleteAccount(password: string) {
+    const result: { pending: boolean } = await call("account/delete", {
+      password,
+      confirm: true,
+    });
+    await forgetSession();
+    return result;
   }
   return {
     call,
     login,
     restore,
     logout,
+    deleteAccount,
+    isAuthenticated:()=>!!session,
     isTeacher: () => !!session?.teacher,
     rooms: (): Promise<Room[]> => call("rooms"),
   };

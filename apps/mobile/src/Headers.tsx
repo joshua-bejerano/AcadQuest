@@ -1,3 +1,4 @@
+import { groups } from "../../../packages/shared/navigation";
 import { View, Pressable } from "react-native";
 import {
   ChevronLeft,
@@ -39,10 +40,10 @@ export function HeaderButton({
       })}
     >
       <Icon
-        size={sizes.icon}
+        size={sizes.buttonIcon}
         strokeWidth={1.8}
         color={selected ? c.primary : c.ink}
-        fill={selected ? c.selected : "none"}
+        fill="none"
       />
       {pending && (
         <View
@@ -97,13 +98,21 @@ export function DashboardHeader({
 
 export function PageHeader({
   title,
+  category,
   back,
   children,
 }: {
   title: string;
+  category?: string;
   back?: () => void;
   children?: React.ReactNode;
 }) {
+  const parent =
+    category &&
+    Object.entries(groups).find(
+      ([name, items]) =>
+        name === category || items.some((item) => item === category),
+    )?.[0];
   return (
     <View style={[s.row, { minHeight: 48, gap: 8 }]}>
       {back ? (
@@ -111,17 +120,19 @@ export function PageHeader({
       ) : (
         <BrandMark />
       )}
-      <Text
-        accessibilityRole="header"
-        numberOfLines={2}
-        style={[
-          s.title,
-          s.fill,
-          back && { fontSize: sizes.section, letterSpacing: -0.4 },
-        ]}
-      >
-        {title}
-      </Text>
+      <View style={s.fill}>
+        {parent && parent !== title && <Text style={s.note}>{parent}</Text>}
+        <Text
+          accessibilityRole="header"
+          numberOfLines={2}
+          style={[
+            s.title,
+            back && { fontSize: sizes.section, letterSpacing: -0.4 },
+          ]}
+        >
+          {title}
+        </Text>
+      </View>
       {children}
     </View>
   );

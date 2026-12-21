@@ -44,13 +44,7 @@ function Chart({
     </section>
   );
 }
-export function Analytics({
-  rooms,
-  children,
-}: {
-  rooms: Room[];
-  children: (room?: Room) => React.ReactNode;
-}) {
+export function Analytics({ rooms }: { rooms: Room[] }) {
   const [data, set] = useState<Dashboard>(),
     [error, warn] = useState(""),
     [filters, change] = useState(() => new URLSearchParams(location.search));
@@ -153,7 +147,6 @@ export function Analytics({
     filters.get("room") ||
     new URLSearchParams(location.search).get("class") ||
     rooms[0]?.id;
-  const filteredRoom = rooms.find((room) => room.id === filters.get("room"));
   const submissionLabels = ["On time", "Pending", "Late", "Missing"];
   const submissionColors = [
     accent,
@@ -218,9 +211,7 @@ export function Analytics({
         </div>
       ) : (
         <>
-          <DashboardSummary data={d} room={selectedRoom}>
-            {children(filteredRoom)}
-          </DashboardSummary>
+          <DashboardSummary data={d} room={selectedRoom} />
           <div className="chartGrid">
             <Chart title="Assessment performance">
               {d.trend.length ? (

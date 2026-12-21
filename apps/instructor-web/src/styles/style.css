@@ -6,9 +6,16 @@
   box-sizing: border-box;
 }
 .shell {
+  --page-edge: calc(50% - var(--size-webPageWidth) / 2);
+  --page-left: calc(var(--pad) + max(env(safe-area-inset-left, 0px), var(--page-edge)));
+  --page-right: calc(var(--pad) + max(env(safe-area-inset-right, 0px), var(--page-edge)));
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+.shell > .masthead,
+.workspace > :is(header, main, .siteFooter) {
+  padding-inline: var(--page-left) var(--page-right);
 }
 .workspace {
   flex: 1;
@@ -18,6 +25,7 @@
 }
 .workspace > main {
   width: 100%;
+  max-width: none;
   flex: 1;
 }
 .siteFooter {
@@ -68,6 +76,7 @@
   border-top: var(--rule);
   font-size: var(--size-detail);
 }
+.workspace .footerLegal { padding-top: 0; border-top: 0; }
 .footerLegal small {
   margin-inline-start: auto;
   font-size: var(--size-caption);
@@ -90,6 +99,7 @@
   padding-bottom: 50px;
 }
 .infoPage {
+  overflow-wrap: anywhere;
   max-width: 760px;
   display: grid;
   gap: var(--space-6);
@@ -294,7 +304,7 @@ body:has(.lessonReader.expanded) {
     sans-serif;
   color: var(--ink);
   background: var(--canvas);
-  --pad: clamp(20px, 5vw, 80px);
+  --pad: clamp(var(--size-gutter), 5vw, var(--space-20));
   --page-surface: var(--canvas);
   --rule: 1px solid var(--line);
   --edge: 1px solid var(--border);
@@ -378,8 +388,10 @@ button,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px var(--space-4);
+  gap: var(--size-buttonGap);
+  font-size: var(--size-detail);
+  line-height: 1.4;
+  padding: 10px var(--size-buttonPadding);
   border: var(--edge);
   border-radius: var(--size-controlRadius);
   transition:
@@ -398,17 +410,33 @@ a.primary:active {
 }
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.48;
+  opacity: 0.55;
 }
+button[aria-busy="true"] { cursor: progress; }
+:where(button, a, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+:where(button, .primary, .solid) > svg.lucide {
+  width: var(--size-buttonIcon);
+  height: var(--size-buttonIcon);
+  stroke-width: 1.8;
+  flex-shrink: 0;
+}
+button:not(.link,.line,.navItem,.primary,.solid,.destructive):enabled:hover {
+  border-color: var(--strong);
+}
+
 .primary {
   background: var(--primary);
   color: var(--on-primary);
-  border: none;
+  border-color: var(--primary);
 }
 .primary:enabled:hover,
 .primary:enabled:active,
 a.primary:is(:hover, :active) {
   background: var(--pressed);
+  border-color: var(--pressed);
 }
 .solid,
 .solid:hover {
@@ -534,23 +562,56 @@ header,
   border-bottom: var(--rule);
   position: sticky;
   top: 0;
-  z-index: 6;
+  z-index: 10;
 }
-.masthead nav .navArt {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  transition:
-    transform 0.16s,
-    filter 0.16s,
-    opacity 0.16s;
+nav .navItem .art {
+  width: var(--nav-icon, var(--size-navIcon));
+  height: var(--nav-icon, var(--size-navIcon));
+  flex: none;
 }
-.masthead nav a:not([aria-current]) .navArt {
-  opacity: 0.82;
+nav button.navItem .art {
+  border-radius: var(--space-1);
+  transition: background-color 160ms, box-shadow 160ms;
 }
-.masthead nav a[aria-current] .navArt {
-  transform: scale(1.06);
-  filter: drop-shadow(var(--card-shadow));
+nav .navItem span { white-space: nowrap; line-height: 1.25; }
+nav button.navItem[aria-expanded="true"] .art {
+  background: var(--selected);
+  box-shadow: 0 0 0 3px var(--selected);
+}
+.navMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  --menu-width: min(222px, calc(100vw - 20px));
+  width: var(--menu-width);
+  left: clamp(10px, calc(var(--anchor) - var(--menu-width) / 2), calc(100vw - var(--menu-width) - 10px));
+  padding: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.navMenu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px;
+  text-decoration: none;
+  color: var(--ink);
+  border-radius: 10px;
+  font-size: var(--size-detail);
+}
+.navMenu .art { width: var(--size-navMenuIcon); height: var(--size-navMenuIcon); }
+.navMenu a svg { margin-left: auto; }
+.navMenu a:is(:hover,:focus-visible) { background: var(--surface); }
+.navMenu a[aria-current] { color: var(--primary); background: var(--selected); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .navMenu:popover-open { animation: revealMenu 150ms ease-out; }
+  @keyframes revealMenu { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
 }
 .brand {
   font-size: 23px;
@@ -567,7 +628,10 @@ nav {
   height: 100%;
   min-width: 0;
 }
-nav a {
+nav .navItem {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -576,7 +640,7 @@ nav a {
   font-weight: 500;
   color: var(--muted);
   font-size: var(--size-detail);
-  gap: 3px;
+  gap: var(--size-navGap);
   height: 100%;
   border-bottom: 3px solid transparent;
   text-decoration: none;
@@ -586,17 +650,17 @@ nav a {
   width: 34px;
   height: 34px;
 }
-nav a {
-  min-width: 44px;
+nav .navItem {
+  min-width: var(--size-control);
   min-height: var(--size-control);
 }
 header button svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   stroke-width: 1.8;
   flex: none;
 }
-nav a:active {
+nav .navItem:active {
   opacity: 0.72;
 }
 header button {
@@ -624,22 +688,35 @@ header button {
   color: var(--ink);
   font-weight: 600;
 }
-nav a[aria-current],
-nav a:hover {
+nav .navItem:is(:hover,[aria-current],[data-active],[aria-expanded=true]) {
   border-color: var(--ink);
   color: var(--ink);
 }
-nav a[aria-current] {
+nav .navItem:is([aria-current],[data-active]) {
   border-color: var(--accent);
 }
 .compact .masthead {
   height: 62px;
 }
-.compact nav a {
+.compact nav .navItem {
+  --nav-icon: var(--size-navCompactIcon);
   flex-direction: row;
 }
-.compact .masthead nav .navArt {
-  display: none;
+@media (max-width: 600px) {
+  .shell .masthead nav { gap: var(--size-navGap); }
+  .shell .masthead nav .navItem {
+    --nav-icon: var(--size-navMenuIcon);
+    font-size: 12px;
+    flex-direction: column;
+  }
+  .shell .masthead nav a.navItem span { width: 0; overflow: hidden; visibility: hidden; }
+  .shell.compact .masthead nav { height: 56px; }
+  .navMenu {
+    left: calc(var(--size-gutter) + env(safe-area-inset-left, 0px));
+    right: calc(var(--size-gutter) + env(safe-area-inset-right, 0px));
+    width: auto;
+  }
+  .navMenu a { min-height: 50px; }
 }
 .profile {
   border-radius: 30px;
@@ -658,10 +735,10 @@ nav a[aria-current] {
   flex: none;
 }
 header {
-  padding: 16px var(--pad);
+  padding: 12px var(--pad);
   border-bottom: var(--rule);
-  gap: 8px;
-  background: var(--surface);
+  gap: var(--space-2);
+  background: var(--canvas);
 }
 header button {
   position: relative;
@@ -779,6 +856,26 @@ main > .spread > div > small {
   min-height: 100svh;
   display: block;
 }
+.showcaseTrack {
+  min-width: 0;
+  background: var(--surface);
+}
+/* A normal-flow spacer bounds each sticky interval without intercepting input. */
+@media (prefers-reduced-motion: no-preference) {
+  .showcaseTrack::after {
+    content: "";
+    display: block;
+    height: clamp(620px, 115svh, 1200px);
+  }
+  .showcaseTrack > .authViewport,
+  .showcaseTrack > .mobilePromo {
+    position: sticky;
+    top: 0;
+  }
+  .showcaseTrack > .mobilePromo {
+    top: calc(var(--bar-height, 82px) + 12px);
+  }
+}
 .authViewport {
   overflow: clip;
   position: relative;
@@ -861,39 +958,30 @@ main > .spread > div > small {
 }
 .appDownloads {
   display: flex;
-  gap: var(--space-2);
-  margin-inline-start: auto;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
-.appDownloads a {
-  white-space: nowrap;
-  font-size: var(--size-caption);
+.appDownloads :is(a.primary, button:disabled) {
+  flex: 1 1 190px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: var(--size-detail);
   text-decoration: none;
+  text-align: left;
 }
-@media (max-width: 720px) {
-  .appDownloads .downloadPrefix { display: none; }
-  .appDownloads a {
-    gap: var(--space-1);
-    padding-inline: var(--space-3);
-  }
+.appDownloads svg { flex: none; }
+.appDownloads button:disabled {
+  opacity: 1;
+  border: var(--edge);
+  color: var(--ink);
+  background: transparent;
 }
-@media (max-width: 440px) {
-  .publicBar:has(.appDownloads) { gap: var(--space-2); }
-  .publicBar:has(.appDownloads) .brand {
-    font-size: 17px;
-    gap: var(--space-1);
-  }
-  .publicBar:has(.appDownloads) .brand img {
-    width: 28px;
-    height: 28px;
-  }
-  .appDownloads a { padding-inline: var(--space-2); }
-}
-@media (max-width: 374px) {
-  .publicBar:has(.appDownloads a + a) .brand {
-    font-size: 0;
-    gap: 0;
-  }
-}
+.appDownloads small { display: block; color: var(--muted); font-size: var(--size-caption); }
 .publicBar a:not(.primary) {
   color: var(--ink);
   text-decoration: none;
@@ -971,7 +1059,12 @@ main > .spread > div > small {
   border-radius: 20px;
   background: var(--paper);
 }
+.mobilePromo {
+  height: min(740px, calc(100svh - var(--bar-height, 82px) - 24px));
+  grid-template-rows: minmax(0, 1fr);
+}
 .mobilePromo .previewStage {
+  height: 100%;
   background: radial-gradient(ellipse at 30% 20%, var(--surface), var(--selected) 62%, color-mix(in srgb, var(--accent) 24%, var(--surface)));
 }
 .mobilePromo > div:last-child {
@@ -1001,11 +1094,8 @@ main > .spread > div > small {
     transform: translateY(calc(4% * var(--depth, 0))) scale(calc(1 - var(--depth, 0) * 0.05));
     opacity: calc(1 - 0.3 * var(--depth, 0));
   }
-  .featuresIntro {
-    transform: translateY(calc(24px - 24px * var(--progress, 0)));
-  }
   .mobilePromo > div:last-child {
-    transform: translateY(calc(24px - 40px * var(--progress, 0)));
+    transform: translateY(calc(4px - 8px * var(--progress, 0)));
   }
   .previewFrame {
     animation: var(--motion) var(--duration) var(--timing) both paused;
@@ -1049,6 +1139,17 @@ main > .spread > div > small {
   border-bottom: var(--rule);
   margin: 0 -32px 28px;
 }
+main.verification {
+  min-height: 100svh;
+  width: 100%;
+  margin: 0;
+  align-content: center;
+  background: var(--surface);
+}
+.verification .brand { justify-content: center; }
+.verificationBody { display: grid; gap: var(--space-4); }
+.verificationBody p { color: var(--muted); margin: 0; }
+.verificationBody a.primary { text-decoration: none; }
 .entry h1 {
   font-size: 25px;
   margin-bottom: 6px;
@@ -1234,9 +1335,8 @@ main > .spread > div > small {
   min-height: 64px;
   flex-direction: column;
   align-items: flex-start;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
+  border: var(--edge);
+  border-radius: var(--size-controlRadius);
   padding: 10px 12px;
   transition:
     color 0.17s,
@@ -1263,10 +1363,7 @@ main > .spread > div > small {
 .classroomMetric strong {
   font-size: 24px;
 }
-.classroomHint {
-  margin-top: 16px;
-}
-.classroomQuickActions .line {
+.classroomQuickActions .line, .classroomMetrics + .line {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1409,9 +1506,9 @@ table {
 th,
 td {
   border-bottom: var(--rule);
-  padding: 12px 16px;
+  padding: 14px var(--space-4);
   white-space: nowrap;
-  height: 54px;
+  height: 58px;
   vertical-align: middle;
 }
 thead th {
@@ -1668,10 +1765,7 @@ dialog:has(.confirmContent) {
   gap: 12px;
   justify-content: flex-end;
 }
-.confirmActions button {
-  min-height: 48px;
-  border-radius: 14px;
-}
+.confirmActions button { min-height: var(--size-control); }
 .confirmActions button.danger {
   background: var(--danger);
   border-color: var(--danger);
@@ -1807,12 +1901,45 @@ dialog .filters {
   height: 100%;
   stroke-width: 1;
 }
-.shortcuts {
+/* The dashboard has a single reading column and two sets of destinations. */
+.dashboardLinks {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  gap: clamp(32px, 5vw, 56px);
 }
-
+.dashboardLinks h2 { margin-bottom: var(--space-4); }
+.quickLinks, .shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 var(--space-6);
+}
+.quickLinks a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-5);
+  border-bottom: var(--rule);
+  text-decoration: none;
+  font-weight: 600;
+  min-width: 0;
+}
+.quickLinks .art { flex: none; width: 32px; height: 32px; }
+.quickLinks svg { margin-left: auto; flex: none; color: var(--muted); }
+.quickLinks a:hover { color: var(--primary); border-color: var(--primary); }
+.shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.shortcuts button { min-height: var(--size-touch); }
+@media (max-width: 960px) {
+  .quickLinks, .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .quickLinks { column-gap: 16px; }
+  .quickLinks a { gap: 8px; font-size: var(--size-detail); padding-block: var(--space-4); }
+  .quickLinks svg { display: none; }
+  .quickLinks .art { width: 26px; height: 26px; }
+  .shortcuts button { padding-inline: 10px; }
+}
+@media (max-width: 420px) {
+  .shortcuts { grid-template-columns: 1fr; }
+}
 .empty,
 .loading,
 .failure {
@@ -1850,13 +1977,13 @@ dialog .filters {
   .masthead nav {
     gap: var(--space-3);
   }
-  .masthead nav a {
+  .masthead nav .navItem {
     font-size: var(--size-caption);
   }
 }
 @media (max-width: 1150px) {
   :root {
-    --pad: 32px;
+    --pad: var(--space-8);
   }
   .profile span:last-child {
     display: none;
@@ -1873,7 +2000,7 @@ dialog .filters {
   nav {
     gap: var(--space-4);
   }
-  nav a {
+  nav .navItem {
     font-size: var(--size-caption);
   }
   .welcome {
@@ -1901,6 +2028,8 @@ dialog .filters {
   }
   .mobilePromo {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: min(900px, calc(100svh - var(--bar-height, 68px) - 24px));
   }
   .entry {
     margin: 28px var(--pad);
@@ -1954,7 +2083,7 @@ dialog .filters {
     grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   }
   :root {
-    --pad: 20px;
+    --pad: var(--size-gutter);
   }
   .chartGrid {
     grid-template-columns: 1fr;
@@ -1990,9 +2119,6 @@ dialog .filters {
   .searchWrap .search { width: 100%; }
   header button {
     padding: 6px;
-  }
-  .masthead {
-    padding-inline: 20px;
   }
   main {
     padding-top: var(--space-6);
@@ -2090,7 +2216,8 @@ dialog .filters {
 :where(button, a, summary):focus:not(:focus-visible) {
   outline: none;
 }
-nav a:focus-visible {
+nav a:focus-visible,
+nav button.navItem:focus-visible {
   outline-offset: -4px;
   border-radius: 8px;
 }
@@ -2159,21 +2286,6 @@ html[data-theme="dark"] .avatar {
   color: var(--ink);
   background: var(--surface);
 }
-.shortcuts button {
-  border-radius: 12px;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding: 16px 8px;
-  font-size: var(--size-detail);
-  min-height: 88px;
-}
-.shortcuts button svg {
-  color: var(--pressed);
-  width: 24px;
-  height: 24px;
-}
-
 .pageHeading > div {
   min-width: 0;
 }
@@ -2183,15 +2295,7 @@ html[data-theme="dark"] .avatar {
 .entry label button:focus-visible {
   outline-offset: -2px;
 }
-@media (max-width: 1120px) {
-  .shortcuts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 @media (max-width: 600px) {
-  .shortcuts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   header button[title="Refresh"] {
     margin-left: auto;
   }
@@ -2297,6 +2401,22 @@ main:has(.editor) > .pageHeading {
   }
 }
 
+@media (max-height: 740px) {
+  .mobilePromo { gap: 12px; padding: 12px; }
+  .mobilePromo h2 { font-size: var(--size-section); }
+  .mobilePromo > div:last-child > p:nth-of-type(2) { display: none; }
+  .mobilePromo .appDownloads { margin-top: 0; gap: 8px; }
+}
+@media (max-height: 540px) and (min-width: 520px) {
+  .mobilePromo {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 1.2fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .mobilePromo h2 { display: none; }
+}
+@media (max-height: 460px) and (max-width: 519px) {
+  .mobilePromo h2 { display: none; }
+}
 /* Keep the dashboard at its desktop breakpoint inside the iMac, even when
    the surrounding sign-in page uses the narrow layout. */
 .previewDesktop {
@@ -2318,7 +2438,7 @@ main:has(.editor) > .pageHeading {
   order: 0;
   width: auto;
 }
-.previewDesktop nav a {
+.previewDesktop nav .navItem {
   font-size: var(--size-detail);
 }
 .previewDesktop .brand {
@@ -2368,7 +2488,4 @@ main:has(.editor) > .pageHeading {
 }
 .previewDesktop .totals strong {
   font-size: 24px;
-}
-.previewDesktop .shortcuts {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
 }

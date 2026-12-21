@@ -1,7 +1,13 @@
 import React from "react";
 import { href } from "../routes/routes";
-import { illustration } from "../../../../packages/shared/illustrations";
-import { categoryIcons } from "../../../../packages/shared/instructor";
+import { Art } from "../components/Art";
+import { Check } from "lucide-react";
+import {
+  groups,
+  icons,
+  instructorNav,
+  type Group,
+} from "../../../../packages/shared/navigation";
 import { markUrl } from "../../../../packages/shared/brand";
 import { useDarkMode } from "../theme";
 
@@ -19,12 +25,100 @@ export function Brand() {
     </div>
   );
 }
-const art = Object.fromEntries(
-  Object.values(categoryIcons).map((category) => [
-    category,
-    "data:image/svg+xml," + encodeURIComponent(illustration(category)),
-  ]),
-);
+function destination(name: string, room?: string) {
+  if (name === "All assessments") return href("Assessments", room);
+  if (name !== "Quizzes" && name !== "Exams") return href(name, room);
+  return (
+    href("Assessments", room) +
+    (room ? "&" : "?") +
+    "type=" +
+    (name === "Exams" ? "Exam" : "Quiz")
+  );
+}
+
+function CategoryMenu({
+  group,
+  parent,
+  room,
+}: {
+  group: Group;
+  parent: string;
+  room?: string;
+}) {
+  const id = React.useId();
+  const button = React.useRef<HTMLButtonElement>(null);
+  const popup = React.useRef<HTMLDivElement>(null);
+  const [open, setOpen] = React.useState(false);
+  const active = groups[group].some((name) => name === parent);
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const menu = popup.current!,
+      trigger = button.current!;
+    function place() {
+      const box = trigger.getBoundingClientRect();
+      const rail = trigger.parentElement!.getBoundingClientRect();
+      if (box.right <= rail.left || box.left >= rail.right)
+        return menu.hidePopover();
+      menu.style.setProperty("--anchor", box.left + box.width / 2 + "px");
+      menu.style.top = box.bottom + 6 + "px";
+      menu.style.maxHeight = Math.max(48, innerHeight - box.bottom - 16) + "px";
+    }
+    place();
+    const rail = trigger.parentElement!;
+    rail.addEventListener("scroll", place);
+    window.addEventListener("resize", place);
+    return () => {
+      rail.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
+  return (
+    <>
+      <button
+        className="navItem"
+        ref={button}
+        popoverTarget={id}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-current={active ? "true" : undefined}
+        data-active={active || undefined}
+      >
+        <Art name={icons[group]} />
+        <span>{group}</span>
+      </button>
+      <div
+        id={id}
+        ref={popup}
+        popover="auto"
+        className="navMenu"
+        role="group"
+        aria-label={group}
+        onBeforeToggle={(event) => setOpen(event.newState === "open")}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget &&
+            !event.currentTarget.contains(event.relatedTarget) &&
+            event.relatedTarget !== button.current
+          )
+            event.currentTarget.hidePopover();
+        }}
+      >
+        {groups[group].map((name) => (
+          <a
+            key={name}
+            href={destination(name, room)}
+            aria-current={parent === name ? "page" : undefined}
+          >
+            <Art name={icons[name]} />
+            {name}
+            {parent === name && <Check aria-hidden size={17} />}
+          </a>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function Navigation({
   brand,
   room,
@@ -43,7 +137,9 @@ export function Navigation({
   const rail = React.useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     const nav = rail.current,
-      link = nav?.querySelector<HTMLElement>("[aria-current=page]");
+      link = nav?.querySelector<HTMLElement>(
+        ".navItem[aria-current], .navItem[data-active]",
+      );
     if (nav && link) {
       const bounds = nav.getBoundingClientRect(),
         tab = link.getBoundingClientRect();
@@ -56,24 +152,23 @@ export function Navigation({
     <div className="masthead">
       {brand}
       <nav ref={rail} aria-label="Instructor pages">
-        {Object.entries(categoryIcons).map(([x, category]) => (
-          <a
-            href={href(x, room)}
-            role="button"
-            key={x}
-            title={x}
-            aria-label={x}
-            aria-current={parent === x ? "page" : undefined}
-          >
-            <img
-              className="navArt"
-              alt=""
-              aria-hidden="true"
-              src={art[category]}
-            />
-            <span>{x}</span>
-          </a>
-        ))}
+        {instructorNav.map((name) =>
+          name === "Dashboard" || name === "Settings" ? (
+            <a
+              className="navItem"
+              key={name}
+              href={href(name, room)}
+              title={name}
+              aria-label={name}
+              aria-current={parent === name ? "page" : undefined}
+            >
+              <Art name={icons[name]} />
+              <span>{name}</span>
+            </a>
+          ) : (
+            <CategoryMenu key={name} group={name} room={room} parent={parent} />
+          ),
+        )}
       </nav>
       <button className="profile" aria-label="Account" onClick={onAccount}>
         {avatar}

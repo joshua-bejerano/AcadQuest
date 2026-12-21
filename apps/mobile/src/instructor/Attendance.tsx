@@ -1,3 +1,4 @@
+import { useNavigationGuard } from "../../navigation";
 import { useContext, useState } from "react";
 import { View, Platform, Pressable, useWindowDimensions } from "react-native";
 import { usePreventRemove } from "expo-router";
@@ -84,7 +85,8 @@ function Choices({
               {
                 flexGrow: 1,
                 flexBasis: wrap ? "46%" : "20%",
-                padding: 6,
+                paddingHorizontal: 6,
+                paddingVertical: 6,
                 gap: 4,
                 opacity: disabled ? 0.48 : pressed ? 0.76 : 1,
                 borderColor: selected ? color : c.border,
@@ -137,7 +139,8 @@ export function Attendance({
     function proceed() {
       roll.reset();
       warn("");
-      next();
+      if (roll.dirty) requestAnimationFrame(next);
+      else next();
     }
     if (!roll.dirty) return proceed();
     notify(
@@ -149,6 +152,13 @@ export function Attendance({
       ],
     );
   }
+  useNavigationGuard(
+    roll.dirty || busy
+      ? (next) => {
+          if (!busy) leave(next);
+        }
+      : undefined,
+  );
   usePreventRemove(roll.dirty, ({ repeat }) => {
     if (!busy) leave(repeat);
   });

@@ -1,3 +1,4 @@
+import {captureMail} from "./mail.ts";
 import {
   attendanceTarget,
   workspaceSearch,
@@ -11,6 +12,7 @@ import ExcelJS from "exceljs";
 import { client } from "../packages/shared/client.ts";
 import type { Draft, Preview, Dashboard } from "../packages/shared/teaching.ts";
 import { once } from "node:events";
+const mail=captureMail();
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 process.env.MONGO_URI = mongo.getUri();
 process.env.JWT_SECRET = randomUUID();
@@ -53,7 +55,33 @@ try {
   const studentName =
     "Sam María Esperanza Isabel Concepción de los Reyes Santos Muñoz";
   await s.call("register", { ...details, name: studentName, teacher: true });
+  const users=mongoose.connection.db!.collection("users");
+  const firstToken=mail.link(details.email).hash.slice(1);
+  const pending=await users.findOne({email:details.email});
+  assert(pending && pending.emailVerified===false && !pending.teacher);
+  assert(!JSON.stringify(pending).includes(firstToken));
+  await assert.rejects(s.login(details),/Verify your email/);
+  assert.equal(await mongoose.connection.db!.collection("sessions").countDocuments({user:pending.id}),0);
+  const resend=()=>s.call("verification/resend",{email:details.email});
+  const verify=(token:string)=>s.call("verify-email",{token});
+  await assert.rejects(resend(),/Please wait/);
+  assert.equal((await verify("invalid")).status,"invalid");
+  await users.updateOne({email:details.email},{$set:{"verification.expires":new Date(0),"verification.resendAt":new Date(0)}});
+  assert.equal((await verify(firstToken)).status,"expired");
+  mail.fail(true);
+  await assert.rejects(resend(),/send the verification/);
+  assert.equal((await users.findOne({email:details.email}))?.verification.hash,pending.verification.hash);
+  mail.fail(false);
+  const sent=await Promise.allSettled([resend(),resend()]);
+  assert.equal(sent.filter(x=>x.status==="fulfilled").length,1);
+  const token=mail.link(details.email).hash.slice(1);
+  assert.notEqual(token,firstToken);
+  assert.equal((await verify(firstToken)).status,"invalid");
+  const attempts=await Promise.all([verify(token),verify(token)]);
+  assert.deepEqual(attempts.map(x=>x.status).sort(),["invalid","verified"]);
+  assert.equal((await users.findOne({email:details.email}))?.verification,undefined);
   assert.equal((await s.login(details)).teacher, false);
+  console.log("Verification delivery, cooldown, expiry, replacement and single use passed");
   s = student();
   assert.equal((await s.login()).teacher, false);
   assert.equal((await t.call("analytics/dashboard")).average, null);

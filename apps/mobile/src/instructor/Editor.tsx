@@ -1,3 +1,4 @@
+import { useNavigationGuard } from "../../navigation";
 import { useDialog } from "../Sheet";
 import { PageHeader, StickyHeader } from "../Headers";
 import { Text } from "../../Type";
@@ -121,12 +122,21 @@ export function Editor({
     return "";
   }
   const issue = publicationIssue();
+  useNavigationGuard((proceed) =>
+    confirmClose(() => {
+      close();
+      proceed();
+    }),
+  );
   function cancel() {
+    confirmClose(close);
+  }
+  function confirmClose(done: () => void) {
     if (busy) return;
-    if (!changed) return close();
+    if (!changed) return done();
     notify("Discard unsaved edits?", undefined, [
       { text: "Keep editing", style: "cancel" },
-      { text: "Discard", style: "destructive", onPress: close },
+      { text: "Discard", style: "destructive", onPress: done },
     ]);
   }
   useEffect(() => {

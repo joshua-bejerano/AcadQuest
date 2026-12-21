@@ -1,4 +1,17 @@
 import { app, register, sweep } from "./api.ts";
+if (process.argv.includes("--review")) {
+  const { provisionReviewAccounts } = await import("./review.ts");
+  try {
+    await provisionReviewAccounts();
+    console.log("Review accounts and sample class created.");
+  } catch {
+    console.error(
+      "Check reviewer settings, unique unused emails and database access. An instructor must already exist.",
+    );
+    process.exit(1);
+  }
+  process.exit();
+}
 if (process.argv.includes("--teacher")) {
   await register(
     {

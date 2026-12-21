@@ -1,3 +1,14 @@
+import {
+  privacySections,
+  studentDeletion,
+  instructorDeletion,
+} from "../../../../../packages/shared/privacy";
+import { DeleteAccount } from "./DeleteAccount";
+
+const contact =
+  import.meta.env.VITE_SUPPORT_EMAIL?.trim() ||
+  "bejerano.joshua.aldana@gmail.com";
+
 const pages = {
   About: {
     title: "About AcadQuest",
@@ -13,14 +24,8 @@ const pages = {
       "If a lesson or document is unavailable, check its access dates and classroom membership with your instructor.",
     ],
   },
-  Privacy: {
-    title: "Privacy policy",
-    paragraphs: [
-      "AcadQuest processes account details, classroom membership, academic work, assessment results, and materials uploaded by instructors so the application can provide its learning features.",
-      "Classroom documents are delivered only through access-checked links. Access depends on the signed-in account, classroom membership, publication visibility, and any configured access schedule.",
-      "Instructors manage classroom membership and academic records. Contact your school administrator about account data, retention, or deletion requests.",
-    ],
-  },
+  Privacy: { title: "AcadQuest privacy policy", paragraphs: [] },
+  "Delete account": { title: "Delete your AcadQuest account", paragraphs: [] },
   Terms: {
     title: "Terms of use",
     paragraphs: [
@@ -39,6 +44,29 @@ export function InfoPage({ page }: { page: keyof typeof pages }) {
       {content.paragraphs.map((paragraph) => (
         <p key={paragraph}>{paragraph}</p>
       ))}
+      {page === "Privacy" && (
+        <>
+          {privacySections.map(([heading, body]) => (
+            <section key={heading}>
+              <h2>{heading}</h2>
+              <p>{body}</p>
+            </section>
+          ))}
+          <section>
+            <h2>Delete your account</h2>
+            <p>{studentDeletion}</p>
+            <p>{instructorDeletion}</p>
+            <a href="/delete-account">Delete your AcadQuest account</a>
+          </section>
+        </>
+      )}
+      {page === "Delete account" && <DeleteAccount />}
+      {["Delete account", "Support", "Privacy"].includes(page) && (
+        <p>
+          For help with AcadQuest or a privacy request, email{" "}
+          <a href={"mailto:" + contact}>{contact}</a>. Never send your password.
+        </p>
+      )}
       {page === "About" && (
         <section id="application">
           <h2>Application information</h2>

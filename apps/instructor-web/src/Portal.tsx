@@ -1,3 +1,11 @@
+import {useVerification} from "../../../packages/shared/useVerification";
+import {PendingVerification} from "./layouts/Verification";
+import { Overview } from "./pages/dashboard/Overview";
+import {
+  assessmentType,
+  assessmentLabel,
+  matchesType,
+} from "../../../packages/shared/navigation";
 import type { Room } from "../../../packages/shared";
 import { api } from "./services/api";
 import React, { useState, useEffect } from "react";
@@ -25,7 +33,13 @@ import { StudentsPage } from "./pages/students/StudentsPage";
 import { AttendancePage } from "./pages/attendance/AttendancePage";
 import { Brand, Navigation } from "./layouts/Navigation";
 import { reviewItems, attendanceTarget } from "../../../packages/shared/search";
-import { href, param, resolvePage, recordHref } from "./routes/routes";
+import {
+  href,
+  param,
+  resolvePage,
+  recordHref,
+  infoPages,
+} from "./routes/routes";
 import type { Draft } from "../../../packages/shared/teaching";
 import { Results } from "./features/assessments/Results";
 import { ClassTable, Classroom } from "./features/classrooms/Classroom";
@@ -47,9 +61,9 @@ const create: Record<string, string> = {
   Activities: "New activity",
   Rewards: "New reward",
 };
-const Overview = React.lazy(async () => {
-  const { Overview } = await import("./pages/dashboard/Overview");
-  return { default: Overview };
+const Analytics = React.lazy(async () => {
+  const { Analytics } = await import("./pages/dashboard/Analytics");
+  return { default: Analytics };
 });
 const LessonViewer = React.lazy(async () => {
   const { LessonViewer } = await import("./features/lessons/LessonViewer");
@@ -60,7 +74,7 @@ const current = resolvePage(location.pathname);
 const tab = current?.page || "Login",
   resource = current?.id,
   params = new URLSearchParams(location.search);
-const infoPages = ["About", "Support", "Privacy", "Terms"];
+
 const publicPage =
   tab === "Landing" || tab === "Login" || infoPages.includes(tab);
 const section: Record<string, string> = {
@@ -75,6 +89,8 @@ const section: Record<string, string> = {
   "Redemption requests": "Rewards",
 };
 const parent = section[tab] || tab;
+const kind =
+  parent === "Assessments" ? assessmentType(params.get("type")) : undefined;
 const channel =
   typeof BroadcastChannel !== "undefined"
     ? new BroadcastChannel("aq-account")
@@ -147,6 +163,7 @@ export function Portal() {
     } catch {}
     if (!profile.admin) void syncNavigation(key, compact);
   }
+  const verification=useVerification(api);
   const [canSetup, allowSetup] = useState(false);
   useEffect(() => {
     if (
@@ -179,7 +196,11 @@ export function Portal() {
       : rooms[0];
   const name = (id: string) => r?.members.find((m) => m.id === id)?.name;
   function navigate(x: string, id = r?.id) {
-    location.assign(href(x, id));
+    const retainType =
+      kind && (x === "Assessments" || x === "Create assessment");
+    location.assign(
+      href(x, id) + (retainType ? (id ? "&" : "?") + "type=" + kind : ""),
+    );
   }
   function createItem(x: string, roomId = r?.id) {
     const target = rooms.find((room) => room.id === roomId);
@@ -234,11 +255,11 @@ export function Portal() {
   const refreshVersion = React.useRef(0);
   async function refresh() {
     const version = ++refreshVersion.current;
+    const summary =
+      tab === "Dashboard" || tab === "Analytics" || infoPages.includes(tab);
     const [data, workspace] = await Promise.all([
-      tab === "Dashboard"
-        ? (api.call("rooms?summary=1") as Promise<Room[]>)
-        : api.rooms(),
-      api.call(tab === "Dashboard" ? "workspace?summary=1" : "workspace"),
+      summary ? (api.call("rooms?summary=1") as Promise<Room[]>) : api.rooms(),
+      api.call(summary ? "workspace?summary=1" : "workspace"),
     ]);
     if (version !== refreshVersion.current) return;
     const account = workspace.profile.id || workspace.profile.email;
@@ -324,13 +345,17 @@ export function Portal() {
             location.replace("/dashboard");
             return;
           }
-          if (!infoPages.includes(tab)) await refresh();
+          await refresh();
         } else if (!publicPage) {
           signIn();
           return;
         }
         load(false);
       } catch {
+        if (infoPages.includes(tab)) {
+          load(false);
+          return;
+        }
         fail(
           "Could not load your workspace. Check the connection and try again.",
         );
@@ -346,7 +371,7 @@ export function Portal() {
       if (e.persisted) location.reload();
     };
     const changed = () => location.reload();
-    channel?.addEventListener("message", changed);
+    if (!infoPages.includes(tab)) channel?.addEventListener("message", changed);
     window.addEventListener("beforeunload", leave);
     window.addEventListener("pageshow", revisit);
     void restore();
@@ -507,6 +532,7 @@ export function Portal() {
         ))}
       </div>
     );
+  if(verification.email)return <PendingVerification state={verification}/>;
   if (!user && !infoPages.includes(tab))
     return (
       <Credentials
@@ -517,11 +543,9 @@ export function Portal() {
         canSetup={canSetup}
         submit={(d, setup) =>
           run(async () => {
-            if (setup) {
-              await api.call("instructor-setup", d);
-              allowSetup(false);
-            }
-            await api.login(d);
+            const signedIn=await verification.attempt(d.email,()=>setup?api.call("instructor-setup",d,false):api.login(d));
+            if(setup)allowSetup(false);
+            if(!signedIn) return;
             channel?.postMessage("login");
             const dest = params.get("return") || "";
             const url = new URL(dest, location.origin);
@@ -626,7 +650,7 @@ export function Portal() {
       "All caught up",
     );
 
-  const newAction = !r ? "New classroom" : create[tab];
+  const newAction = create[tab] && !r ? "New classroom" : create[tab];
   const entry = (x: string) => (
     <button
       className="primary"
@@ -639,7 +663,7 @@ export function Portal() {
       {x === "New classroom" ? "Create Class" : x}
     </button>
   );
-  if (infoPages.includes(tab))
+  if (infoPages.includes(tab) && !user)
     return (
       <div className="publicInfo">
         <div className="publicBar">
@@ -649,12 +673,18 @@ export function Portal() {
           </a>
         </div>
         <main>
-          <InfoPage page={tab as "About" | "Support" | "Privacy" | "Terms"} />
+          <InfoPage
+            page={tab as React.ComponentProps<typeof InfoPage>["page"]}
+          />
         </main>
         <Footer />
       </div>
     );
   function content() {
+    if (infoPages.includes(tab))
+      return (
+        <InfoPage page={tab as React.ComponentProps<typeof InfoPage>["page"]} />
+      );
     if ((selected && !r) || (resource && !r))
       return empty("Classroom or resource unavailable");
     if (
@@ -692,22 +722,19 @@ export function Portal() {
     if (r && tab === "Assessment results")
       return <Results room={r} id={resource} action={btn} />;
     if (tab === "Dashboard")
+      return <Overview room={r?.id} create={createItem} visit={navigate} />;
+    if (tab === "Analytics")
       return (
         <React.Suspense
           fallback={
             <div
               className="skeleton"
               role="status"
-              aria-label="Loading dashboard"
+              aria-label="Loading analytics"
             />
           }
         >
-          <Overview
-            rooms={rooms}
-            current={r}
-            create={createItem}
-            visit={navigate}
-          />
+          <Analytics rooms={rooms} />
         </React.Suspense>
       );
     if (r && tab === "Lesson viewer")
@@ -781,6 +808,7 @@ export function Portal() {
     const savedDrafts = drafts.filter(
       (x) =>
         x.room === r.id &&
+        matchesType(x, kind) &&
         x.kind === (tab === "Lessons" ? "lesson" : "quiz") &&
         match(x.title),
     );
@@ -851,7 +879,14 @@ export function Portal() {
         return (
           <AssessmentsPage
             {...{
-              r,
+              r: kind
+                ? {
+                    ...r,
+                    quizzes: r.quizzes.filter((item) =>
+                      matchesType(item, kind),
+                    ),
+                  }
+                : r,
               search,
               status,
               segment,
@@ -920,33 +955,35 @@ export function Portal() {
       <Navigation
         brand={brand}
         room={r?.id}
-        parent={parent}
+        parent={parent === "Assessments" ? assessmentLabel(kind) : parent}
         onAccount={() => setModal("Account")}
         avatar={avatar}
         user={user}
       />
       <div className="workspace">
-        <Toolbar
-          {...{
-            collapsed,
-            collapse: toggleNavigation,
-            savingNav,
-            r,
-            rooms,
-            navigate,
-            tab,
-            parent,
-            busy,
-            setModal,
-          }}
-          refresh={() =>
-            tab === "Question Banks"
-              ? reloadBanks((n) => n + 1)
-              : run(async () => {}, true)
-          }
-          nested={!!section[tab] || tab === "Question Banks"}
-          pending={reviews.length > 0}
-        />
+        {!infoPages.includes(tab) && (
+          <Toolbar
+            {...{
+              collapsed,
+              collapse: toggleNavigation,
+              savingNav,
+              r,
+              rooms,
+              navigate,
+              tab,
+              parent,
+              busy,
+              setModal,
+            }}
+            refresh={() =>
+              tab === "Question Banks"
+                ? reloadBanks((n) => n + 1)
+                : run(async () => {}, true)
+            }
+            nested={!!section[tab] || tab === "Question Banks"}
+            pending={reviews.length > 0}
+          />
+        )}
         <VisibilityContext.Provider
           value={{
             busy,
@@ -959,29 +996,36 @@ export function Portal() {
           }}
         >
           <main key={r?.id + tab}>
-            <PageHeader
-              tab={tab}
-              user={user}
-              room={r}
-              parent={section[tab]}
-              resource={resource}
-            >
-              {tab === "Classroom" && r
-                ? editRecord(
-                    "Edit classroom",
-                    ["name", "section", "year", "semester"],
-                    (d) => action("rename", d),
-                    {
-                      name: r.name,
-                      section: r.section || "",
-                      year: r.year || "",
-                      semester: r.semester || "",
-                    },
-                  )
-                : newAction
-                  ? entry(newAction)
-                  : tab === "Dashboard" && entry("New classroom")}
-            </PageHeader>
+            {!infoPages.includes(tab) && (
+              <PageHeader
+                heading={
+                  tab === "Assessments" && kind
+                    ? assessmentLabel(kind)
+                    : undefined
+                }
+                tab={tab}
+                user={user}
+                room={r}
+                parent={section[tab]}
+                resource={resource}
+              >
+                {tab === "Classroom" && r
+                  ? editRecord(
+                      "Edit classroom",
+                      ["name", "section", "year", "semester"],
+                      (d) => action("rename", d),
+                      {
+                        name: r.name,
+                        section: r.section || "",
+                        year: r.year || "",
+                        semester: r.semester || "",
+                      },
+                    )
+                  : newAction
+                    ? entry(newAction)
+                    : null}
+              </PageHeader>
+            )}
             {params.has("saved") &&
               ["Lessons", "Assessments"].includes(tab) && (
                 <p role="status">Changes saved</p>
@@ -991,7 +1035,7 @@ export function Portal() {
             {content()}
           </main>
         </VisibilityContext.Provider>
-        <Footer instructor room={r?.id} />
+        <Footer instructor />
       </div>
       {modal && (
         <Dialog

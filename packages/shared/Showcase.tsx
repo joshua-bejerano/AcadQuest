@@ -19,6 +19,8 @@ const shadow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" pre
 
 export const duration = 24;
 export const assessmentDuration = 18;
+// End on the settled shots, before the original keyframes reset for a loop.
+export const showcaseEnd = { desktop: 21.5, phone: 20.8 } as const;
 // The quiz runs for 18 seconds on the normalized 24-unit timeline.
 const seconds = Array.from({ length: assessmentDuration }, (_, i) => 45 - i);
 const ticks = seconds.map((_, i): Frame => [

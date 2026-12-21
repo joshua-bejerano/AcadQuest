@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
-  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   type ScrollView,
@@ -11,36 +11,64 @@ import {
   useColorScheme,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, usePathname } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { BlurTargetView, BlurView } from "expo-blur";
+import { navigationPage, navigationParent } from "./navigation-pages";
+import {
+  useIsFocused,
+  router,
+  usePathname,
+  useGlobalSearchParams,
+} from "expo-router";
+import { SvgXml } from "react-native-svg";
+import { Check } from "lucide-react-native";
+import { illustration } from "../../packages/shared/illustrations";
+import {
+  groups,
+  studentGroups,
+  icons,
+  type Group,
+} from "../../packages/shared/navigation";
+import { Sheet } from "./src/Sheet";
+import { Text } from "./Type";
 import {
   GlassView,
   isGlassEffectAPIAvailable,
   isLiquidGlassAvailable,
 } from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
-import { shadow } from "../../packages/shared/design";
-import { palette as c } from "./ui";
+import { shadow, sizes } from "../../packages/shared/design";
+import { pageFrame, palette as c } from "./ui";
 
 import { SessionContext } from "./src/session";
 
-const student = [
-  ["Home", "/", "home"],
-  ["Classes", "/classes", "book"],
-  ["Tasks", "/tasks", "checkbox"],
-  ["Rewards", "/rewards", "gift"],
-  ["Profile", "/profile", "person"],
-] as const;
-const teaching = [
-  ["Dashboard", "/instructor", "home"],
-  ["Classes", "/instructor/classes", "book"],
-  ["Assessments", "/instructor/assessments", "document-text"],
-  ["Activities", "/instructor/activities", "clipboard"],
-  ["Profile", "/instructor/profile", "person"],
-] as const;
-export const tabInset = 80;
-export const SetEditing = React.createContext((_editing: boolean) => {});
+const links = ["Learning", "Assessments", "Records"] as const;
+const student = ["Home", ...links, "Profile"] as const;
+const teaching = ["Dashboard", ...links, "Profile"] as const;
+function NavArt({
+  name,
+  size = sizes.navCompactIcon,
+}: {
+  name: string;
+  size?: number;
+}) {
+  return <SvgXml xml={illustration(icons[name])} width={size} height={size} />;
+}
+type ExitGuard = (proceed: () => void) => void;
+const NavigationGuard = React.createContext<React.RefObject<
+  ExitGuard | undefined
+> | null>(null);
+// A tab switch may leave its previous screen mounted. Give unsaved forms
+// the same opportunity to cancel as a Back action.
+export function useNavigationGuard(guard: ExitGuard | undefined) {
+  const ref = useContext(NavigationGuard)!;
+  const focused = useIsFocused();
+  React.useLayoutEffect(() => {
+    if (!focused || !guard) return;
+    ref.current = guard;
+    return () => {
+      if (ref.current === guard) ref.current = undefined;
+    };
+  }, [ref, focused, guard]);
+}
 // Expo Router keeps tab screens mounted. Only explicit tab navigation requests
 // a reset. Popping a detail screen leaves its parent at the previous offset.
 export const TabDestination =
@@ -49,19 +77,23 @@ export const TabDestination =
 export function useOpenTab() {
   const destination = useContext(TabDestination)!;
   return (url: Parameters<typeof router.navigate>[0] & string) => {
-    destination.current = url;
+    destination.current = url.split("?")[0];
     router.navigate(url);
   };
 }
 
-export function usePageScroll(tab: string | undefined, focused: boolean) {
+export function usePageScroll(
+  tab: string | undefined,
+  focused: boolean,
+  view?: string,
+) {
   const destination = useContext(TabDestination)!;
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   React.useLayoutEffect(() => {
     if (!focused || !tab || destination.current !== tab) return;
     destination.current = "";
     scroll.current?.scrollTo({ x: 0, y: 0, animated: false });
-  }, [focused, tab, destination]);
+  }, [focused, tab, destination, view]);
   return scroll;
 }
 const ios = Platform.OS === "ios";
@@ -75,19 +107,79 @@ export function NavigationFrame({
   children: React.ReactNode;
   instructor?: boolean;
 }) {
-  const { user, say, appearance } = useContext(SessionContext)!;
+  const { user, say, appearance, selected, filter } =
+    useContext(SessionContext)!;
   const openTab = useOpenTab();
   const systemScheme = useColorScheme();
   const dark =
     appearance === "dark" ||
     (appearance === "system" && systemScheme === "dark");
-  const [editing, setEditing] = useState(false);
-  const target = useRef<React.ComponentRef<typeof View>>(null);
+  const guard = useRef<ExitGuard | undefined>(undefined);
   const path = usePathname();
   const items = instructor ? teaching : student;
-  const index = items.findIndex(([, url]) => url === path);
+  const params = useGlobalSearchParams<{
+    section?: string;
+    view?: string;
+    type?: string;
+  }>();
+  const [menu, show] = useState<Group>();
+  const pages = instructor ? groups : studentGroups;
+  const page = navigationPage(path, instructor, params);
+  const parent = navigationParent(page, instructor);
+  const index = items.findIndex((name) => name === parent);
+  const root = instructor
+    ? [
+        "/instructor",
+        "/instructor/analytics",
+        "/instructor/assessments",
+        "/instructor/classes",
+        "/instructor/activities",
+        "/instructor/profile",
+      ].includes(path)
+    : [
+        "/",
+        "/classes",
+        "/profile",
+        "/tasks",
+        "/rewards",
+        "/all-lessons",
+        "/my-grades",
+      ].includes(path);
+  function choose(name: string) {
+    show(undefined);
+    const go = () => visit(name);
+    if (guard.current) guard.current(go);
+    else if (name !== page || !root) go();
+  }
+  function visit(name: string) {
+    say("");
+    void Haptics.selectionAsync().catch(() => {});
+    const kind = name === "Quizzes" ? "Quiz" : name === "Exams" ? "Exam" : "";
+    if (instructor) {
+      if (name === "Analytics") return openTab("/instructor/analytics");
+      if (name === "Dashboard") return openTab("/instructor");
+      if (name === "Profile") return openTab("/instructor/profile");
+      if (name === "Classes") return openTab("/instructor/classes");
+      if (name === "Activities") return openTab("/instructor/activities");
+      if (name === "Question Banks")
+        return openTab("/instructor/assessments?view=banks&type=");
+      if (kind || name === "All assessments")
+        return openTab(`/instructor/assessments?view=&type=${kind}`);
+      return router.navigate({
+        pathname: "/teaching-class",
+        params: { roomId: selected || undefined, section: name },
+      });
+    }
+    if (name === "Home") return openTab("/");
+    if (name === "Profile") return openTab("/profile");
+    if (name === "Classes") return openTab("/classes");
+    if (name === "Lessons") return router.push("/all-lessons");
+    if (name === "Grades") return router.push("/my-grades");
+    if (name === "Rewards") return openTab("/rewards");
+    filter("All");
+    openTab(`/tasks?view=${name === "All tasks" ? "" : name}`);
+  }
   const insets = useSafeAreaInsets();
-  const [keyboard, setKeyboard] = useState(Keyboard.isVisible());
   const [reduced, motion] = useState(true);
   const [opaque, transparency] = useState(ios);
   const [width, measure] = useState(0);
@@ -95,7 +187,6 @@ export function NavigationFrame({
   const [fills] = useState(() =>
     items.map((_, i) => new Animated.Value(Number(i === index))),
   );
-  const visibility = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(motion);
     if (ios)
@@ -106,10 +197,6 @@ export function NavigationFrame({
         "reduceTransparencyChanged",
         transparency,
       ),
-      Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () =>
-        setKeyboard(true),
-      ),
-      Keyboard.addListener("keyboardDidHide", () => setKeyboard(false)),
     ];
     return () => events.forEach((event) => event.remove());
   }, []);
@@ -137,149 +224,163 @@ export function NavigationFrame({
         useNativeDriver: true,
       }).start();
   }, [index, reduced, position, fills]);
-  useEffect(() => {
-    if (keyboard || reduced) visibility.setValue(keyboard ? 0 : 1);
-    else
-      Animated.timing(visibility, {
-        toValue: 1,
-        duration: 180,
-        useNativeDriver: true,
-      }).start();
-  }, [keyboard, reduced, visibility]);
   const cell = width / items.length;
-  const margin = Math.max(16, insets.left, insets.right);
   return (
-    <SetEditing.Provider value={setEditing}>
-      <BlurTargetView ref={target} style={{ flex: 1 }}>
-        {children}
-      </BlurTargetView>
-      {!!user && index >= 0 && !editing && (
-        <Animated.View
-          pointerEvents={keyboard ? "none" : "box-none"}
-          accessibilityElementsHidden={keyboard}
-          importantForAccessibility={keyboard ? "no-hide-descendants" : "auto"}
-          style={[
-            s.frame,
-            {
-              left: margin,
-              right: margin,
-              bottom: insets.bottom + 8,
-              opacity: visibility,
-            },
-          ]}
-        >
-          <View style={s.shadow}>
-            <View style={[s.surface, { borderColor: c.border }]}>
-              {opaque ? (
-                <View
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: c.paper },
-                  ]}
-                />
-              ) : nativeGlass ? (
-                <GlassView
-                  glassEffectStyle="regular"
-                  colorScheme={dark ? "dark" : "light"}
-                  style={[StyleSheet.absoluteFill, { borderRadius: 32 }]}
-                />
-              ) : (
-                <BlurView
-                  style={StyleSheet.absoluteFill}
-                  intensity={75}
-                  tint={dark ? "dark" : "light"}
-                  blurTarget={target}
-                  blurMethod="dimezisBlurViewSdk31Plus"
-                />
-              )}
-              <View
-                style={s.row}
-                onLayout={(e) => measure(e.nativeEvent.layout.width)}
-              >
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    s.indicator,
-                    {
-                      width: cell,
-                      backgroundColor: c.selected,
-                      borderColor: c.border,
-                      transform: [
-                        { translateX: Animated.multiply(position, cell) },
-                      ],
-                    },
-                  ]}
-                />
-                {items.map(([name, url, icon], i) => {
-                  const active = i === index;
-                  const fill = fills[i];
-                  return (
-                    <Pressable
-                      key={name}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={name}
-                      onPress={() => {
-                        say("");
-                        if (!active) {
-                          openTab(url);
-                          void Haptics.selectionAsync().catch(() => {});
-                        }
-                      }}
-                      style={({ pressed }) => [
-                        s.item,
-                        pressed && { opacity: 0.62 },
+    <NavigationGuard.Provider value={guard}>
+      <KeyboardAvoidingView
+        enabled={!!user}
+        behavior={ios ? "padding" : undefined}
+        style={{ flex: 1, backgroundColor: c.canvas }}
+      >
+        <View style={{ flex: 1 }}>{children}</View>
+        {!!user && (
+          <View
+            style={{
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+              paddingBottom: Math.max(8, insets.bottom),
+            }}
+          >
+            <View style={s.frame}>
+              <View style={s.shadow}>
+                <View style={[s.surface, { borderColor: c.border }]}>
+                  {!opaque && nativeGlass ? (
+                    <GlassView
+                      glassEffectStyle="regular"
+                      colorScheme={dark ? "dark" : "light"}
+                      style={[StyleSheet.absoluteFill, { borderRadius: 32 }]}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        StyleSheet.absoluteFill,
+                        { backgroundColor: c.paper },
                       ]}
-                    >
-                      <View style={{ width: 24, height: 24 }}>
-                        <Animated.View
-                          style={[
-                            StyleSheet.absoluteFill,
-                            { opacity: Animated.subtract(1, fill) },
+                    />
+                  )}
+                  <View
+                    style={s.row}
+                    onLayout={(e) => measure(e.nativeEvent.layout.width)}
+                  >
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        s.indicator,
+                        {
+                          width: cell,
+                          backgroundColor: c.selected,
+                          borderColor: c.border,
+                          transform: [
+                            { translateX: Animated.multiply(position, cell) },
+                          ],
+                        },
+                      ]}
+                    />
+                    {items.map((name, i) => {
+                      const active = i === index;
+                      const fill = fills[i];
+                      const group =
+                        name === "Home" ||
+                        name === "Dashboard" ||
+                        name === "Profile"
+                          ? undefined
+                          : name;
+                      return (
+                        <Pressable
+                          key={name}
+                          accessibilityRole={group ? "button" : "tab"}
+                          accessibilityState={{
+                            selected: active,
+                            expanded: group ? group === menu : undefined,
+                          }}
+                          accessibilityLabel={
+                            active && group ? name + ", " + page : name
+                          }
+                          accessibilityHint={
+                            group ? "Opens the " + group + " menu" : undefined
+                          }
+                          onPress={() => (group ? show(group) : choose(name))}
+                          style={({ pressed }) => [
+                            s.item,
+                            group &&
+                              (pressed || menu === group) && {
+                                backgroundColor: c.selected,
+                              },
+                            pressed && { opacity: 0.62 },
                           ]}
                         >
-                          <Ionicons
-                            name={`${icon}-outline`}
-                            size={24}
-                            color={c.muted}
-                          />
-                        </Animated.View>
-                        <Animated.View style={{ opacity: fill }}>
-                          <Ionicons name={icon} size={24} color={c.accent} />
-                        </Animated.View>
-                      </View>
-                      <Animated.Text
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        maxFontSizeMultiplier={1.2}
-                        style={[
-                          s.label,
-                          {
-                            color: fill.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [c.muted, c.primary],
-                            }),
-                          },
-                        ]}
-                      >
-                        {name}
-                      </Animated.Text>
-                    </Pressable>
-                  );
-                })}
+                          <NavArt name={name} />
+                          <Animated.Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            maxFontSizeMultiplier={1.2}
+                            style={[
+                              s.label,
+                              {
+                                color: fill.interpolate({
+                                  inputRange: [0, 1],
+                                  outputRange: [c.muted, c.primary],
+                                }),
+                              },
+                            ]}
+                          >
+                            {name}
+                          </Animated.Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
               </View>
             </View>
           </View>
-        </Animated.View>
+        )}
+      </KeyboardAvoidingView>
+      {menu && !!user && (
+        <Sheet title={menu} close={() => show(undefined)}>
+          {pages[menu].map((name) => (
+            <Pressable
+              key={name}
+              accessibilityRole="button"
+              accessibilityState={{ selected: name === page }}
+              onPress={() => choose(name)}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                minHeight: 48,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                backgroundColor:
+                  name === page
+                    ? c.selected
+                    : pressed
+                      ? c.surface
+                      : "transparent",
+              })}
+            >
+              <NavArt name={name} size={sizes.navMenuIcon} />
+              <Text
+                style={{
+                  flex: 1,
+                  fontFamily: "Figtree_600SemiBold",
+                  fontSize: 16,
+                  color: page === name ? c.primary : c.ink,
+                }}
+              >
+                {name}
+              </Text>
+              {name === page && <Check size={18} color={c.primary} />}
+            </Pressable>
+          ))}
+        </Sheet>
       )}
-    </SetEditing.Provider>
+    </NavigationGuard.Provider>
   );
 }
 const s = StyleSheet.create({
-  frame: { position: "absolute", alignItems: "center" },
+  frame: { ...pageFrame, paddingTop: 8 },
   shadow: {
-    width: "100%",
-    maxWidth: 560,
     borderRadius: 32,
     boxShadow: shadow,
   },
@@ -301,10 +402,11 @@ const s = StyleSheet.create({
   },
   item: {
     flex: 1,
-    minHeight: 44,
+    minHeight: sizes.control,
+    borderRadius: 26,
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
+    gap: sizes.navGap,
   },
   label: {
     fontSize: 10.5,

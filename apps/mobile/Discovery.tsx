@@ -14,7 +14,7 @@ import {
 } from "../../packages/shared/design";
 import type { Room } from "../../packages/shared";
 import { Text } from "./Type";
-import { Art, Segments, palette as c, s, Progress } from "./ui";
+import { Button, Segments, palette as c, s, Progress } from "./ui";
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react-native";
 const photos = {
@@ -198,61 +198,6 @@ export function Listings({
     </ScrollView>
   );
 }
-const coursework = {
-  Classes: "school",
-  Lessons: "books",
-  Assessments: "exam",
-  Activities: "notebook",
-} as const;
-const studentLinks = { ...coursework, Grades: "cap", Rewards: "gift" } as const;
-const instructorLinks = {
-  ...coursework,
-  "Question Banks": "laptop",
-  Grades: "cap",
-  Students: "students",
-  Attendance: "empty",
-  Rewards: "gift",
-} as const;
-export function Categories({
-  go,
-  instructor = false,
-}: {
-  go: (label: string) => void;
-  instructor?: boolean;
-}) {
-  const links = instructor ? instructorLinks : studentLinks;
-  return (
-    <ScrollView
-      horizontal
-      style={{
-        borderBottomColor: c.line,
-        borderBottomWidth: 1,
-        flexGrow: 0,
-      }}
-      contentContainerStyle={{
-        gap: 22,
-        paddingBottom: 12,
-      }}
-      showsHorizontalScrollIndicator={false}
-    >
-      {Object.entries(links).map(([label, name]) => (
-        <Pressable
-          key={label}
-          onPress={() => go(label)}
-          accessibilityRole="button"
-          style={({ pressed }) => ({
-            alignItems: "center",
-            gap: 4,
-            opacity: pressed ? 0.75 : 1,
-          })}
-        >
-          <Art name={name} size={42} />
-          <Text style={[s.label, { fontSize: 13 }]}>{label}</Text>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-}
 export function ClassFilters({
   value,
   set,
@@ -287,22 +232,14 @@ export function ClassFilters({
               Clear all
             </Text>
           </Pressable>
-          <Pressable
+          <Button
+            primary
+            label="Apply filters"
             onPress={() => {
               set(draft || "All");
               edit(undefined);
             }}
-            style={[
-              s.button,
-              {
-                backgroundColor: c.ink,
-                borderColor: c.ink,
-                paddingHorizontal: 24,
-              },
-            ]}
-          >
-            <Text style={[s.label, { color: c.paper }]}>Apply filters</Text>
-          </Pressable>
+          />
         </View>
       </Sheet>
     </>

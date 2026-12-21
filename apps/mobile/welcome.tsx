@@ -1,9 +1,14 @@
+import Constants from "expo-constants";
+import { downloads } from "../../packages/shared/downloads";
+import { useDialog } from "./src/Sheet";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
   Easing,
   StyleSheet,
+  Linking,
+  Pressable,
   KeyboardAvoidingView,
   Platform,
   View,
@@ -240,6 +245,64 @@ export function DeviceStage({ mode }: { mode: "login" | "assessment" }) {
     </View>
   );
 }
+const platforms = downloads(
+  Constants.expoConfig?.extra?.iosDownload,
+  Constants.expoConfig?.extra?.androidDownload,
+);
+function DownloadButtons() {
+  const notify = useDialog();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+      {platforms.map(({ url, label, path, viewBox }) => {
+        const color = url ? c.onPrimary : c.ink;
+        return (
+          <Pressable
+            key={label}
+            accessibilityRole={url ? "link" : "button"}
+            accessibilityState={{ disabled: !url }}
+            disabled={!url}
+            onPress={() =>
+              url &&
+              Linking.openURL(url).catch(() =>
+                notify("Unable to open download", "Please try again later."),
+              )
+            }
+            style={({ pressed }) => ({
+              flexGrow: 1,
+              flexBasis: 205,
+              flexDirection: "row",
+              gap: 8,
+              justifyContent: "center",
+              alignItems: "center",
+              minHeight: 54,
+              padding: 10,
+              borderWidth: 1,
+              borderRadius: 14,
+              borderColor: url ? c.primary : c.border,
+              backgroundColor: url
+                ? pressed
+                  ? c.pressed
+                  : c.primary
+                : c.paper,
+            })}
+          >
+            <SvgXml
+              width={21}
+              height={22}
+              xml={`<svg viewBox="${viewBox}"><path d="${path}" fill="${color}" fill-rule="evenodd"/></svg>`}
+            />
+            <View style={{ flexShrink: 1 }}>
+              <Text style={[s.label, { color, fontSize: 14 }]}>{label}</Text>
+              {!url && (
+                <Text style={[s.note, { fontSize: 12 }]}>Coming Soon</Text>
+              )}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 export function Welcome({
   children,
   header,
@@ -382,13 +445,14 @@ export function Welcome({
                   style={{ gap: 8, transform: [{ translateY: copy }] }}
                 >
                   <Text accessibilityRole="header" style={s.heading}>
-                    Assessments on the go
+                    AcadQuest on Mobile
                   </Text>
                   <Text style={s.note}>
                     Answer questions, check your progress and review saved
                     answers.
                   </Text>
                 </Animated.View>
+                <DownloadButtons />
                 <View
                   style={[
                     s.group,

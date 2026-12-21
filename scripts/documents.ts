@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import type { Page } from "playwright";
-import { names, href } from "../apps/instructor-web/src/routes/routes.ts";
+import {
+  names,
+  href,
+  infoPages,
+} from "../apps/instructor-web/src/routes/routes.ts";
 import assert from "node:assert/strict";
 import type { Room } from "../packages/shared/index.ts";
 
@@ -14,6 +18,7 @@ export async function verifyDocuments(
   quiz: string,
   token: string,
   expected: unknown,
+  student:{email:string;password:string},
 ) {
   process.env.NODE_ENV = "production";
   // Exercise the same single-origin deployment as Render after the API restarts.
@@ -79,11 +84,26 @@ export async function verifyDocuments(
     assert.equal((await fetch(base + "/unknown-page")).status, 404);
     assert.deepEqual(await snapshot(), expected);
     console.log("API process restart preserved rooms, drafts and settings");
+    await guest.goto(base + "/privacy");
+    await guest
+      .getByRole("link", { name: "Delete your AcadQuest account" })
+      .click();
+    await guest.getByLabel("Email", { exact: true }).fill(student.email);
+    await guest.getByLabel("Current password").fill(student.password);
+    const remove = guest.getByRole("button", {
+      name: "Delete account",
+      exact: true,
+    });
+    await remove.click();
+    await guest.getByRole("button", { name: "Cancel" }).click();
+    await remove.click();
+    await guest.getByRole("button", { name: "Confirm deletion" }).click();
+    await guest.getByText(/account has been deleted/).waitFor();
     await guest.goto(base + "/grades");
     await guest.waitForURL(/\/login/);
     for (const name of names) {
-      const info = ["About", "Support", "Privacy", "Terms"].includes(name);
-      const pub = info || name === "Landing" || name === "Login";
+      const info = infoPages.includes(name);
+      const pub = name==="Verify email" || info || name === "Landing" || name === "Login";
       const p = pub ? guest : page;
       const id =
         name === "Lesson editor" || name === "Lesson viewer"
@@ -98,17 +118,22 @@ export async function verifyDocuments(
       const url = base + href(name, pub ? undefined : room.id, id);
       const ready = async (tab: Page) => {
         await tab
-          .locator(info ? ".publicInfo" : pub ? ".welcome" : ".workspace main")
+          .locator(name==="Verify email"?".verification":info ? ".publicInfo" : pub ? ".welcome" : ".workspace main")
           .waitFor({ timeout: 7000 });
         if (name === "Landing" || name === "Login") {
           for (const [label, url] of [
             ["Download for iOS", ios],
-            ["Download APK for Android", android],
+            ["Download for Android", android],
           ]) {
             const link = tab.getByRole("link", { name: label });
-            if (name === "Landing")
-              assert.equal(await link.getAttribute("href"), url);
-            else assert.equal(await link.count(), 0);
+            assert.equal(await link.getAttribute("href"), url);
+            assert.equal(
+              await tab
+                .locator(".mobilePromo")
+                .getByRole("link", { name: label })
+                .count(),
+              1,
+            );
           }
         }
         if (name === "Lesson viewer")
@@ -125,6 +150,13 @@ export async function verifyDocuments(
           await tab
             .getByText("Quick Actions", { exact: true })
             .waitFor({ timeout: 7000 });
+          await tab.getByRole("heading", { name: "Quick Links" }).waitFor();
+          assert.equal(
+            await tab.locator(".analytics, .totals, .chartGrid").count(),
+            0,
+          );
+        }
+        if (name === "Analytics") {
           await tab
             .locator(".recharts-line-dot")
             .first()
@@ -163,7 +195,7 @@ export async function verifyDocuments(
                 (el) =>
                   !el.closest("[inert]") &&
                   !el.matches(
-                    ".solid, .primary, .rollChoices [aria-pressed=true], .destructive:hover, [type=checkbox], [type=radio]",
+                    ".navMenu a[aria-current], .solid, .primary, .rollChoices [aria-pressed=true], .destructive:hover, [type=checkbox], [type=radio]",
                   ),
               )
               .filter(

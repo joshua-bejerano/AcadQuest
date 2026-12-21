@@ -9,12 +9,12 @@ import {
 } from "./imac";
 import { exampleClass } from "./instructor";
 
-// The actual dashboard keeps the navigation pinned as the analytics grid
+// The analytics page keeps the navigation pinned as the analytics grid
 // scrolls into view. Draw its sample series once, without a live chart runtime.
 const nav = 82;
-const chartTop = 790;
-const chartScroll = 574;
-const detailScroll = 683;
+const chartTop = 620;
+const chartScroll = 404;
+const detailScroll = 513;
 const distribution = [2, 3, 6, 10, 20];
 const bar = 3;
 const barX = 745 + bar * 126;

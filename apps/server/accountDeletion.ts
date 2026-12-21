@@ -1,0 +1,116 @@
+import mongoose from "mongoose";
+import type { Room } from "../../packages/shared/index.ts";
+import { check } from "./domain.ts";
+import { retireMaterial } from "./material.ts";
+
+type Account = {
+  id: string;
+  password: string;
+  teacher: boolean;
+  admin?: boolean;
+  deletionRequestedAt?: Date;
+};
+
+// Only an operator can designate a successor, and only for a verified request.
+// Shared classes and other students' submissions must survive instructor departure.
+export async function deleteAccount(
+  request: { account: Account } | { pendingId: string; successorId: string },
+) {
+  const db = mongoose.connection.db!;
+  const users = db.collection<Account>("users");
+  const rooms = db.collection<{ data: Room; rev: number }>("rooms");
+  return mongoose.connection.transaction(async (session) => {
+    const id = "account" in request ? request.account.id : request.pendingId;
+    const target = {
+      id,
+      admin: { $ne: true },
+      ...("account" in request
+        ? { password: request.account.password }
+        : { teacher: true, deletionRequestedAt: { $exists: true } }),
+    };
+    const account = await users.findOne(target, { session });
+    check(account, "Account unavailable or credentials changed.");
+    await db.collection("sessions").deleteMany({ user: id }, { session });
+    const owned = { "data.owner": id };
+    if ("successorId" in request) {
+      const successor = await users.findOne(
+        {
+          id: request.successorId,
+          teacher: true,
+          deletionRequestedAt: { $exists: false },
+        },
+        { session },
+      );
+      check(
+        successor && successor.id !== id,
+        "Select another active instructor.",
+      );
+      await rooms.updateMany(
+        owned,
+        {
+          $set: { "data.owner": successor.id },
+          $inc: { rev: 1 },
+        },
+        { session },
+      );
+    } else if (
+      account.teacher &&
+      (await rooms.findOne(owned, { session, projection: { _id: 1 } }))
+    ) {
+      if (!account.deletionRequestedAt)
+        await users.updateOne(
+          target,
+          { $set: { deletionRequestedAt: new Date() } },
+          { session },
+        );
+      return { pending: true };
+    }
+
+    // Remove both pending enrollments and all per-student records, including
+    // work files that the normal classroom views no longer show.
+    for await (const row of rooms.find(
+      { "data.members.id": id },
+      { session },
+    )) {
+      const room = row.data;
+      const other = (item: { student: string }) => item.student !== id;
+      room.members = room.members.filter((m) => m.id !== id);
+      room.attempts = room.attempts.filter(other);
+      room.claims = room.claims.filter(other);
+      room.ledger = room.ledger.filter(other);
+      for (const record of room.attendance ?? [])
+        record.marks = record.marks.filter(other);
+      for (const lesson of room.lessons)
+        lesson.done = lesson.done.filter((user) => user !== id);
+      for (const task of room.tasks) {
+        for (const work of task.work)
+          if (work.student === id && work.file)
+            await retireMaterial(work.file, session);
+        task.work = task.work.filter(other);
+      }
+      await rooms.updateOne(
+        { _id: row._id },
+        { $set: { data: room }, $inc: { rev: 1 } },
+        { session },
+      );
+    }
+    if (account.teacher) {
+      for await (const draft of db
+        .collection("editorDrafts")
+        .find({ owner: id }, { session }))
+        if (draft.file) await retireMaterial(draft.file, session);
+      for (const name of [
+        "editorDrafts",
+        "questionBanks",
+        "bankQuestions",
+        "bankPreviews",
+        "questionPreviews",
+        "importAudit",
+      ])
+        await db.collection(name).deleteMany({ owner: id }, { session });
+    }
+    const removed = await users.deleteOne(target, { session });
+    check(removed.deletedCount === 1);
+    return { pending: false };
+  });
+}

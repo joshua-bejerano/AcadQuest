@@ -32,3 +32,95 @@ assert.equal(
   "http://10.0.2.2:4000",
 );
 assert.equal(apiUrl(undefined, undefined, "ios"), "http://127.0.0.1:4000");
+
+import { downloads } from "../packages/shared/downloads.ts";
+import {
+  groups,
+  studentGroups,
+  matchesType,
+  assessmentType,
+} from "../packages/shared/navigation.ts";
+const play =
+  "https://play.google.com/store/apps/details?id=com.acadquest.student";
+const ios = "https://testflight.apple.com/join/Example1";
+assert.deepEqual(
+  downloads().map((x) => x.url),
+  [undefined, undefined],
+);
+assert.deepEqual(
+  downloads(ios, play).map((x) => x.url),
+  [ios, play],
+);
+for (const invalid of [
+  "javascript:alert(1)",
+  "http://example.org/test.apk",
+  "https://example.org/app.ipa",
+  "https://example.org/demo.aab",
+  play + "wrong",
+]) {
+  assert(downloads(invalid, invalid).every((x) => !x.url));
+}
+assert(groups.Assessments.includes("Question Banks"));
+assert(
+  !Object.values(studentGroups)
+    .flat()
+    .some((name) => String(name) === "Question Banks"),
+);
+assert(matchesType({}, "Quiz"));
+assert(!matchesType({ type: "Exam" }, "Quiz"));
+assert(matchesType({ type: "Exam" }, assessmentType("Exam")));
+
+import {
+  navigationPage,
+  navigationParent,
+} from "../apps/mobile/navigation-pages.ts";
+import { dashboardLinks } from "../packages/shared/instructor.ts";
+import { href, resolvePage } from "../apps/instructor-web/src/routes/routes.ts";
+
+for (const [teacher, path, params, page, group] of [
+  [false, "/lesson", {}, "Lessons", "Learning"],
+  [false, "/classroom", {}, "Classes", "Learning"],
+  [false, "/activity", {}, "Activities", "Learning"],
+  [false, "/tasks", { view: "Quizzes" }, "Quizzes", "Assessments"],
+  [false, "/quiz", { type: "Exam" }, "Exams", "Assessments"],
+  [false, "/reward-details", {}, "Rewards", "Records"],
+  [false, "/my-grades", {}, "Grades", "Records"],
+  [false, "/personal-information", {}, "Profile", "Profile"],
+  [true, "/instructor/analytics", {}, "Analytics", "Records"],
+  [
+    true,
+    "/instructor/assessments",
+    { view: "banks" },
+    "Question Banks",
+    "Assessments",
+  ],
+  [true, "/teaching-lesson", {}, "Lessons", "Learning"],
+  [true, "/teaching-class", { section: "Students" }, "Students", "Records"],
+  [true, "/teaching-class", { section: "Attendance" }, "Attendance", "Records"],
+  [
+    true,
+    "/teaching-class",
+    { section: "Assessments" },
+    "All assessments",
+    "Assessments",
+  ],
+  [true, "/teaching-class", {}, "Classes", "Learning"],
+] as const) {
+  const selected = navigationPage(path, teacher, params);
+  assert.equal(selected, page);
+  assert.equal(navigationParent(selected, teacher), group);
+}
+assert.deepEqual(dashboardLinks(false), [
+  "Classes",
+  "Question Banks",
+  "Analytics",
+]);
+for (const link of dashboardLinks(true)) {
+  assert.equal(resolvePage(href(link, "test").split("?")[0])?.page, link);
+}
+assert.equal(href("Analytics"), "/analytics");
+assert(
+  !Object.values(studentGroups)
+    .flat()
+    .some((name) => String(name) === "Analytics"),
+);

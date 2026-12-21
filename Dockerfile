@@ -14,6 +14,7 @@ COPY apps/instructor-web apps/instructor-web
 COPY packages/shared packages/shared
 ARG VITE_IOS_DOWNLOAD_URL
 ARG VITE_ANDROID_DOWNLOAD_URL
+ARG VITE_SUPPORT_EMAIL
 RUN npm run build
 
 FROM manifests AS production

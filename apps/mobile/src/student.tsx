@@ -1,3 +1,4 @@
+import { Shortcuts } from "./Shortcuts";
 import { SearchBar, SearchSurface } from "./Search";
 import {
   workspaceSearch,
@@ -5,13 +6,7 @@ import {
 } from "../../../packages/shared/search";
 import { useDialog } from "./Sheet";
 import { QuizAttempt } from "./QuizAttempt";
-import {
-  Categories,
-  ClassFilters,
-  Listings,
-  Photo,
-  classroom,
-} from "../Discovery";
+import { ClassFilters, Listings, classroom } from "../Discovery";
 import { Text } from "../Type";
 import { MaterialLink, MaterialPicker } from "./MaterialPicker";
 import {
@@ -22,7 +17,7 @@ import {
 } from "../../../packages/shared/access";
 import { type Change, withFile } from "../../../packages/shared/uploads";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
-import { tabInset, useOpenTab, usePageScroll } from "../navigation";
+import { useNavigationGuard, useOpenTab, usePageScroll } from "../navigation";
 import {
   Art,
   Skeleton,
@@ -69,14 +64,7 @@ import {
 } from "lucide-react-native";
 import Constants from "expo-constants";
 import React, { useEffect, useState } from "react";
-import {
-  View,
-  ScrollView,
-  Pressable,
-  KeyboardAvoidingView,
-  Platform,
-  BackHandler,
-} from "react-native";
+import { View, ScrollView, Pressable, BackHandler } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, SessionContext } from "./session";
 import { ProfileSettings } from "./ProfileSettings";
@@ -133,7 +121,12 @@ export function StudentScreen({ page }: { page: Screen }) {
     switchMarket,
     run,
   } = React.useContext(SessionContext)!;
-  const { item = "", roomId } = useLocalSearchParams<{
+  const {
+    item = "",
+    roomId,
+    view,
+  } = useLocalSearchParams<{
+    view?: string;
     item?: string;
     roomId?: string;
   }>();
@@ -158,7 +151,13 @@ export function StudentScreen({ page }: { page: Screen }) {
     if (room && room.id !== selected) select(room.id);
     router.push({
       pathname: paths[screen as Screen],
-      params: { item: id, roomId: room?.id },
+      params: {
+        item: id,
+        roomId: room?.id,
+        ...(screen === "Quiz" && {
+          type: room?.quizzes.find((q) => q.id === id)?.type,
+        }),
+      },
     });
   }
   const [fileIssue, warnFile] = useState(""),
@@ -170,7 +169,7 @@ export function StudentScreen({ page }: { page: Screen }) {
   const focused = useIsFocused();
   const refreshControl = usePullToRefresh(run);
   const openTab = useOpenTab();
-  const scroll = usePageScroll(detail ? undefined : paths[page], focused);
+  const scroll = usePageScroll(detail ? undefined : paths[page], focused, view);
   const current =
     page === "Lesson"
       ? r?.lessons.find((x) => x.id === item)
@@ -186,12 +185,26 @@ export function StudentScreen({ page }: { page: Screen }) {
     if (router.canGoBack()) router.back();
     else router.replace("/");
   }
+  useNavigationGuard(unsavedAnswer ? confirmLeave : undefined);
   function back() {
-    if (!unsavedAnswer) return leave();
+    confirmLeave(leave);
+  }
+  function confirmLeave(proceed: () => void) {
+    if (!unsavedAnswer) return proceed();
     if (busy) return;
     notify("Discard your answer?", "Your work has not been submitted.", [
       { text: "Keep writing", style: "cancel" },
-      { text: "Discard", style: "destructive", onPress: leave },
+      {
+        text: "Discard",
+        style: "destructive",
+        onPress: () => {
+          set({});
+          attach(undefined);
+          warnFile("");
+          editWork(false);
+          proceed();
+        },
+      },
     ]);
   }
   function navigate(x: string) {
@@ -263,46 +276,54 @@ export function StudentScreen({ page }: { page: Screen }) {
     );
   const heading = (x: string) => <Text style={s.heading}>{x}</Text>;
   const note = (x: string) => <Text style={s.note}>{x}</Text>;
-  const jobs = active.flatMap((room) => [
-    ...room.quizzes.map((q) => {
-      const a = room.attempts.find((x) => x.quiz === q.id);
-      return {
+  const taskView =
+    page === "Tasks" && ["Quizzes", "Exams", "Activities"].includes(view || "")
+      ? view
+      : undefined;
+  const jobs = active
+    .flatMap((room) => [
+      ...room.quizzes.map((q) => {
+        const a = room.attempts.find((x) => x.quiz === q.id);
+        return {
+          room,
+          id: q.id,
+          title: q.title,
+          kind: "Quiz",
+          category: q.type === "Exam" ? "Exams" : "Quizzes",
+          state:
+            a?.score !== undefined
+              ? "Completed"
+              : (a?.until ?? q.end) <= now
+                ? "Overdue"
+                : a
+                  ? "In progress"
+                  : "Upcoming",
+          due: a?.until ?? q.end,
+          detail: localTime(a?.until ?? q.end).slice(5, 10),
+          access: statusOf(q, now),
+        };
+      }),
+      ...room.tasks.map((t) => ({
         room,
-        id: q.id,
-        title: q.title,
-        kind: "Quiz",
-        state:
-          a?.score !== undefined
-            ? "Completed"
-            : (a?.until ?? q.end) <= now
-              ? "Overdue"
-              : a
-                ? "In progress"
-                : "Upcoming",
-        due: a?.until ?? q.end,
-        detail: localTime(a?.until ?? q.end).slice(5, 10),
-        access: statusOf(q, now),
-      };
-    }),
-    ...room.tasks.map((t) => ({
-      room,
-      id: t.id,
-      title: t.title,
-      kind: "Activity",
-      due: t.due || t.end || 0,
-      access: statusOf(t, now),
-      state: t.work.length
-        ? "Completed"
-        : statusOf(t, now) === "Closed" || (t.due && t.due <= now)
-          ? "Overdue"
-          : "Upcoming",
-      detail: t.work.length
-        ? "Submitted"
-        : t.due
-          ? localTime(t.due).slice(5, 10)
-          : "Activity",
-    })),
-  ]);
+        id: t.id,
+        title: t.title,
+        kind: "Activity",
+        category: "Activities",
+        due: t.due || t.end || 0,
+        access: statusOf(t, now),
+        state: t.work.length
+          ? "Completed"
+          : statusOf(t, now) === "Closed" || (t.due && t.due <= now)
+            ? "Overdue"
+            : "Upcoming",
+        detail: t.work.length
+          ? "Submitted"
+          : t.due
+            ? localTime(t.due).slice(5, 10)
+            : "Activity",
+      })),
+    ])
+    .filter((item) => !taskView || item.category === taskView);
   const upcoming = jobs
     .filter((x) => x.state === "Upcoming")
     .sort((a, b) => (a.due || Infinity) - (b.due || Infinity));
@@ -325,9 +346,7 @@ export function StudentScreen({ page }: { page: Screen }) {
           ]}
           onPress={() => open(x.kind, x.id, x.room)}
         >
-          {page === "Home" ? (
-            <FileText color={c.muted} size={22} />
-          ) : x.state === "Completed" ? (
+          {x.state === "Completed" ? (
             <CircleCheck color={c.success} />
           ) : (
             <Circle
@@ -385,22 +404,6 @@ export function StudentScreen({ page }: { page: Screen }) {
         ),
       )}
     />
-  );
-  const section = (title: string, fn: () => void) => (
-    <View style={[s.row, { justifyContent: "space-between" }]}>
-      <Text style={[s.heading, s.fill]}>{title}</Text>
-      <Pressable accessibilityRole="button" hitSlop={10} onPress={fn}>
-        <Text
-          style={{
-            fontSize: 14,
-            color: c.ink,
-            textDecorationLine: "underline",
-          }}
-        >
-          See all
-        </Text>
-      </Pressable>
-    </View>
   );
   const lessons = active.flatMap((room) =>
     room.lessons.map((l) => ({ room, l })),
@@ -472,90 +475,82 @@ export function StudentScreen({ page }: { page: Screen }) {
   function content() {
     switch (page) {
       case "Home": {
-        const shelf = (kind: string) => (
-          <Listings
-            empty={
-              kind === "Quiz"
-                ? "No upcoming assessments."
-                : "No activities due yet."
-            }
-            items={upcoming
-              .filter((x) => x.kind === kind)
-              .map((x) => ({
-                id: x.id,
-                title: x.title,
-                name: x.title,
-                detail: x.room.name + " · " + x.detail,
-                open: () => open(kind, x.id, x.room),
-              }))}
-          />
-        );
+        const work =
+          jobs.find((x) => x.state === "In progress") ??
+          upcoming.find((x) => x.access === "Available");
         return (
-          <>
-            {!r ? (
-              <View style={{ gap: 16 }}>
-                <Photo name="campus" ratio={2} />
-                <Text style={s.heading}>
-                  {rooms.length
-                    ? "Waiting for approval"
-                    : "Join your first class"}
-                </Text>
-                <Text style={s.body}>
-                  {rooms.length
-                    ? "Your lessons and assignments will appear once your instructor approves your request."
-                    : "Use the invitation code from your instructor to access lessons, assignments and rewards."}
-                </Text>
-                {button(rooms.length ? "View requests" : "Join a Class", () =>
-                  rooms.length ? navigate("Classes") : open("Join a Class"),
-                )}
-              </View>
-            ) : (
-              <>
-                {section("Continue learning", () => open("All Lessons"))}
-                {next.length ? (
-                  <Listings
-                    items={next.map(({ room, l }) => ({
-                      id: l.id,
-                      title: l.title,
-                      name: l.title,
-                      detail: room.name,
-                      open: () => open("Lesson", l.id, room),
-                    }))}
-                  />
-                ) : (
-                  note("You're caught up.")
-                )}
-                {section("My classes", () => navigate("Classes"))}
-                {classes(active)}
-                {section("Upcoming assessments", () => {
-                  filter("Upcoming");
-                  navigate("Tasks");
-                })}
-                {shelf("Quiz")}
-                {section("Upcoming activities", () => {
-                  filter("Upcoming");
-                  navigate("Tasks");
-                })}
-                {shelf("Activity")}
-                {section("Available rewards", () => {
-                  switchMarket("Available");
-                  navigate("Rewards");
-                })}
-                <Listings
-                  empty="Rewards will appear here when your instructor offers them."
-                  items={active.flatMap((room) =>
-                    room.rewards.map((x) => ({
-                      id: x.id,
-                      name: x.title,
-                      title: x.title,
-                      detail: room.name + " · " + x.cost + " points",
-                      open: () => open("Reward Details", x.id, room),
-                    })),
-                  )}
-                />
-              </>
+          <Shortcuts
+            links={
+              r
+                ? [
+                    "Classes",
+                    "Lessons",
+                    "All tasks",
+                    "Activities",
+                    "Grades",
+                    "Rewards",
+                  ]
+                : ["Classes", "Profile"]
+            }
+            visit={(name) => {
+              if (name === "Lessons") return open("All Lessons");
+              if (name === "Grades") return open("My Grades");
+              if (name === "All tasks" || name === "Activities") {
+                filter("All");
+                return openTab(
+                  name === "Activities"
+                    ? "/tasks?view=Activities"
+                    : "/tasks?view=",
+                );
+              }
+              if (name === "Rewards") switchMarket("Available");
+              navigate(name);
+            }}
+            context={
+              !r &&
+              note(
+                rooms.length
+                  ? "Waiting for your instructor to approve your request."
+                  : "Use your instructor’s invitation code to join a class.",
+              )
+            }
+          >
+            {work && (
+              <Button
+                primary
+                icon={ListChecks}
+                label={
+                  (work.state === "In progress" ? "Resume " : "Open ") +
+                  work.title
+                }
+                onPress={() => open(work.kind, work.id, work.room)}
+              />
             )}
-          </>
+            {next.length > 0 && (
+              <Button
+                primary={!work}
+                icon={BookOpen}
+                label="Continue learning"
+                onPress={() => open("Lesson", next[0].l.id, next[0].room)}
+              />
+            )}
+            <Button
+              primary={!work && !next.length}
+              icon={Plus}
+              label="Join a Class"
+              onPress={() => open("Join a Class")}
+            />
+            {r && (
+              <Button
+                icon={History}
+                label="Reward History"
+                onPress={() => {
+                  switchMarket("History");
+                  navigate("Rewards");
+                }}
+              />
+            )}
+          </Shortcuts>
         );
       }
       case "All Lessons":
@@ -688,12 +683,12 @@ export function StudentScreen({ page }: { page: Screen }) {
                 <Art name="empty" size={64} />
                 <Text style={s.label}>
                   {status === "All"
-                    ? "No tasks assigned"
+                    ? "No " + (taskView?.toLowerCase() || "tasks") + " assigned"
                     : "No " + status.toLowerCase() + " tasks"}
                 </Text>
                 <Text style={s.note}>
                   {status === "All"
-                    ? "Assessments and activities will appear here."
+                    ? "New assignments will appear here."
                     : "Choose All to see your full task list."}
                 </Text>
               </View>
@@ -1343,135 +1338,127 @@ export function StudentScreen({ page }: { page: Screen }) {
       </SafeAreaView>
     );
   return (
-    <SafeAreaView style={[s.fill, { backgroundColor: c.canvas }]}>
-      <KeyboardAvoidingView
-        style={s.fill}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <SearchSurface>
-          <StickyHeader>
-            {page === "Home" ? (
-              <DashboardHeader
-                user={user}
-                alerts={() => open("Alerts")}
-                pending={hasAlerts}
-                profile={() => navigate("Profile")}
-              />
-            ) : (
-              <PageHeader
-                title={title || page}
-                back={detail ? back : undefined}
-              >
-                {page === "Classes" && (
-                  <HeaderButton
-                    label="Join a class"
-                    icon={Plus}
-                    action={() => open("Join a Class")}
-                  />
-                )}
-                {["Rewards", "Class rewards"].includes(page) && (
-                  <HeaderButton
-                    label="Reward history"
-                    icon={History}
-                    action={() => switchMarket("History")}
-                  />
-                )}
-              </PageHeader>
-            )}
-            {(page === "Home" || page === "Classes") && searchBox}
-            {page === "Home" && r && (
-              <Categories
-                go={(label) =>
-                  label === "Lessons"
-                    ? open("All Lessons")
-                    : label === "Grades"
-                      ? open("My Grades")
-                      : ["Classes", "Rewards"].includes(label)
-                        ? navigate(label)
-                        : open(label)
-                }
-              />
-            )}
-            {page === "Classes" && (
-              <>
-                {rooms.some((x) => !x.members[0].active) && (
-                  <ClassFilters value={membership} set={setMembership} />
-                )}
-              </>
-            )}
-            {page === "Tasks" && (
-              <Segments
-                items={[
-                  "All",
-                  "Upcoming",
-                  "In progress",
-                  "Overdue",
-                  "Completed",
-                ]}
-                value={status}
-                onChange={filter}
-              />
-            )}
-            {page === "Lessons" && (
-              <Segments
-                items={["All", "Ongoing", "Completed"]}
-                value={lessonFilter}
-                onChange={setLessons}
-              />
-            )}
-            {r && (page === "Rewards" || page === "Class rewards") && (
-              <>
-                {page === "Class rewards" ? (
-                  note(r.name)
-                ) : (
-                  <Pressable
-                    onPress={() => choosing(!choose)}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: choose }}
-                    style={({ pressed }) => [
-                      s.input,
-                      s.row,
-                      { borderColor: c.border, opacity: pressed ? 0.76 : 1 },
-                      choose && s.focusedInput,
-                    ]}
-                  >
-                    <BookOpen color={c.muted} />
-                    <Text numberOfLines={1} style={[s.label, s.fill]}>
-                      {r.name}
-                    </Text>
-                    <ChevronDown color={c.muted} />
-                  </Pressable>
-                )}
-                <Segments
-                  items={["Available", "Vouchers", "History"]}
-                  value={market}
-                  onChange={switchMarket}
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={[s.fill, { backgroundColor: c.canvas }]}
+    >
+      <SearchSurface>
+        <StickyHeader>
+          {page === "Home" ? (
+            <DashboardHeader
+              user={user}
+              alerts={() => open("Alerts")}
+              pending={hasAlerts}
+              profile={() => navigate("Profile")}
+            />
+          ) : (
+            <PageHeader
+              category={
+                detail
+                  ? page === "My Grades"
+                    ? "Grades"
+                    : page === "All Lessons"
+                      ? "Lessons"
+                      : page === "Quiz"
+                        ? "Quizzes"
+                        : page === "Activity"
+                          ? "Activities"
+                          : page
+                  : undefined
+              }
+              title={taskView || title || page}
+              back={detail ? back : undefined}
+            >
+              {page === "Classes" && (
+                <HeaderButton
+                  label="Join a class"
+                  icon={Plus}
+                  action={() => open("Join a Class")}
                 />
-              </>
-            )}
-          </StickyHeader>
-          <ScrollView
-            ref={scroll}
-            contentInsetAdjustmentBehavior="never"
-            key={[page, roomId, item, step].join("/")}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={refreshControl}
-            contentContainerStyle={[
-              s.page,
-              {
-                flexGrow: 1,
-                paddingTop: 12,
-                paddingBottom: detail ? 32 : tabInset + 20,
-              },
-            ]}
-          >
-            {!!message && (
-              <StatePanel error={message} retry={() => run(async () => {})} />
-            )}
-            {loading ? <Skeleton /> : content()}
-          </ScrollView>
-        </SearchSurface>
-      </KeyboardAvoidingView>
+              )}
+              {["Rewards", "Class rewards"].includes(page) && (
+                <HeaderButton
+                  label="Reward history"
+                  icon={History}
+                  action={() => switchMarket("History")}
+                />
+              )}
+            </PageHeader>
+          )}
+          {(page === "Home" || page === "Classes") && searchBox}
+          {page === "Classes" && (
+            <>
+              {rooms.some((x) => !x.members[0].active) && (
+                <ClassFilters value={membership} set={setMembership} />
+              )}
+            </>
+          )}
+          {page === "Tasks" && (
+            <Segments
+              items={["All", "Upcoming", "In progress", "Overdue", "Completed"]}
+              value={status}
+              onChange={filter}
+            />
+          )}
+          {page === "Lessons" && (
+            <Segments
+              items={["All", "Ongoing", "Completed"]}
+              value={lessonFilter}
+              onChange={setLessons}
+            />
+          )}
+          {r && (page === "Rewards" || page === "Class rewards") && (
+            <>
+              {page === "Class rewards" ? (
+                note(r.name)
+              ) : (
+                <Pressable
+                  onPress={() => choosing(!choose)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: choose }}
+                  style={({ pressed }) => [
+                    s.input,
+                    s.row,
+                    { borderColor: c.border, opacity: pressed ? 0.76 : 1 },
+                    choose && s.focusedInput,
+                  ]}
+                >
+                  <BookOpen color={c.muted} />
+                  <Text numberOfLines={1} style={[s.label, s.fill]}>
+                    {r.name}
+                  </Text>
+                  <ChevronDown color={c.muted} />
+                </Pressable>
+              )}
+              <Segments
+                items={["Available", "Vouchers", "History"]}
+                value={market}
+                onChange={switchMarket}
+              />
+            </>
+          )}
+        </StickyHeader>
+        <ScrollView
+          ref={scroll}
+          contentInsetAdjustmentBehavior="never"
+          key={[page, roomId, item, step].join("/")}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={refreshControl}
+          contentContainerStyle={[
+            s.page,
+            {
+              flexGrow: 1,
+              paddingTop: 12,
+              paddingBottom: 20,
+            },
+          ]}
+        >
+          {!!message && (
+            <StatePanel error={message} retry={() => run(async () => {})} />
+          )}
+          {loading ? <Skeleton /> : content()}
+        </ScrollView>
+      </SearchSurface>
     </SafeAreaView>
   );
 }

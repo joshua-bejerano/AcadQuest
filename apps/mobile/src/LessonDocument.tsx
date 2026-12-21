@@ -1,11 +1,11 @@
 import { Sheet, usePrompt } from "./Sheet";
 import { WebView } from "react-native-webview";
-import { useContext, useState } from "react";
-import { ActivityIndicator, Modal, ScrollView, View } from "react-native";
+import { useContext, useEffect, useState } from "react";
+import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import {
   FileText,
   FileType2,
@@ -108,166 +108,182 @@ export function LessonDocument({
       ? router.back()
       : router.replace(complete ? "/classes" : "/instructor/classes");
 
+  const focused = useIsFocused();
+  const reading = current !== undefined && !!docs[current];
+  useEffect(() => {
+    if (!focused || !reading) return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      select(undefined);
+      return true;
+    });
+    return () => listener.remove();
+  }, [focused, reading]);
   return (
-    <SafeAreaView style={[s.fill, { backgroundColor: c.canvas }]}>
-      <StickyHeader>
-        <PageHeader title="Lesson" back={back} />
-      </StickyHeader>
-      <ScrollView contentContainerStyle={[s.page, { paddingTop: 24, gap: 24 }]}>
-        <View style={{ gap: 12 }}>
-          <Text style={[s.label, { color: c.primary }]}>{room.name}</Text>
-          <Text
-            selectable
-            accessibilityRole="header"
-            style={[s.title, { lineHeight: 34 }]}
-          >
-            {lesson.title}
-          </Text>
-          <Text style={s.note}>
-            {[
-              lesson.term,
-              windowLabel(lesson),
-              complete && lesson.done.length ? "Completed" : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
-        </View>
-        {!!lesson.body.trim() && (
+    <>
+      <SafeAreaView
+        edges={["top", "left", "right"]}
+        style={[
+          s.fill,
+          { backgroundColor: c.canvas },
+          reading && { display: "none" },
+        ]}
+      >
+        <StickyHeader>
+          <PageHeader title="Lesson" back={back} />
+        </StickyHeader>
+        <ScrollView
+          contentContainerStyle={[s.page, { paddingTop: 24, gap: 24 }]}
+        >
           <View style={{ gap: 12 }}>
-            {lesson.body.split(/```/).map((part, i) =>
-              part.trim() ? (
-                <Text
-                  key={i}
-                  selectable
-                  style={[
-                    s.body,
-                    { lineHeight: 26 },
-                    i % 2 === 1 && {
-                      fontFamily: "monospace",
-                      backgroundColor: c.surface,
-                      padding: 16,
-                    },
-                  ]}
-                >
-                  {part.trim()}
-                </Text>
-              ) : null,
-            )}
+            <Text style={[s.label, { color: c.primary }]}>{room.name}</Text>
+            <Text
+              selectable
+              accessibilityRole="header"
+              style={[s.title, { lineHeight: 34 }]}
+            >
+              {lesson.title}
+            </Text>
+            <Text style={s.note}>
+              {[
+                lesson.term,
+                windowLabel(lesson),
+                complete && lesson.done.length ? "Completed" : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
           </View>
-        )}
-        <View
-          style={{
-            borderTopWidth: 1,
-            borderColor: c.line,
-            gap: 12,
-            paddingTop: 8,
-          }}
-        >
-          <Text accessibilityRole="header" style={s.heading}>
-            Learning materials
-          </Text>
-          {!docs.length && <Text style={s.note}>No documents available.</Text>}
-          {docs.map((item, i) => {
-            const word = /\.docx$/i.test(item.fileName);
-            const Icon = word ? FileType2 : FileText;
-            return (
-              <View
-                key={item.file}
-                style={{
-                  gap: 12,
-                  paddingVertical: 10,
-                  borderBottomWidth: 0.5,
-                  borderColor: c.line,
-                }}
-              >
-                <View style={s.row}>
-                  <View
-                    style={{
-                      padding: 11,
-                      borderRadius: 12,
-                      backgroundColor: word ? c.wordSurface : c.pdfSurface,
-                    }}
+          {!!lesson.body.trim() && (
+            <View style={{ gap: 12 }}>
+              {lesson.body.split(/```/).map((part, i) =>
+                part.trim() ? (
+                  <Text
+                    key={i}
+                    selectable
+                    style={[
+                      s.body,
+                      { lineHeight: 26 },
+                      i % 2 === 1 && {
+                        fontFamily: "monospace",
+                        backgroundColor: c.surface,
+                        padding: 16,
+                      },
+                    ]}
                   >
-                    <Icon size={22} color={word ? c.wordInk : c.pdfInk} />
-                  </View>
-                  <View style={[s.fill, { gap: 4 }]}>
-                    <Text selectable style={[s.label, { lineHeight: 22 }]}>
-                      {item.fileName}
-                    </Text>
-                    <Text style={s.note}>
-                      {word ? "Word document" : "PDF document"}
-                    </Text>
-                  </View>
-                  {refresh && item.supplement && (
-                    <HeaderButton
-                      icon={Trash2}
-                      label={"Remove " + item.fileName}
-                      action={() =>
-                        notify("Remove document?", item.fileName, [
-                          { text: "Cancel" },
-                          {
-                            text: "Remove",
-                            style: "destructive",
-                            onPress: () => void manage(item.supplement),
-                          },
-                        ])
-                      }
-                    />
-                  )}
-                </View>
-                <View style={[s.row, { flexWrap: "wrap" }]}>
-                  <Button label="Preview" primary onPress={() => select(i)} />
-                  <Button
-                    label="Download"
-                    icon={Download}
-                    disabled={saving}
-                    onPress={() => void share(item)}
-                  />
-                </View>
-              </View>
-            );
-          })}
-          {refresh && (
-            <Button
-              label="Add PDF or DOCX"
-              disabled={saving}
-              onPress={() => void manage()}
-            />
+                    {part.trim()}
+                  </Text>
+                ) : null,
+              )}
+            </View>
           )}
-          {saving && <ActivityIndicator color={c.primary} />}
-        </View>
-        {!!message && (
-          <Text accessibilityRole="alert" style={{ color: c.danger }}>
-            {message}
-          </Text>
-        )}
-        {complete && !lesson.done.length && (
-          <Button label="Mark complete" disabled={busy} onPress={complete} />
-        )}
-      </ScrollView>
-      {current === undefined && prompt && <Sheet {...prompt} />}
-      {current !== undefined && docs[current] && (
-        <Modal
-          visible
-          onRequestClose={() => select(undefined)}
-          supportedOrientations={["portrait", "landscape"]}
-        >
-          <Reader
-            key={docs[current].file}
-            room={room.id}
-            lesson={lesson.id}
-            item={docs[current]}
-            index={current}
-            count={docs.length}
-            select={select}
-            saving={saving}
-            share={() => share(docs[current])}
-          />
-          {prompt && <Sheet {...prompt} />}
-        </Modal>
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderColor: c.line,
+              gap: 12,
+              paddingTop: 8,
+            }}
+          >
+            <Text accessibilityRole="header" style={s.heading}>
+              Learning materials
+            </Text>
+            {!docs.length && (
+              <Text style={s.note}>No documents available.</Text>
+            )}
+            {docs.map((item, i) => {
+              const word = /\.docx$/i.test(item.fileName);
+              const Icon = word ? FileType2 : FileText;
+              return (
+                <View
+                  key={item.file}
+                  style={{
+                    gap: 12,
+                    paddingVertical: 10,
+                    borderBottomWidth: 0.5,
+                    borderColor: c.line,
+                  }}
+                >
+                  <View style={s.row}>
+                    <View
+                      style={{
+                        padding: 11,
+                        borderRadius: 12,
+                        backgroundColor: word ? c.wordSurface : c.pdfSurface,
+                      }}
+                    >
+                      <Icon size={22} color={word ? c.wordInk : c.pdfInk} />
+                    </View>
+                    <View style={[s.fill, { gap: 4 }]}>
+                      <Text selectable style={[s.label, { lineHeight: 22 }]}>
+                        {item.fileName}
+                      </Text>
+                      <Text style={s.note}>
+                        {word ? "Word document" : "PDF document"}
+                      </Text>
+                    </View>
+                    {refresh && item.supplement && (
+                      <HeaderButton
+                        icon={Trash2}
+                        label={"Remove " + item.fileName}
+                        action={() =>
+                          notify("Remove document?", item.fileName, [
+                            { text: "Cancel" },
+                            {
+                              text: "Remove",
+                              style: "destructive",
+                              onPress: () => void manage(item.supplement),
+                            },
+                          ])
+                        }
+                      />
+                    )}
+                  </View>
+                  <View style={[s.row, { flexWrap: "wrap" }]}>
+                    <Button label="Preview" primary onPress={() => select(i)} />
+                    <Button
+                      label="Download"
+                      icon={Download}
+                      disabled={saving}
+                      onPress={() => void share(item)}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+            {refresh && (
+              <Button
+                label="Add PDF or DOCX"
+                disabled={saving}
+                onPress={() => void manage()}
+              />
+            )}
+            {saving && <ActivityIndicator color={c.primary} />}
+          </View>
+          {!!message && (
+            <Text accessibilityRole="alert" style={{ color: c.danger }}>
+              {message}
+            </Text>
+          )}
+          {complete && !lesson.done.length && (
+            <Button label="Mark complete" disabled={busy} onPress={complete} />
+          )}
+        </ScrollView>
+      </SafeAreaView>
+      {reading && (
+        <Reader
+          key={docs[current].file}
+          room={room.id}
+          lesson={lesson.id}
+          item={docs[current]}
+          index={current}
+          count={docs.length}
+          select={select}
+          saving={saving}
+          share={() => share(docs[current])}
+        />
       )}
-    </SafeAreaView>
+      {prompt && <Sheet {...prompt} />}
+    </>
   );
 }
 function Reader({
@@ -301,7 +317,10 @@ function Reader({
   const [expanded, expand] = useState(false),
     [failed, fail] = useState(false);
   return (
-    <SafeAreaView style={[s.fill, { backgroundColor: c.canvas }]}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={[s.fill, { backgroundColor: c.canvas }]}
+    >
       {(!expanded || failed || error || !url) && (
         <StickyHeader>
           <PageHeader

@@ -1,3 +1,4 @@
+import {captureMail} from "./mail.ts";
 import {
   credentialIssue,
   fieldIssue,
@@ -24,6 +25,7 @@ for (const [key, invalid, valid] of [
   assert.ok(fieldIssue(key, invalid));
   assert.equal(fieldIssue(key, valid), "");
 }
+const mail=captureMail();
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 try {
   process.env.MONGO_URI = mongo.getUri();
@@ -36,7 +38,11 @@ try {
   async function account(name: string, teacher = false) {
     const b = { name, email: name + "@example.org", password: randomUUID() };
     if (teacher) await register(b, true);
-    else await api.post("/api/v1/register").send(b).expect(200);
+    else {
+      await api.post("/api/v1/register").send(b).expect(200);
+      const verify = await api.post("/api/v1/verify-email").send({token:mail.link(b.email).hash.slice(1)}).expect(200);
+      assert.equal(verify.body.status,"verified");
+    }
     const { body } = await api
       .post("/api/v1/login")
       .send({ ...b, mobile: !teacher })

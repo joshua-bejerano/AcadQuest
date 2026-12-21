@@ -9,6 +9,12 @@ services:
     envVars:
       - key: MONGO_URI
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_VERIFICATION_URL
+        value: ""
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
@@ -17,6 +23,8 @@ services:
         value: ""
       - key: VITE_ANDROID_DOWNLOAD_URL
         value: ""
+      - key: VITE_SUPPORT_EMAIL
+        value: bejerano.joshua.aldana@gmail.com
       - key: JWT_SECRET
         generateValue: true
       - key: ACADEMIC_TIME_ZONE

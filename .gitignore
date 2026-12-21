@@ -7,3 +7,10 @@ dist/
 *.log
 .DS_Store
 .mongo/
+# Local release credentials
+**/credentials.json
+**/*-service-account*.json
+**/*.keystore
+**/*.jks
+**/*.aab
+**/*.apk

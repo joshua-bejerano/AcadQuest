@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react-native";
 import { Sheet, usePrompt } from "../Sheet";
 import {
   fieldIssue,
@@ -50,6 +51,7 @@ type Values = Record<string, string>;
 const validate = (key: Key, value: string) =>
   fieldIssue(key, value, labels[key]);
 export function RecordSheet({
+  trigger,
   title,
   fields,
   requireEnd = false,
@@ -57,6 +59,7 @@ export function RecordSheet({
   submit,
   save,
 }: {
+  trigger?: { label: string; icon: LucideIcon; primary?: boolean };
   title: string;
   fields: Key[];
   requireEnd?: boolean;
@@ -97,7 +100,9 @@ export function RecordSheet({
   return (
     <>
       <Button
-        label={title}
+        label={trigger?.label || title}
+        icon={trigger?.icon}
+        primary={trigger?.primary}
         disabled={busy}
         onPress={() => {
           set({ ...initial });
@@ -214,7 +219,8 @@ export function RecordSheet({
         <Button
           primary
           label={busy ? "Saving…" : submit}
-          disabled={busy || !!fileIssue}
+          loading={busy}
+          disabled={!!fileIssue}
           onPress={() => {
             check(true);
             if (

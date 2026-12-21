@@ -1,42 +1,68 @@
-import { Layers } from "lucide-react";
-import { QuickActions } from "./DashboardSummary";
-import type { Room } from "../../../../../packages/shared";
-import { Analytics } from "./Analytics";
+import {
+  ChevronRight,
+  ClipboardList,
+  Plus,
+  Users,
+  FileText,
+  Layers,
+  Gift,
+} from "lucide-react";
+import {
+  dashboardLinks,
+  quickActions,
+} from "../../../../../packages/shared/instructor";
+import { icons } from "../../../../../packages/shared/navigation";
+import { Art } from "../../components/Art";
+import { href } from "../../routes/routes";
+
+const actions = { ClipboardList, Plus, Users, FileText, Layers, Gift };
+
 export function Overview({
-  rooms,
-  current,
-  visit,
+  room,
   create,
+  visit,
 }: {
-  rooms: Room[];
-  current?: Room;
-  visit: (tab: string, id?: string, term?: string) => void;
-  create: (x: string, roomId?: string) => void;
+  room?: string;
+  create: (name: string) => void;
+  visit: (name: string) => void;
 }) {
   return (
-    <Analytics rooms={rooms}>
-      {(filtered) => {
-        const target = filtered ?? current;
-        return target ? (
-          <QuickActions
-            name={target.name}
-            select={(x, i) =>
-              i < 3 ? create(x, target.id) : visit(x, target.id)
-            }
-          />
-        ) : (
-          <section className="agenda">
-            <Layers aria-hidden />
-            <div>
-              <h2>No classrooms yet</h2>
-              <p>
-                Create a class to invite students, add lessons and start
-                tracking progress.
-              </p>
-            </div>
-          </section>
-        );
-      }}
-    </Analytics>
+    <div className="dashboardLinks">
+      <section aria-labelledby="quick-links">
+        <h2 id="quick-links">Quick Links</h2>
+        <div className="quickLinks">
+          {dashboardLinks(!!room).map((name) => (
+            <a key={name} href={href(name, room)}>
+              <Art name={icons[name]} />
+              <span>{name}</span>
+              <ChevronRight size={16} aria-hidden />
+            </a>
+          ))}
+        </div>
+      </section>
+      <section aria-labelledby="quick-actions">
+        <h2 id="quick-actions">Quick Actions</h2>
+        <div className="shortcuts">
+          {quickActions.map(([icon, label, action]) => {
+            if (!room && action !== "New classroom") return null;
+            const Icon = actions[icon];
+            return (
+              <button
+                key={action}
+                className={action === "New classroom" ? "primary" : undefined}
+                onClick={() =>
+                  action === "Students" || action === "Rewards"
+                    ? visit(action)
+                    : create(action)
+                }
+              >
+                <Icon aria-hidden />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
   );
 }

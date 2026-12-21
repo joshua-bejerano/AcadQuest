@@ -142,8 +142,6 @@ export function Classroom({
   const metrics = [
     ["Enrolled students", r.members.filter((m) => m.active).length],
     ["Pending requests", r.members.filter((m) => !m.active).length],
-    ["Published lessons", r.lessons.length],
-    ["Activities", r.tasks.length],
   ] as const;
   return (
     <>
@@ -160,10 +158,12 @@ export function Classroom({
               .join(" · ") || "Classroom"}
           </p>
           <Invitation room={r} regenerate={regenerate} />
-          <small>Share invitation details securely with your students.</small>
-          <button className="link destructive" onClick={remove}>
-            Delete classroom
-          </button>
+          <details>
+            <summary>Classroom options</summary>
+            <button className="destructive" onClick={remove}>
+              Delete classroom
+            </button>
+          </details>
         </section>
       </div>
       <nav className="classroomNav" aria-label="Classroom sections">
@@ -189,9 +189,9 @@ export function Classroom({
               </div>
             ))}
           </div>
-          <p className="classroomHint">
-            Enrollment requests stay pending until you approve them.
-          </p>
+          <button className="line" onClick={() => go("Students")}>
+            Manage students <ChevronRight aria-hidden />
+          </button>
         </section>
         <section className="panel classroomQuickActions">
           <h2>Quick actions</h2>
@@ -209,14 +209,6 @@ export function Classroom({
               <ChevronRight aria-hidden />
             </button>
           ))}
-          <button className="line" onClick={() => go("Students")}>
-            Manage students
-            <ChevronRight aria-hidden />
-          </button>
-          <button className="line" onClick={() => go("Attendance")}>
-            Record attendance
-            <ChevronRight aria-hidden />
-          </button>
         </section>
       </div>
     </>

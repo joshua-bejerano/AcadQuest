@@ -6,7 +6,9 @@ import {
 export const routes = {
   Landing: "/",
   Login: "/login",
+  "Verify email": "/verify-email",
   Dashboard: "/dashboard",
+  Analytics: "/analytics",
   Classes: "/classes",
   Classroom: "/classes/:id",
   Lessons: "/lessons",
@@ -29,8 +31,16 @@ export const routes = {
   About: "/about",
   Support: "/support",
   Privacy: "/privacy",
+  "Delete account": "/delete-account",
   Terms: "/terms",
 } as const;
+export const infoPages: readonly string[] = [
+  "About",
+  "Support",
+  "Privacy",
+  "Delete account",
+  "Terms",
+];
 export type Page = keyof typeof routes;
 export const names = Object.keys(routes) as Page[];
 export function resolvePage(path: string) {

@@ -9,8 +9,8 @@ import type { Room } from "../../../../packages/shared";
 import { Card, Options, Summary } from "../controls";
 import { Text } from "../../Type";
 import { View, Pressable } from "react-native";
-import { Art, Row, s, palette as c } from "../../ui";
-export function Dashboard({
+import { Row, s, palette as c } from "../../ui";
+export function Analytics({
   data: d,
   navigate,
   go,
@@ -44,56 +44,6 @@ export function Dashboard({
           "Join requests": d.requests,
         }}
       />
-      <Text accessibilityRole="header" style={s.heading}>
-        Quick actions
-      </Text>
-      <View
-        style={[s.row, { alignItems: "stretch", flexWrap: "wrap", gap: 8 }]}
-      >
-        {(
-          [
-            ["Classes", "school", "Manage classes"],
-            ["Assessments", "exam", "Assessments"],
-            ["Activities", "notebook", "Submissions"],
-            ["Lessons", "books", "Lessons"],
-            ["Students", "students", "Students"],
-            ["Rewards", "gift", "Rewards"],
-          ] as const
-        ).map(([key, art, title]) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            onPress={() => navigate(key)}
-            style={({ pressed }) => ({
-              flexGrow: 1,
-              flexBasis: "30%",
-              minWidth: 88,
-              backgroundColor: "transparent",
-              opacity: pressed ? 0.76 : 1,
-              paddingVertical: 12,
-              borderWidth: 1,
-              borderColor: c.line,
-              borderRadius: 16,
-              gap: 8,
-              alignItems: "center",
-            })}
-          >
-            <Art name={art} size={40} />
-            <Text
-              adjustsFontSizeToFit
-              numberOfLines={2}
-              style={{
-                fontWeight: "600",
-                textAlign: "center",
-                fontSize: 13,
-                color: c.ink,
-              }}
-            >
-              {title}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
       <ProgressCharts data={d} />
       <Card
         title={
@@ -157,7 +107,7 @@ export function Dashboard({
     </>
   );
 }
-export function DashboardFilters({
+export function AnalyticsFilters({
   rooms,
   term,
   room,

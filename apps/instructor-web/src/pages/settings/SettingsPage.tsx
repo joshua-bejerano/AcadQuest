@@ -240,12 +240,11 @@ export function SettingsPage({
         <h2>Personal information</h2>
         {account}
         {accountFields()}
+        {!profile.admin && <a href="/delete-account">Delete account</a>}
       </section>
       <section className="panel">
         <h2>Preferences</h2>
-        <p>Navigation preferences save automatically.</p>
         <h3 className="preferenceHeading">Appearance</h3>
-        <p>Choose a theme or follow your device setting.</p>
         <Segments
           options={["System", "Light", "Dark"]}
           current={

@@ -55,7 +55,7 @@ export function Toolbar({
       >
         <PanelLeft />
       </button>
-      {r && tab !== "Question Banks" && (
+      {r && !["Question Banks", "Analytics", "Settings"].includes(tab) && (
         <select
           aria-label="Classroom"
           value={r.id}
@@ -71,7 +71,7 @@ export function Toolbar({
         </select>
       )}
       <div className="spacer" />
-      {tab !== "Settings" && !nested && (
+      {tab !== "Settings" && tab !== "Analytics" && !nested && (
         <SearchField
           toolbar
           source={source}

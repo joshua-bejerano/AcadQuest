@@ -1,3 +1,4 @@
+import { deleteAccount } from "./accountDeletion.ts";
 import { roomView } from "./roomView.ts";
 import { academicZone, setAcademicZone } from "../../packages/shared/access.ts";
 setAcademicZone(process.env.ACADEMIC_TIME_ZONE);
@@ -25,7 +26,8 @@ import { rateLimit } from "express-rate-limit";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
-import { randomUUID, randomBytes, createHash } from "node:crypto";
+import {cooldown,digest,issueVerification,sendVerification} from "./verification.ts";
+import { randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -65,6 +67,10 @@ type User = {
   password: string;
   teacher: boolean;
   admin?: boolean;
+  // Existing and administrator-provisioned users predate email verification.
+  emailVerified?: boolean;
+  verification?: ReturnType<typeof issueVerification>["verification"];
+  deletionRequestedAt?: Date;
   appearance?: "system" | "light" | "dark";
 };
 const users = () => mongoose.connection.db!.collection<User>("users"),
@@ -78,6 +84,7 @@ const users = () => mongoose.connection.db!.collection<User>("users"),
       end: Date;
     }>("sessions");
 await Promise.all([
+  users().createIndex({ "verification.hash":1 }, { unique:true, sparse:true }),
   users().createIndex({ email: 1 }, { unique: true }),
   mongoose.connection
     .db!.collection("materials")
@@ -148,14 +155,26 @@ async function setupOpen() {
     { projection: { _id: 1 } },
   ));
 }
-export async function register(
+export async function prepareAccount(
   input: unknown,
-  teacher = false,
-  firstOnly = false,
-) {
+  teacher: boolean,
+): Promise<User> {
   const b = credentials
     .extend({ name: z.string().trim().min(1).max(100) })
     .parse(input);
+  return {
+    ...b,
+    id: randomUUID(),
+    teacher,
+    password: await bcrypt.hash(b.password, 12),
+  };
+}
+// Trusted server provisioning only. Public registration always goes through enroll.
+export async function register(input:unknown,teacher=false) {
+  await insertAccount({...await prepareAccount(input,teacher),emailVerified:true},false);
+}
+async function insertAccount(account:User, firstOnly:boolean) {
+  const {teacher}=account;
   const first = teacher && (await setupOpen());
   check(
     !firstOnly || first,
@@ -163,13 +182,20 @@ export async function register(
   );
   await users().insertOne({
     ...(first ? { _id: setupId } : {}),
-    ...b,
-    id: randomUUID(),
-    teacher,
-    password: await bcrypt.hash(b.password, 12),
+    ...account,
   });
 }
-const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const deliveryError = {error:"We couldn’t send the verification email. Please try again later."};
+async function enroll(input:unknown,teacher:boolean,res:express.Response) {
+  const account=await prepareAccount(input,teacher);
+  const {token,verification}=issueVerification();
+  await insertAccount({...account,emailVerified:false,verification},teacher);
+  if(!await sendVerification(account.email,token,origin)){
+    await users().deleteOne({id:account.id,emailVerified:false,"verification.hash":verification.hash});
+    return res.status(503).json(deliveryError);
+  }
+  res.status(teacher?201:200).json({pending:true,retryAfter:cooldown});
+}
 export const app = express(),
   api = express.Router();
 const pdfjsRoot = dirname(
@@ -277,13 +303,42 @@ api.post(
     res.set("Cache-Control", "no-store");
     if (req.body?.checkOnly === true)
       return res.json({ available: await setupOpen() });
-    await register(req.body, true, true);
-    res.status(201).json({ ok: true });
+    await enroll(req.body,true,res);
   },
 );
-api.post("/register", async (req, res) => {
-  await register(req.body);
-  res.json({ ok: true });
+const mailLimit = rateLimit({limit:15, windowMs:15*60_000,message:{error:"Too many requests. Please try again later."}});
+api.post("/register", mailLimit, async (req,res)=>{await enroll(req.body,false,res);});
+api.post("/verification/resend", mailLimit, async (req,res)=>{
+  const email=credentials.shape.email.parse(req.body?.email);
+  const {token,verification}=issueVerification();
+  const pending = {email,emailVerified:false, deletionRequestedAt:{$exists:false}};
+  // A single conditional write reserves the cooldown even across server instances.
+  const previous=await users().findOneAndUpdate({...pending,"verification.resendAt":{$lte:new Date()}},
+    {$set:{verification}},{returnDocument:"before",projection:{id:1,verification:1}});
+  if(!previous){
+    const current=await users().findOne(pending,{projection:{verification:1}});
+    if(current?.verification){
+      const retryAfter=Math.max(1,Math.ceil((current.verification.resendAt.getTime()-Date.now())/1000));
+      res.set("Retry-After",String(retryAfter));
+      return res.status(429).json({error:"Please wait before requesting another link.", retryAfter});
+    }
+  }else if(!await sendVerification(email,token,origin)){
+    await users().updateOne({id:previous.id,"verification.hash":verification.hash},
+      {$set:{verification:previous.verification}});
+    return res.status(503).json(deliveryError);
+  }
+  res.json({retryAfter:cooldown});
+});
+api.post("/verify-email", rateLimit({limit:40,windowMs:60000,message:{error:"Please try again in a minute."}}), async(req,res)=>{
+  const token=req.body?.token;
+  if(typeof token!=="string" || !/^[a-f0-9]{64}$/.test(token))return res.json({status:"invalid"});
+  const filter={emailVerified:false,"verification.hash":digest(token),deletionRequestedAt:{$exists:false}};
+  const now=new Date();
+  const verified=await users().findOneAndUpdate({...filter,"verification.expires":{$gt:now}},
+    {$set:{emailVerified:true},$unset:{verification:""}},{projection:{teacher:1}});
+  if(verified)return res.json({status:"verified",teacher:verified.teacher});
+  const expired=await users().findOne({...filter,"verification.expires":{$lte:now}},{projection:{_id:1}});
+  res.json({status:expired?"expired":"invalid"});
 });
 // Revalidate the session and current access before delivering a signed download.
 api.get("/material/:ticket", async (req, res) => {
@@ -370,6 +425,39 @@ api.get("/material/:ticket", async (req, res) => {
       .send(Buffer.from(data.data));
   res.attachment(data.name).send(Buffer.from(data.data));
 });
+// The public form also works for students without the mobile app. Require
+// fresh credentials and explicit confirmation, never a client-provided user ID.
+const deletionLimit = rateLimit({
+  limit: 5,
+  windowMs: 15 * 60 * 1000,
+  skipSuccessfulRequests: true,
+  message: { error: "Too many attempts. Try again in 15 minutes." },
+});
+const deletion = credentials.extend({ confirm: z.literal(true) });
+async function confirmDeletion(
+  account: User | null,
+  password: string,
+  res: express.Response,
+) {
+  check(
+    account && (await bcrypt.compare(password, account.password)),
+    "Invalid credentials",
+  );
+  if (account.admin)
+    return res
+      .status(403)
+      .json({ error: "This account is managed by the server." });
+  const result = await deleteAccount({ account });
+  res.status(result.pending ? 202 : 200).json(result);
+}
+api.post("/account/delete-by-email", deletionLimit, async (req, res) => {
+  const input = deletion.parse(req.body);
+  await confirmDeletion(
+    await users().findOne({ email: input.email }),
+    input.password,
+    res,
+  );
+});
 api.post("/refresh/session", async (req, res) => {
   res.set("Cache-Control", "no-store");
   if (req.headers.origin !== origin || !req.is("application/json"))
@@ -383,7 +471,8 @@ api.post("/refresh/session", async (req, res) => {
     }));
   if (!session) return res.json({ authenticated: false });
   const user = await users().findOne({ id: session.user, teacher: true });
-  if (!user) return res.json({ authenticated: false });
+  if (!user || user.emailVerified===false || user.deletionRequestedAt)
+    return res.json({ authenticated: false });
   res.json({
     authenticated: true,
     id: user.id,
@@ -413,9 +502,15 @@ api.post(
       const b = credentials.parse(req.body),
         u = await users().findOne({ email: b.email });
       check(
-        u && (await bcrypt.compare(b.password, u.password)),
+        u &&
+          !u.deletionRequestedAt &&
+          (await bcrypt.compare(b.password, u.password)),
         "Invalid credentials",
       );
+      if(u.emailVerified===false) return res.status(403).json({
+        code:"EMAIL_UNVERIFIED", error:"Verify your email before signing in.",
+        retryAfter: Math.max(0,Math.ceil(((u.verification?.resendAt.getTime()??0)-Date.now())/1000))
+      });
       user = u.id;
       await sessions().insertOne({ sid, user, hash, end });
     } else {
@@ -430,7 +525,10 @@ api.post(
       user = s.user;
     }
     const u = await users().findOne({ id: user });
-    check(u);
+    if (!u || u.emailVerified===false || u.deletionRequestedAt) {
+      await sessions().deleteOne({ sid });
+      throw new Invalid("Sign in again");
+    }
     const mobile = !req.headers.origin && req.body.mobile === true;
     if (!mobile)
       res.cookie("refresh", refresh, {
@@ -467,7 +565,8 @@ api.use(async (req, res, next) => {
   const s = await sessions().findOne({ sid, end: { $gt: new Date() } });
   if (!s) return res.sendStatus(401);
   res.locals.user = await users().findOne({ id: s.user });
-  if (!res.locals.user) return res.sendStatus(401);
+  if (!res.locals.user || res.locals.user.emailVerified===false || res.locals.user.deletionRequestedAt)
+    return res.sendStatus(401);
   res.locals.sid = sid;
   next();
 });
@@ -481,6 +580,10 @@ api.post(
     next();
   },
 );
+api.post("/account/delete", deletionLimit, async (req, res) => {
+  const input = deletion.omit({ email: true }).parse(req.body);
+  await confirmDeletion(res.locals.user, input.password, res);
+});
 api.post(
   "/password",
   rateLimit({ limit: 5, windowMs: 15 * 60 * 1000 }),
@@ -621,34 +724,46 @@ api.get("/rooms/invitation/:code", async (req, res) => {
       member?.active === true ? "enrolled" : member ? "pending" : "available",
   });
 });
+export function newRoom(owner: string, input: Record<string, unknown>): Room {
+  return {
+    id: randomUUID(),
+    code: randomBytes(6).toString("hex"),
+    owner,
+    year: z.string().max(30).optional().parse(input.year),
+    section: z.string().trim().max(30).optional().parse(input.section),
+    semester: z.string().max(30).optional().parse(input.semester),
+    name: z.string().trim().min(1).max(180).parse(input.name),
+    members: [],
+    schedule: [],
+    attendance: [],
+    tasks: [],
+    quizzes: [],
+    lessons: [],
+    claims: [],
+    rewards: [],
+    attempts: [],
+    ledger: [],
+  };
+}
+// Serialize new memberships with session revocation so a concurrent request
+// cannot leave a deleted user enrolled in or owning a new classroom.
+async function lockEnrollment(sid: string, session: mongoose.ClientSession) {
+  const result = await sessions().updateOne(
+    { sid },
+    { $currentDate: { lastEnrollment: true } },
+    { session },
+  );
+  check(result.matchedCount, "Sign in again");
+}
 api.post("/rooms", async (req, res) => {
   const u: User = res.locals.user;
   check(u.teacher);
-  const id = randomUUID(),
-    code = randomBytes(6).toString("hex");
-  await rooms().insertOne({
-    rev: 0,
-    data: {
-      id,
-      code,
-      owner: u.id,
-      year: z.string().max(30).optional().parse(req.body.year),
-      section: z.string().trim().max(30).optional().parse(req.body.section),
-      semester: z.string().max(30).optional().parse(req.body.semester),
-      name: z.string().trim().min(1).max(180).parse(req.body.name),
-      members: [],
-      schedule: [],
-      attendance: [],
-      tasks: [],
-      quizzes: [],
-      lessons: [],
-      claims: [],
-      rewards: [],
-      attempts: [],
-      ledger: [],
-    },
+  const data = newRoom(u.id, req.body);
+  await mongoose.connection.transaction(async (session) => {
+    await lockEnrollment(res.locals.sid, session);
+    await rooms().insertOne({ rev: 0, data }, { session });
   });
-  res.json({ ok: true, id, code });
+  res.json({ ok: true, id: data.id, code: data.code });
 });
 async function attendanceExport(req: express.Request, res: express.Response) {
   const room = String(req.params.room),
@@ -813,6 +928,7 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       collect(task);
       task.work.forEach(collect);
     }
+    if (op === "join") await lockEnrollment(res.locals.sid, session);
     act(row.data, res.locals.user, op, { ...req.body, code: room });
     for (const id of materialIds) await retireMaterial(id, session);
     if (op === "deleteClass") {

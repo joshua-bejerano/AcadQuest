@@ -1,30 +1,23 @@
+import {
+  icons as navIcons,
+  instructorNav,
+} from "../../../packages/shared/navigation";
 import type { DesktopProps } from "../../../packages/shared/DashboardMotion";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import {
   Bell,
   ChevronDown,
-  ClipboardList,
-  FileText,
-  Gift,
-  Layers,
   PanelLeft,
-  Plus,
   RefreshCw,
-  Search,
   SlidersHorizontal,
-  TicketCheck,
-  Users,
 } from "lucide-react-native";
 import { displayTime, academicZone } from "../../../packages/shared/access";
-import { greeting, sizes } from "../../../packages/shared/design";
+import { sizes } from "../../../packages/shared/design";
 import { illustration } from "../../../packages/shared/illustrations";
 import {
-  categoryIcons,
   dashboardTotals,
-  exampleClass,
   exampleDashboard,
-  quickActions,
 } from "../../../packages/shared/instructor";
 import {
   desktopHeight,
@@ -34,8 +27,6 @@ import {
 } from "../../../packages/shared/imac";
 import { Text } from "../Type";
 import { BrandMark, palette as c, s } from "../ui";
-
-const icons = { ClipboardList, TicketCheck, Users, FileText, Layers, Gift };
 
 // Native counterpart to the inert web preview. Lay out at desktop size before
 // scaling, so the device's font scale and width don't reflow the dashboard.
@@ -95,7 +86,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
           {label("AcadQuest", 23, c.pressed, true)}
         </View>
         <View style={[s.row, { gap: 26 }]}>
-          {Object.entries(categoryIcons).map(([name, category], i) => (
+          {instructorNav.map((name) => (
             <View
               key={name}
               style={{
@@ -104,13 +95,22 @@ export function DesktopPreview({ scroll }: DesktopProps) {
                 paddingTop: 5,
                 justifyContent: "center",
                 alignItems: "center",
-                gap: 3,
+                gap: sizes.navGap,
                 borderBottomWidth: 3,
-                borderColor: i ? "transparent" : c.accent,
+                borderColor: name === "Records" ? c.accent : "transparent",
               }}
             >
-              <SvgXml xml={illustration(category)} width={34} height={34} />
-              {label(name, 14, i ? c.muted : c.ink, !i)}
+              <SvgXml
+                xml={illustration(navIcons[name])}
+                width={sizes.navIcon}
+                height={sizes.navIcon}
+              />
+              {label(
+                name,
+                14,
+                name === "Records" ? c.ink : c.muted,
+                name === "Records",
+              )}
             </View>
           ))}
         </View>
@@ -147,33 +147,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
             <View style={{ paddingHorizontal: 12 }}>
               <PanelLeft size={21} color={c.ink} />
             </View>
-            {label(exampleClass.name, 15, c.ink, true)}
-            <ChevronDown color={c.ink} size={16} />
             <View style={s.fill} />
-            <View
-              style={[
-                s.row,
-                outline,
-                {
-                  backgroundColor: c.paper,
-                  width: 460,
-                  paddingLeft: 22,
-                  padding: 6,
-                  justifyContent: "space-between",
-                },
-              ]}
-            >
-              {label("Search classes, students, or content")}
-              <View
-                style={{
-                  padding: 9,
-                  backgroundColor: c.primary,
-                  borderRadius: 18,
-                }}
-              >
-                <Search color={c.onPrimary} size={18} />
-              </View>
-            </View>
             <View style={{ paddingHorizontal: 12 }}>
               <RefreshCw size={21} color={c.ink} />
             </View>
@@ -199,37 +173,7 @@ export function DesktopPreview({ scroll }: DesktopProps) {
               gap: 24,
             }}
           >
-            <View
-              style={[
-                s.row,
-                { marginBottom: 8, justifyContent: "space-between" },
-              ]}
-            >
-              <View style={{ gap: 6 }}>
-                {label(
-                  greeting(new Date().getHours()) + ", Alex",
-                  32,
-                  c.ink,
-                  true,
-                  1.2,
-                )}
-                {label("Track progress and plan your next class.")}
-              </View>
-              <View
-                style={[
-                  s.row,
-                  {
-                    paddingHorizontal: 16,
-                    height: sizes.control,
-                    borderRadius: sizes.controlRadius,
-                    backgroundColor: c.primary,
-                  },
-                ]}
-              >
-                <Plus color={c.onPrimary} size={21} />
-                {label("Create Class", 15, c.onPrimary, true)}
-              </View>
-            </View>
+            {label("Analytics", 32, c.ink, true, 1.2)}
             <View style={[s.row, { gap: 8 }]}>
               {["Analytics classroom", "Term", "Filters"].map((name, i) => (
                 <View
@@ -282,36 +226,6 @@ export function DesktopPreview({ scroll }: DesktopProps) {
                   </View>
                 ),
               )}
-            </View>
-            <View style={{ gap: 16 }}>
-              <View style={[s.row, { justifyContent: "space-between" }]}>
-                {label("Quick Actions", sizes.section, c.ink, true, 1.3)}
-                {label(exampleClass.name)}
-              </View>
-              <View style={s.row}>
-                {quickActions.map(([key, title]) => {
-                  const Icon = icons[key];
-                  return (
-                    <View
-                      key={key}
-                      style={[
-                        s.fill,
-                        outline,
-                        {
-                          borderRadius: sizes.controlRadius,
-                          height: 88,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: 8,
-                        },
-                      ]}
-                    >
-                      <Icon color={c.pressed} size={sizes.icon} />
-                      {label(title, 14, c.ink, true)}
-                    </View>
-                  );
-                })}
-              </View>
             </View>
             <View
               style={[

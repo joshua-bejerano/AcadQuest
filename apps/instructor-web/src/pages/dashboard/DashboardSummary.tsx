@@ -1,58 +1,15 @@
 import { href, recordHref } from "../../routes/routes";
-import type { ReactNode } from "react";
-import {
-  ClipboardList,
-  TicketCheck,
-  Users,
-  FileText,
-  Layers,
-  Gift,
-} from "lucide-react";
 import {
   academicZone,
   displayTime,
 } from "../../../../../packages/shared/access";
 import type { Dashboard } from "../../../../../packages/shared/teaching";
-import {
-  dashboardTotals,
-  quickActions,
-} from "../../../../../packages/shared/instructor";
+import { dashboardTotals } from "../../../../../packages/shared/instructor";
 import { Art } from "../../components/Art";
-
-const icons = { ClipboardList, TicketCheck, Users, FileText, Layers, Gift };
-
-export function QuickActions({
-  name,
-  select,
-}: {
-  name: string;
-  select?: (action: string, index: number) => void;
-}) {
-  return (
-    <section className="panel">
-      <div className="spread">
-        <h2>Quick Actions</h2>
-        <small>{name}</small>
-      </div>
-      <div className="shortcuts">
-        {quickActions.map(([icon, label, action], i) => {
-          const Icon = icons[icon];
-          return (
-            <button key={label} onClick={() => select?.(action, i)}>
-              <Icon />
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
 
 export function DashboardSummary({
   data: d,
   room,
-  children,
 }: {
   room?: string;
   data: Pick<
@@ -60,7 +17,6 @@ export function DashboardSummary({
     "classes" | "students" | "average" | "pending" | "upcoming"
   > &
     Partial<Pick<Dashboard, "next">>;
-  children: ReactNode;
 }) {
   return (
     <>
@@ -85,7 +41,6 @@ export function DashboardSummary({
           </div>
         ))}
       </div>
-      {children}
       <div className="agenda">
         <Art name="Calendar" />
         <div>

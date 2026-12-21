@@ -1,3 +1,4 @@
+import { PrivacyLink, DeleteAccount } from "./AccountPrivacy";
 import { credit } from "../../../packages/shared/brand";
 import React from "react";
 import { View } from "react-native";
@@ -71,9 +72,6 @@ export function ProfileSettings() {
     <View style={{ gap: 24 }}>
       <View style={{ gap: 12 }}>
         <Text style={s.heading}>Appearance</Text>
-        <Text style={s.note}>
-          Choose a theme or follow your device setting.
-        </Text>
         <Segments
           items={appearanceOptions}
           value={selectedAppearance}
@@ -83,9 +81,6 @@ export function ProfileSettings() {
       {!admin && (
         <View style={{ gap: 12 }}>
           <Text style={s.heading}>Change password</Text>
-          <Text style={s.note}>
-            Verify your current password before choosing a new one.
-          </Text>
           {(
             [
               ["currentPassword", "Current password"],
@@ -127,11 +122,13 @@ export function ProfileSettings() {
           <Button
             label={busy ? "Updating…" : "Update password"}
             primary
-            disabled={busy}
+            loading={busy}
             onPress={changePassword}
           />
         </View>
       )}
+      <PrivacyLink />
+      {!admin && <DeleteAccount />}
       <Text style={s.note}>{credit}</Text>
     </View>
   );

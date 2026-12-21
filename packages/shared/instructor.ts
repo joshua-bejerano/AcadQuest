@@ -1,27 +1,31 @@
-import type { Category } from "./illustrations";
 import type { Dashboard } from "./teaching";
 
-export const categoryIcons: Record<string, Category> = {
-  Dashboard: "Dashboard",
-  Classes: "Classes",
-  Lessons: "Lessons",
-  Assessments: "Assessments",
-  "Question Banks": "Materials",
-  Activities: "Activities",
-  Students: "Students",
-  Attendance: "Calendar",
-  Grades: "Grades",
-  Rewards: "Rewards",
-  Settings: "Settings",
-};
-
+export const quickLinks = [
+  "Classes",
+  "Lessons",
+  "Activities",
+  "Assessments",
+  "Attendance",
+  "Grades",
+  "Question Banks",
+  "Analytics",
+] as const;
+export function dashboardLinks(hasClass: boolean) {
+  return quickLinks.filter(
+    (name) =>
+      hasClass ||
+      name === "Classes" ||
+      name === "Question Banks" ||
+      name === "Analytics",
+  );
+}
 export const quickActions = [
+  ["Plus", "Create Class", "New classroom"],
   ["FileText", "Create Assessment", "Create assessment"],
   ["Layers", "Add Lesson", "New lesson"],
   ["ClipboardList", "Create Activity", "New activity"],
   ["Users", "Manage Students", "Students"],
   ["Gift", "Manage Rewards", "Rewards"],
-  ["TicketCheck", "Reward requests", "Redemption requests"],
 ] as const;
 
 type Summary = Pick<Dashboard, "classes" | "students" | "average" | "pending">;

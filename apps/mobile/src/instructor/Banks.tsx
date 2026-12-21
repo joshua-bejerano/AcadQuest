@@ -1,8 +1,11 @@
+import { useNavigationGuard } from "../../navigation";
+import { useIsFocused } from "expo-router";
 import { SearchBar, SearchSurface } from "../Search";
 import { Sheet, usePrompt } from "../Sheet";
 import React, { useState } from "react";
 import {
   Modal,
+  BackHandler,
   ScrollView,
   View,
   Platform,
@@ -48,7 +51,8 @@ export function Workspace({
   prior,
   onPick,
   close,
-}: Props & { close: () => void }) {
+  inline = false,
+}: Props & { close: () => void; inline?: boolean }) {
   const [notify, prompt] = usePrompt();
   const insets = useSafeAreaInsets();
   const b = useBanks(
@@ -81,16 +85,36 @@ export function Workspace({
     b.warn("");
     rename(title === "Rename bank" ? bank?.name || "" : "");
   }
-  function back() {
+  function leave(next: () => void) {
     if (busy) return;
-    if (!screen) return close();
-    if (screen === "Import questions" || screen === "Move questions")
-      return start("");
+    if (!screen || screen === "Import questions" || screen === "Move questions")
+      return next();
     notify("Discard unsaved edits?", undefined, [
       { text: "Keep editing" },
-      { text: "Discard", style: "destructive", onPress: () => start("") },
+      { text: "Discard", style: "destructive", onPress: next },
     ]);
   }
+  function back() {
+    leave(screen ? () => start("") : close);
+  }
+  useNavigationGuard(
+    inline && (screen || busy)
+      ? (next) =>
+          leave(() => {
+            start("");
+            next();
+          })
+      : undefined,
+  );
+  const focused = useIsFocused();
+  React.useEffect(() => {
+    if (!inline || !focused) return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      back();
+      return true;
+    });
+    return () => listener.remove();
+  }, [focused, inline, screen, busy, close]);
   const submit = (op: string, body: object) =>
     b.mutate(op, body, () => start(""));
   function destroy(all: boolean) {
@@ -205,26 +229,56 @@ export function Workspace({
       )}
     </Card>
   );
-  return (
-    <Modal visible animationType="slide" onRequestClose={back}>
+  const content = (
+    <>
       <KeyboardAvoidingView
+        enabled={!inline}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1, backgroundColor: c.paper, paddingTop: insets.top }}
+        style={{
+          flex: 1,
+          backgroundColor: c.paper,
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
       >
         <SearchSurface>
           <StickyHeader>
             <PageHeader title={screen || "Question Banks"} back={back} />
             {!screen && bank && (
+              <SearchBar
+                placeholder="Search questions or topics"
+                source={b.suggestions}
+                select={(item) => {
+                  expand(item.id);
+                  b.focusQuestion(item);
+                  scroll.current?.scrollTo({ y: 0 });
+                }}
+              />
+            )}
+          </StickyHeader>
+          {busy && (
+            <Text style={[s.note, { padding: 12 }]}>
+              {b.progress ? "Uploading · " + b.progress + "%" : "Working…"}
+            </Text>
+          )}
+          <ScrollView
+            pointerEvents={busy ? "none" : "auto"}
+            keyboardShouldPersistTaps="handled"
+            ref={scroll}
+            key={screen}
+            contentContainerStyle={[
+              s.page,
+              {
+                paddingTop: 16,
+                paddingBottom: inline ? 24 : insets.bottom + 24,
+                gap: 16,
+              },
+            ]}
+          >
+            {!screen && bank && (
               <>
-                <SearchBar
-                  placeholder="Search questions or topics"
-                  source={b.suggestions}
-                  select={(item) => {
-                    expand(item.id);
-                    b.focusQuestion(item);
-                    scroll.current?.scrollTo({ y: 0 });
-                  }}
-                />
+                {" "}
                 {b.q && (
                   <Button
                     label="All questions"
@@ -249,22 +303,6 @@ export function Workspace({
                 </View>
               </>
             )}
-          </StickyHeader>
-          {busy && (
-            <Text style={[s.note, { padding: 12 }]}>
-              {b.progress ? "Uploading · " + b.progress + "%" : "Working…"}
-            </Text>
-          )}
-          <ScrollView
-            pointerEvents={busy ? "none" : "auto"}
-            keyboardShouldPersistTaps="handled"
-            ref={scroll}
-            key={screen}
-            contentContainerStyle={[
-              s.page,
-              { paddingTop: 16, paddingBottom: insets.bottom + 24, gap: 16 },
-            ]}
-          >
             {!!b.error && (
               <>
                 <Text accessibilityRole="alert" style={{ color: c.danger }}>
@@ -590,6 +628,13 @@ export function Workspace({
         </SearchSurface>
       </KeyboardAvoidingView>
       {prompt && <Sheet {...prompt} />}
+    </>
+  );
+  return inline ? (
+    content
+  ) : (
+    <Modal visible animationType="slide" onRequestClose={back}>
+      {content}
     </Modal>
   );
 }

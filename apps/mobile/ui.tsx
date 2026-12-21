@@ -1,6 +1,13 @@
+import { useState } from "react";
 import { Text } from "./Type";
 import { SvgXml } from "react-native-svg";
-import { ScrollView, View, Pressable, StyleSheet } from "react-native";
+import {
+  ActivityIndicator,
+  ScrollView,
+  View,
+  Pressable,
+  StyleSheet,
+} from "react-native";
 import { illustration } from "../../packages/shared/illustrations";
 import {
   CircleCheck,
@@ -102,16 +109,20 @@ export function Skeleton({ inline = false }: { inline?: boolean }) {
   );
 }
 
+export const pageFrame = {
+  paddingHorizontal: d.gutter,
+  maxWidth: d.nativePageWidth,
+  width: "100%",
+  alignSelf: "center",
+} as const;
+
 function createStyles() {
   return StyleSheet.create({
     fill: { flex: 1 },
     page: {
-      paddingHorizontal: d.gutter,
-      paddingBottom: 32,
-      gap: d.gap,
-      maxWidth: 680,
-      width: "100%",
-      alignSelf: "center",
+      ...pageFrame,
+      paddingBottom: 24,
+      gap: 20,
     },
     title: {
       fontWeight: "700",
@@ -161,7 +172,8 @@ function createStyles() {
     },
     button: {
       minHeight: d.touch,
-      padding: d.rowGap,
+      paddingHorizontal: d.buttonPadding,
+      paddingVertical: 10,
       backgroundColor: "transparent",
       borderWidth: 1,
       borderColor: c.border,
@@ -172,6 +184,83 @@ function createStyles() {
   });
 }
 export let s = createStyles();
+export function Button({
+  label,
+  onPress,
+  primary = false,
+  disabled = false,
+  loading = false,
+  destructive = false,
+  icon: Icon,
+}: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+  destructive?: boolean;
+  icon?: LucideIcon;
+}) {
+  const [focused, focus] = useState(false);
+  const inactive = disabled || loading;
+  const color = primary || destructive ? c.onPrimary : c.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: inactive, busy: loading }}
+      disabled={inactive}
+      onFocus={() => focus(true)}
+      onBlur={() => focus(false)}
+      onPress={onPress}
+      style={({ pressed }) => {
+        const fill = primary
+          ? pressed
+            ? c.pressed
+            : c.primary
+          : destructive
+            ? pressed
+              ? c.dangerPressed
+              : c.danger
+            : undefined;
+        return [
+          s.button,
+          fill
+            ? { backgroundColor: fill, borderColor: fill }
+            : pressed && { backgroundColor: c.selected },
+          focused && {
+            outlineWidth: 2,
+            outlineColor: c.primary,
+            outlineOffset: 2,
+          },
+          inactive && { opacity: 0.55 },
+        ];
+      }}
+    >
+      <View style={[s.row, { justifyContent: "center", gap: d.buttonGap }]}>
+        {loading ? (
+          <ActivityIndicator size="small" color={color} />
+        ) : (
+          Icon && <Icon size={d.buttonIcon} strokeWidth={1.8} color={color} />
+        )}
+        <Text
+          style={[
+            s.label,
+            {
+              color,
+              flexShrink: 1,
+              fontSize: d.detail,
+              lineHeight: 20,
+              textAlign: "center",
+            },
+          ]}
+        >
+          {label}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 export function Row({
   icon: Icon,
   art: category,
@@ -200,7 +289,8 @@ export function Row({
       style={({ pressed }) => [
         s.row,
         {
-          padding: 16,
+          paddingHorizontal: d.rowGap,
+          paddingVertical: d.gap,
           minHeight: 56,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,
@@ -216,7 +306,7 @@ export function Row({
       ]}
     >
       {category ? (
-        <Art name={category} size={32} />
+        <Art name={category} size={28} />
       ) : (
         Icon && (
           <Icon
@@ -448,18 +538,7 @@ export function StatePanel({
       {explanation && (
         <Text style={[s.note, { textAlign: "center" }]}>{explanation}</Text>
       )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={retry}
-        style={[
-          s.button,
-          { borderWidth: 1, borderColor: c.accent, paddingHorizontal: 36 },
-        ]}
-      >
-        <Text style={{ color: c.pressed, fontWeight: "600" }}>
-          {error ? "Try Again" : "Refresh"}
-        </Text>
-      </Pressable>
+      <Button label={error ? "Try Again" : "Refresh"} onPress={retry} />
     </View>
   );
 }

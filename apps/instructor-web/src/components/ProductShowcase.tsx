@@ -4,7 +4,7 @@ import {
   Backdrop,
   createShowcase,
   duration,
-  assessmentDuration,
+  assessmentDuration,showcaseEnd,
   easing,
   type Frame,
   type LayerProps,
@@ -175,9 +175,10 @@ export function ProductShowcase({
   const dark = useDarkMode();
   useEffect(() => {
     const node = ref.current!;
-    const container = node.closest<HTMLElement>(
-      fullScreen ? ".welcome" : ".mobilePromo",
-    )!;
+    const track = node.closest<HTMLElement>(".showcaseTrack")!;
+    const pinned = track.firstElementChild as HTMLElement;
+    const container = node.closest<HTMLElement>(".welcome")!;
+    let distance=1, pinTop=0, last=-1;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let visible = false;
@@ -188,19 +189,15 @@ export function ProductShowcase({
       if (fullScreen)
         container.toggleAttribute("data-scrolled", window.scrollY > 8);
       if (!visible || reduce.matches) return;
-      const rect = node.getBoundingClientRect();
-      const offset = fullScreen
-        ? -rect.top / rect.height
-        : (innerHeight - rect.top) / (innerHeight + rect.height * 0.6);
-      const progress = Math.min(1, Math.max(0, offset));
-      // Scrub the existing hardware, backdrop and interface keyframes together.
-      // The final part of each timeline returns to its starting pose, so stop before it.
-      const time =
-        progress * 0.86 * (fullScreen ? duration : assessmentDuration) * 1000;
+      const progress = Math.min(1,Math.max(0,(pinTop-track.getBoundingClientRect().top)/distance));
+      if(last===progress)return;
+      last=progress;
+      const end=fullScreen ? showcaseEnd.desktop : showcaseEnd.phone;
+      const time=progress*end*1000*(fullScreen?1:assessmentDuration/duration);
       timelines ??= node.getAnimations({ subtree: true });
       for (const animation of timelines) animation.currentTime = time;
       node.style.setProperty("--depth", String(progress));
-      container.style.setProperty("--progress", String(progress));
+      pinned.style.setProperty("--progress", String(progress));
     };
     const scroll = () => {
       if (!frame && (visible || fullScreen))
@@ -208,9 +205,12 @@ export function ProductShowcase({
     };
     const reset = () => {
       timelines = undefined;
+      last=-1;
+      distance=Math.max(1,track.offsetHeight-pinned.offsetHeight);
+      pinTop=parseFloat(getComputedStyle(pinned).top)||0;
       if (reduce.matches) {
         node.style.removeProperty("--depth");
-        container.style.removeProperty("--progress");
+        pinned.style.removeProperty("--progress");
       }
       scroll();
     };
@@ -234,6 +234,7 @@ export function ProductShowcase({
       }
     });
     if (form) observerSize.observe(form);
+    observerSize.observe(track);
     observerSize.observe(node);
     observer.observe(node);
 
@@ -249,14 +250,11 @@ export function ProductShowcase({
   }, [dark, fullScreen]);
   const c = dark ? darkColors : colors;
   const portrait = size.width <= (fullScreen ? 960 : 435);
-  const design = portrait ? 422 : 526;
-  const designHeight = portrait ? 630 : 590;
-  const scale = size.width / design;
-  const zoom = !portrait ? size.width / 1340 : 1;
-  const width = fullScreen ? size.width / zoom : design;
+  const zoom = fullScreen && !portrait ? size.width / 1340 : 1;
+  const width = size.width / zoom;
   const height = fullScreen
     ? Math.max(0, portrait ? bounds.top - 68 : size.height - 82) / zoom
-    : designHeight;
+    : size.height;
   return (
     <div
       ref={ref}
@@ -264,7 +262,6 @@ export function ProductShowcase({
       aria-hidden="true"
       style={
         {
-          aspectRatio: fullScreen ? undefined : design + "/" + designHeight,
           "--timing": "cubic-bezier(" + easing.join(",") + ")",
           "--duration": (fullScreen ? duration : assessmentDuration) + "s",
         } as React.CSSProperties
@@ -286,10 +283,8 @@ export function ProductShowcase({
             top: "50%",
             width,
             height,
-            zoom: fullScreen ? zoom : Math.max(1, scale),
-            transform: fullScreen
-              ? "translate(-50%, -50%)"
-              : "translate(-50%, -50%) scale(" + Math.min(1, scale) + ")",
+            zoom,
+            transform:"translate(-50%, -50%)",
           }}
         >
           <Scene

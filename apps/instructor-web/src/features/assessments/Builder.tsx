@@ -32,7 +32,12 @@ export function Builder({
     [minutes, windowSize] = useState(initial?.minutes || "60"),
     [pass, threshold] = useState(String(initial?.pass ?? 50));
   const [term, setTerm] = useState(initial?.term || ""),
-    [type, setType] = useState(initial?.type || "Quiz");
+    [type, setType] = useState(
+      initial?.type ||
+        (!initial && new URLSearchParams(location.search).get("type") === "Exam"
+          ? "Exam"
+          : "Quiz"),
+    );
   const access = useAccessFields(initial, dirty, busy);
   const [picking, pick] = useState(false);
   const values = {
