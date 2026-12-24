@@ -29,6 +29,7 @@ try {
   const api = request(app);
   const password = process.env.AQ_SIM_PASSWORD || randomUUID();
   const mail = captureMail();
+  process.env.CLIENT_URL = process.env.WEB_ORIGIN;
   const signup = { name: "Student", email: "signup@example.org", password };
   const signUp = () => api.post("/api/v1/register");
   const browser = (path: string) =>
@@ -52,15 +53,15 @@ try {
     .send({ name: " ", email: "invalid", password: "short" })
     .expect(400);
   assert.deepEqual(invalid.body.fields.sort(), ["email", "name", "password"]);
-  const key = process.env.RESEND_API_KEY!;
-  delete process.env.RESEND_API_KEY;
+  const key = process.env.GMAIL_APP_PASSWORD!;
+  delete process.env.GMAIL_APP_PASSWORD;
   const missing = await signUp().send(signup).expect(503);
   assert.equal(missing.body.code, "EMAIL_NOT_CONFIGURED");
-  process.env.RESEND_API_KEY = key;
-  process.env.EMAIL_VERIFICATION_URL = "https://other.example.org/verify-email";
+  process.env.GMAIL_APP_PASSWORD = key;
+  process.env.CLIENT_URL = "https://other.example.org";
   const wrongOrigin = await signUp().send(signup).expect(503);
   assert.equal(wrongOrigin.body.code, "EMAIL_NOT_CONFIGURED");
-  delete process.env.EMAIL_VERIFICATION_URL;
+  process.env.CLIENT_URL = process.env.WEB_ORIGIN;
   mail.fail(true);
   const failed = await signUp().send(signup).expect(503);
   assert.equal(failed.body.code, "EMAIL_DELIVERY_FAILED");

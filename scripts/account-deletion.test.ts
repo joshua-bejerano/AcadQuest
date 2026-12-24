@@ -4,12 +4,14 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import request from "supertest";
 import { deleteAccount } from "../apps/server/accountDeletion.ts";
+import { captureMail } from "./mail.ts";
 
 const dbServer = await MongoMemoryReplSet.create({
   instanceOpts: [{ launchTimeout: 60000 }],
   replSet: { count: 1 },
 });
 try {
+  const mail = captureMail();
   const admin = { email: "admin@example.org", password: randomUUID() };
   const student = { email: "student@example.org", password: randomUUID() };
   const instructor = { email: "teacher@example.org", password: randomUUID() };
@@ -63,7 +65,12 @@ try {
         },
       },
     );
-  await remove(student.password).expect(200, { pending: false });
+  await remove(student.password).expect(202, { pending: true });
+  const confirm = (email: string) =>
+    api
+      .post("/api/v1/account/confirm-deletion")
+      .send({ token: mail.link(email).hash.slice(1) });
+  await confirm(student.email).expect(200, { pending: false });
   await roster(learner.token).expect(401);
   assert.equal(await db.collection("materials").countDocuments(), 0);
   const remaining = (await roster(teacher.token).expect(200)).body;
@@ -72,6 +79,7 @@ try {
     .post(endpoint)
     .send({ ...instructor, confirm: true })
     .expect(202, { pending: true });
+  await confirm(instructor.email).expect(202, { pending: true });
   await roster(teacher.token).expect(401);
   await login(instructor).expect(401);
   await assert.rejects(

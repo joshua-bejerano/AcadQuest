@@ -37,6 +37,7 @@
     "reviewers": "node --env-file-if-exists=.env --import tsx apps/server/main.ts --review",
     "play:assets": "node --import tsx scripts/play-assets.ts",
     "deletions": "node --env-file-if-exists=.env --import tsx apps/server/deletions.ts",
+    "mail:check": "node --env-file-if-exists=.env --import tsx scripts/mail-check.ts",
     "teacher": "npm run api -- --teacher",
     "db": "node --import tsx scripts/db.ts",
     "ui:student": "npm run build -w apps/instructor-web && node --import tsx scripts/student-ui.ts",

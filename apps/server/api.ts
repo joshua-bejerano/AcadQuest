@@ -32,6 +32,10 @@ import {
   issueVerification,
   verificationMailer,
 } from "./verification.ts";
+import {
+  sendAccountDeletionEmail,
+  sendPasswordChangeNotification,
+} from "./email.ts";
 import { randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -117,6 +121,12 @@ const users = () => mongoose.connection.db!.collection<User>("users"),
       hash: string;
       end: Date;
     }>("sessions");
+const deletionTokens = () =>
+  mongoose.connection.db!.collection<{
+    hash: string;
+    user: string;
+    expires: Date;
+  }>("accountDeletionTokens");
 await Promise.all([
   users().createIndex(
     { "verification.hash": 1 },
@@ -129,6 +139,7 @@ await Promise.all([
   rooms().createIndex({ "data.code": 1 }, { unique: true }),
   rooms().createIndex({ "data.id": 1 }, { unique: true }),
   sessions().createIndex({ end: 1 }, { expireAfterSeconds: 0 }),
+  deletionTokens().createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
 ]);
 const credentials = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
@@ -628,9 +639,8 @@ api.get("/material/:ticket", async (req, res) => {
 // The public form also works for students without the mobile app. Require
 // fresh credentials and explicit confirmation, never a client-provided user ID.
 const deletionLimit = rateLimit({
-  limit: 5,
+  limit: 10,
   windowMs: 15 * 60 * 1000,
-  skipSuccessfulRequests: true,
   message: { error: "Too many attempts. Try again in 15 minutes." },
 });
 const deletion = credentials.extend({ confirm: z.literal(true) });
@@ -647,16 +657,78 @@ async function confirmDeletion(
     return res
       .status(403)
       .json({ error: "This account is managed by the server." });
+  return finishDeletion(account, res);
+}
+async function finishDeletion(account: User, res: express.Response) {
+  if (account.admin)
+    return res
+      .status(403)
+      .json({ error: "This account is managed by the server." });
   const result = await deleteAccount({ account });
   res.status(result.pending ? 202 : 200).json(result);
 }
+async function requestDeletion(
+  account: User | null,
+  password: string,
+  res: express.Response,
+) {
+  check(
+    account && (await bcrypt.compare(password, account.password)),
+    "Invalid credentials",
+  );
+  if (account.admin)
+    return res
+      .status(403)
+      .json({ error: "This account is managed by the server." });
+  const client = process.env.CLIENT_URL?.trim() || origin;
+  let link: URL;
+  try {
+    link = new URL("/delete-account", client);
+    check(isAllowedOrigin(link.origin));
+  } catch {
+    return res.status(503).json({ error: "Account confirmation is unavailable." });
+  }
+  const token = randomBytes(32).toString("hex"),
+    expires = new Date(Date.now() + 30 * 60_000);
+  await deletionTokens().insertOne({
+    hash: digest(token),
+    user: account.id,
+    expires,
+  });
+  link.hash = token;
+  if (!(await sendAccountDeletionEmail(account.email, link.href))) {
+    await deletionTokens().deleteOne({ hash: digest(token) });
+    return res.status(503).json({
+      error: "We could not send the confirmation email. Please try again later.",
+    });
+  }
+  res.status(202).json({ pending: true });
+}
 api.post("/account/delete-by-email", deletionLimit, async (req, res) => {
   const input = deletion.parse(req.body);
-  await confirmDeletion(
+  await requestDeletion(
     await users().findOne({ email: input.email }),
     input.password,
     res,
   );
+});
+api.post("/account/confirm-deletion", deletionLimit, async (req, res) => {
+  const token = req.body?.token;
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+    return res.status(400).json({ error: "This confirmation link is invalid or expired." });
+  const found = await deletionTokens().findOneAndDelete({
+    hash: digest(token),
+    expires: { $gt: new Date() },
+  });
+  const request = found
+    ? (found as { user: string }).user
+    : undefined;
+  if (!request)
+    return res.status(400).json({ error: "This confirmation link is invalid or expired." });
+  const account = await users().findOne({ id: request });
+  if (!account)
+    return res.status(400).json({ error: "This confirmation link is invalid or expired." });
+  await finishDeletion(account, res);
 });
 api.post("/refresh/session", async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -802,7 +874,7 @@ api.post(
 );
 api.post("/account/delete", deletionLimit, async (req, res) => {
   const input = deletion.omit({ email: true }).parse(req.body);
-  await confirmDeletion(res.locals.user, input.password, res);
+  await requestDeletion(res.locals.user, input.password, res);
 });
 api.post(
   "/password",
@@ -839,6 +911,7 @@ api.post(
       user: u.id,
       sid: { $ne: res.locals.sid },
     });
+    await sendPasswordChangeNotification(u.email);
     res.json({ ok: true });
   },
 );

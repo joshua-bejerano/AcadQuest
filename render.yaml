@@ -9,10 +9,16 @@ services:
     envVars:
       - key: MONGO_URI
         sync: false
-      - key: RESEND_API_KEY
+      - key: GMAIL_USER
         sync: false
-      - key: EMAIL_FROM
+      - key: GMAIL_APP_PASSWORD
         sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: AcadQuest
+      - key: CLIENT_URL
+        value: https://acadquest.dpdns.org
       - key: EMAIL_VERIFICATION_URL
         value: ""
       - key: ADMIN_EMAIL

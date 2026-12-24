@@ -709,7 +709,6 @@ nav .navItem:is([aria-current],[data-active]) {
     font-size: 12px;
     flex-direction: column;
   }
-  .shell .masthead nav a.navItem span { width: 0; overflow: hidden; visibility: hidden; }
   .shell.compact .masthead nav { height: 56px; }
   .navMenu {
     left: calc(var(--size-gutter) + env(safe-area-inset-left, 0px));

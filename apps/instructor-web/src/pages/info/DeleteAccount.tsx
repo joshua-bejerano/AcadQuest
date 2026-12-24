@@ -11,7 +11,39 @@ export function DeleteAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
+  const [token] = useState(() => location.hash.slice(1));
   if (result) return <p role="status">{result}</p>;
+  if (token)
+    return (
+      <section className="panel">
+        <p>Review this account deletion request. Opening this page has not deleted your account.</p>
+        {error && <p role="alert">{error}</p>}
+        <button
+          className="destructive"
+          disabled={busy}
+          onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            setError("");
+            try {
+              const { pending } = await api.call(
+                "account/confirm-deletion",
+                { token },
+                false,
+              );
+              history.replaceState(null, "", location.pathname);
+              setResult(deletionResult(pending));
+            } catch (err) {
+              setError((err as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Confirming…" : "Confirm deletion"}
+        </button>
+      </section>
+    );
   return (
     <>
       <p>{studentDeletion}</p>
@@ -41,20 +73,13 @@ export function DeleteAccount() {
               ))
             )
               return;
-            const { pending } = await api.call("account/delete-by-email", {
+            await api.call("account/delete-by-email", {
               email,
               password: data.get("password"),
               confirm: true,
             });
             form.reset();
-            setResult(deletionResult(pending));
-            try {
-              localStorage.removeItem("aq.class." + email);
-              localStorage.removeItem("aq.navigation." + email);
-              const channel = new BroadcastChannel("aq-account");
-              channel.postMessage("deleted");
-              channel.close();
-            } catch {}
+            setResult("Check your email and follow the confirmation link to continue.");
           } catch (err) {
             setError((err as Error).message);
           } finally {

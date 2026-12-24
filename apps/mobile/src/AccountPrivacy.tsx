@@ -5,11 +5,7 @@ import { palette as c, s } from "../ui";
 import { Sheet, useDialog } from "./Sheet";
 import { Button, Input } from "./controls";
 import { SessionContext, portalOrigin } from "./session";
-import {
-  deletionResult,
-  studentDeletion,
-  instructorDeletion,
-} from "../../../packages/shared/privacy";
+import { studentDeletion, instructorDeletion } from "../../../packages/shared/privacy";
 
 export function PrivacyLink() {
   const notify = useDialog();
@@ -83,11 +79,11 @@ export function DeleteAccount() {
             onPress={async () => {
               setDeleting(true);
               try {
-                const { pending } = await deleteAccount(password);
+                await deleteAccount(password);
                 close();
                 notify(
-                  pending ? "Deletion requested" : "Account deleted",
-                  deletionResult(pending),
+                  "Check your email",
+                  "Follow the confirmation link to continue with account deletion.",
                 );
               } catch (err) {
                 setError((err as Error).message);

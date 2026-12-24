@@ -189,6 +189,11 @@ try {
       newPassword: updatedPassword,
     })
     .expect(200);
+  const passwordNotice = mail.messages.find(
+    (message) => message.subject === "Your AcadQuest password has been changed",
+  );
+  assert(passwordNotice?.text.includes("was changed on"));
+  assert(!passwordNotice?.text.includes(updatedPassword));
   await api
     .get("/api/v1/rooms")
     .set(securityHeaders)

@@ -197,7 +197,6 @@ export function client(
       password,
       confirm: true,
     });
-    await forgetSession();
     return result;
   }
   return {
