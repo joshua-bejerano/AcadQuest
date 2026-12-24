@@ -7,7 +7,6 @@ export function captureMail() {
   process.env.GMAIL_APP_PASSWORD = "abcdefghijklmnop";
   process.env.EMAIL_FROM_ADDRESS = "test@example.org";
   process.env.EMAIL_FROM_NAME = "AcadQuest";
-  process.env.CLIENT_URL = "http://localhost:5173";
   delete process.env.EMAIL_VERIFICATION_URL;
   const links = new Map<string, URL>();
   const messages: { to: string; subject: string; text: string; html: string }[] = [];

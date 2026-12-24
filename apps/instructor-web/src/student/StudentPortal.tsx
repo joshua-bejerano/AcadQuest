@@ -193,7 +193,15 @@ export default function StudentPortal({
       return error ? (
         <button onClick={() => location.reload()}>Try again</button>
       ) : (
-        <p role="status">Opening your classes…</p>
+        <section className="studyLoading" role="status" aria-label="Opening your classes">
+          <div className="studyLoadingCards" aria-hidden="true">
+            {[0, 1, 2].map((item) => <i key={item} />)}
+          </div>
+          <div className="studyLoadingRows" aria-hidden="true">
+            {[0, 1, 2].map((item) => <i key={item} />)}
+          </div>
+          <span>Opening your classes…</span>
+        </section>
       );
     if (page === "Student dashboard")
       return <Home {...{ rooms, now, alerts, summary }} />;

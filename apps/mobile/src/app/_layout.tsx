@@ -18,7 +18,7 @@ function Navigation() {
   const destination = React.useRef("");
   const { teacher, loading, appearance } = React.useContext(SessionContext)!;
   const systemColor = useColorScheme();
-  if (loading) return <Skeleton />;
+  if (loading) return <Skeleton label="Restoring your session…" />;
   const dark =
     appearance === "dark" ||
     (appearance === "system" && systemColor === "dark");

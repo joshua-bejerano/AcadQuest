@@ -69,42 +69,100 @@ export function Art({
 }) {
   return <SvgXml xml={illustration(art[name])} width={size} height={size} />;
 }
-export function Skeleton({ inline = false }: { inline?: boolean }) {
+export function Skeleton({
+  inline = false,
+  label = "Preparing AcadQuest…",
+}: {
+  inline?: boolean;
+  label?: string;
+}) {
+  const block = (width: `${number}%`, height: number) => (
+    <View
+      style={{
+        width,
+        height,
+        borderRadius: 8,
+        backgroundColor: c.line,
+      }}
+    />
+  );
+  if (inline)
+    return (
+      <View accessibilityLabel="Loading" style={{ gap: 14, paddingVertical: 8 }}>
+        {[0, 1, 2].map((x) => (
+          <View key={x} style={[s.row, { gap: 12 }]}>
+            <View
+              style={{
+                height: 40,
+                width: 40,
+                borderRadius: d.controlRadius,
+                backgroundColor: c.line,
+              }}
+            />
+            <View style={[s.fill, { gap: 7 }]}>
+              {block("72%", 12)}
+              {block("44%", 9)}
+            </View>
+          </View>
+        ))}
+      </View>
+    );
   return (
     <View
-      accessibilityLabel="Loading"
-      style={{ gap: 20, padding: inline ? 0 : 32, marginTop: inline ? 0 : 80 }}
+      accessibilityLabel={label}
+      style={{
+        flex: 1,
+        justifyContent: "center",
+        backgroundColor: c.canvas,
+        padding: d.gutter,
+      }}
     >
-      {[0, 1, 2, 3].map((x) => (
-        <View key={x} style={s.row}>
-          <View
-            style={{
-              height: 44,
-              width: 44,
-              borderRadius: d.controlRadius,
-              backgroundColor: c.line,
-            }}
-          />
-          <View style={[s.fill, { gap: 8 }]}>
-            <View
-              style={{
-                width: "74%",
-                height: 14,
-                borderRadius: 8,
-                backgroundColor: c.line,
-              }}
-            />
-            <View
-              style={{
-                width: "46%",
-                height: 10,
-                borderRadius: 6,
-                backgroundColor: c.line,
-              }}
-            />
-          </View>
+      <View
+        style={{
+          width: "100%",
+          maxWidth: d.nativePageWidth,
+          alignSelf: "center",
+          gap: 20,
+          padding: 22,
+          borderRadius: d.cardRadius,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: c.border,
+          backgroundColor: c.paper,
+        }}
+      >
+        <View style={[s.row, { gap: 10 }]}>
+          <BrandMark size={34} />
+          <Text style={s.heading}>AcadQuest</Text>
         </View>
-      ))}
+        <View style={{ gap: 12 }}>
+          {block("48%", 16)}
+          {block("72%", 10)}
+        </View>
+        <View style={[s.row, { gap: 8 }]}>
+          {[0, 1, 2].map((x) => (
+            <View
+              key={x}
+              style={{
+                flex: 1,
+                height: 52,
+                borderRadius: 12,
+                backgroundColor: c.surface,
+              }}
+            />
+          ))}
+        </View>
+        <View style={{ gap: 9 }}>
+          {block("100%", 10)}
+          {block("86%", 10)}
+          {block("94%", 10)}
+        </View>
+        <View style={[s.row, { justifyContent: "center", gap: 10 }]}>
+          <ActivityIndicator size="small" color={c.primary} />
+          <Text accessibilityLiveRegion="polite" style={s.note}>
+            {label}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -238,7 +296,16 @@ export function Button({
     >
       <View style={[s.row, { justifyContent: "center", gap: d.buttonGap }]}>
         {loading ? (
-          <ActivityIndicator size="small" color={color} />
+          <View
+            style={{
+              width: d.buttonIcon,
+              height: d.buttonIcon,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <ActivityIndicator size="small" color={color} />
+          </View>
         ) : (
           Icon && <Icon size={d.buttonIcon} strokeWidth={1.8} color={color} />
         )}

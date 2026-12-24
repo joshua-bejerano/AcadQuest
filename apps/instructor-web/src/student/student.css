@@ -58,13 +58,14 @@
 }
 .studyGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--size-rowGap);
 }
 .studyTile,
 .studyCard {
   background: var(--paper);
   border: var(--edge);
-  border-radius: 20px;
-  padding: clamp(16px, 2vw, 28px);
+  border-radius: var(--size-cardRadius);
+  padding: clamp(var(--space-4), 2vw, var(--space-6));
 }
 .studyTile,
 .studyRow,
@@ -186,6 +187,45 @@
 .studyNumbers button {
   width: 44px;
   padding: 0;
+}
+.studyLoading {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  padding-top: var(--space-2);
+  color: var(--muted);
+}
+.studyLoadingCards,
+.studyLoadingRows {
+  display: grid;
+  gap: var(--size-rowGap);
+}
+.studyLoadingCards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.studyLoadingRows {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studyLoading i {
+  display: block;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--size-cardRadius);
+  background: var(--surface);
+}
+.studyLoadingCards i { height: clamp(112px, 16vw, 190px); }
+.studyLoadingRows i {
+  height: 52px;
+  border-radius: var(--size-controlRadius);
+}
+.studyLoading i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--paper) 65%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: loadingSweep 1.7s ease-in-out infinite;
 }
 @media (min-width: 860px) {
   .studyColumns,

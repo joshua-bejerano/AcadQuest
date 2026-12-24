@@ -32,6 +32,7 @@ import { LessonsPage } from "./pages/lessons/LessonsPage";
 import { StudentsPage } from "./pages/students/StudentsPage";
 import { AttendancePage } from "./pages/attendance/AttendancePage";
 import { Brand, Navigation } from "./layouts/Navigation";
+import { Loading } from "./layouts/Loading";
 import { reviewItems, attendanceTarget } from "../../../packages/shared/search";
 import {
   href,
@@ -524,22 +525,11 @@ export function Portal() {
       </main>
     );
   if (loading)
-    return (
-      <div className="loading" role="status">
-        Opening AcadQuest…
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="skeleton" />
-        ))}
-      </div>
-    );
+    return <Loading label="Opening AcadQuest…" />;
   if (student)
     return (
       <React.Suspense
-        fallback={
-          <div className="loading" role="status">
-            Opening your classes…
-          </div>
-        }
+        fallback={<Loading label="Opening your classes…" />}
       >
         <StudentPortal
           page={tab}

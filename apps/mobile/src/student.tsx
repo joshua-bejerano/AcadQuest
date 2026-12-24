@@ -1397,7 +1397,7 @@ export function StudentScreen({ page }: { page: Screen }) {
           {!!message && (
             <StatePanel error={message} retry={() => run(async () => {})} />
           )}
-          {loading ? <Skeleton /> : content()}
+          {loading ? <Skeleton label="Loading your classes…" /> : content()}
         </ScrollView>
       </SearchSurface>
     </SafeAreaView>

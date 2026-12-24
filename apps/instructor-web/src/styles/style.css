@@ -1942,6 +1942,87 @@ dialog .filters {
   gap: 16px;
   color: var(--muted);
 }
+.loadingScreen {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 6vw, 72px) var(--pad);
+  background: var(--canvas);
+}
+.loadingPanel {
+  width: min(100%, 520px);
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: clamp(20px, 5vw, 36px);
+  border: var(--edge);
+  border-radius: var(--size-cardRadius);
+  background: var(--paper);
+  box-shadow: var(--card-shadow);
+}
+.loadingPanel .brand { font-size: 20px; }
+.loadingPanel > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--size-detail);
+  font-weight: 500;
+}
+.loadingSignal {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--selected);
+}
+.loadingSignal span {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: loadingSpin 800ms linear infinite;
+}
+.loadingPreview {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  padding-top: 8px;
+}
+.loadingPreviewHead,
+.loadingPreviewCards,
+.loadingPreviewRows {
+  display: flex;
+  gap: 8px;
+}
+.loadingPreview i,
+.skeleton {
+  display: block;
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+  position: relative;
+}
+.loadingPreview i::after,
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--paper) 65%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: loadingSweep 1.7s ease-in-out infinite;
+}
+.loadingPreviewHead { flex-direction: column; }
+.loadingPreviewHead i:first-child { width: 42%; height: 16px; }
+.loadingPreviewHead i:last-child { width: 68%; height: 10px; }
+.loadingPreviewCards i { flex: 1; height: 54px; border-radius: 12px; }
+.loadingPreviewRows { flex-direction: column; }
+.loadingPreviewRows i { width: 100%; height: 12px; }
+.loadingPreviewRows i:nth-child(2) { width: 82%; }
+.loadingPreviewRows i:nth-child(3) { width: 91%; }
+@keyframes loadingSpin { to { transform: rotate(360deg); } }
+@keyframes loadingSweep { to { transform: translateX(100%); } }
 .illustration {
   width: 88px;
   height: 88px;
@@ -1949,10 +2030,9 @@ dialog .filters {
 }
 .skeleton {
   width: min(100%, 560px);
-  height: 52px;
-  border-radius: 12px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--surface);
-  animation: pulse 1.4s infinite alternate;
 }
 @keyframes enter {
   from {
