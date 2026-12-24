@@ -102,6 +102,12 @@ export async function verifyDocuments(
     await guest.goto(base + "/grades");
     await guest.waitForURL(/\/login/);
     for (const name of names) {
+      if (name === "Student dashboard") {
+        await page.goto(base + href(name));
+        await page.waitForURL(base + "/dashboard");
+        await page.getByRole("navigation",{name:"Instructor pages"}).waitFor();
+        continue;
+      }
       const info = infoPages.includes(name);
       const pub = name==="Verify email" || info || name === "Landing" || name === "Login";
       const p = pub ? guest : page;

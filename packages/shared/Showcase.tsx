@@ -20,14 +20,14 @@ const shadow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 32" pre
 export const duration = 24;
 export const assessmentDuration = 18;
 // End on the settled shots, before the original keyframes reset for a loop.
-export const showcaseEnd = { desktop: 21.5, phone: 20.8 } as const;
+export { showcaseEnd } from "./camera";
 // The quiz runs for 18 seconds on the normalized 24-unit timeline.
 const seconds = Array.from({ length: assessmentDuration }, (_, i) => 45 - i);
 const ticks = seconds.map((_, i): Frame => [
   (i * duration) / assessmentDuration,
   -i * 22,
 ]);
-export const easing = [0.42, 0, 0.22, 1] as const;
+export const easing = [0.38, 0, 0.32, 1] as const;
 // Timeline position, vertical travel, opacity, scale, horizontal travel, roll and yaw.
 export type Frame = [
   number,
@@ -51,6 +51,7 @@ export type LayerProps = {
   device?: boolean;
   hinge?: boolean;
   stepped?: boolean;
+  linear?: boolean;
   frames?: Frame[];
   children?: ReactNode;
 };
@@ -171,6 +172,7 @@ export function createShowcase({
             w={imac.bodyWidth}
             h={imac.totalHeight}
             overflow="visible"
+            linear
             frames={desktopCamera(
               portrait ? width : formLeft || width * 0.64,
               height,
@@ -192,11 +194,10 @@ export function createShowcase({
               w={imac.bodyWidth}
               h={imac.bodyHeight}
               frames={[
-                [0, 0, 1, 1, 0, 4],
-                [4.9, 0, 1, 1, 0, 1],
-                [12.4, 0, 1, 1, 0, 6],
-                [20.9, 0, 1, 1, 0, 2],
-                [24, 0, 1, 1, 0, 4],
+                [0, 0, 1, 1, 0, 2.5],
+                [13, 0, 1, 1, 0, 1],
+                [21.5, 0, 1, 1, 0, 1],
+                [24, 0, 1, 1, 0, 2.5],
               ]}
             >
               <Vector xml={imac.face} w={imac.bodyWidth} h={imac.bodyHeight} />
@@ -264,10 +265,10 @@ export function createShowcase({
       />
     );
     const next: Frame[] = [
-      [12, 12, 0, 0.94, 52],
+      [12, 12, 0, 0.99, 12],
       [12.58, 0],
       [19.65, 0],
-      [20.23, 10, 0, 0.94, 52],
+      [20.23, 10, 0, 0.99, 12],
     ];
     const quiz = () => (
       <>
@@ -315,8 +316,8 @@ export function createShowcase({
                 ? next
                 : [
                     [11.89, 0],
-                    [12.35, -6, 0, 0.96, -42],
-                    [19.87, -6, 0, 0.96, -42],
+                    [12.35, -6, 0, 0.99, -12],
+                    [19.87, -6, 0, 0.99, -12],
                     [20.32, 0],
                   ]
             }
@@ -398,10 +399,10 @@ export function createShowcase({
                     edge={c.line}
                     frames={
                       select
-                        ? [[6.05, 0], ...spring(6.27, 0.95, 1, 0.16)]
+                        ? [[6.05, 0], ...spring(6.27, 0.982, 1, 0.16)]
                         : fourth
                           ? [
-                              [12 + i * 0.09, 12, 0, 0.96],
+                              [12 + i * 0.09, 6, 0, 0.99],
                               [12.54 + i * 0.09, 0],
                             ]
                           : undefined
@@ -459,6 +460,7 @@ export function createShowcase({
       </>
     );
     const phone = assessmentCamera(width, height);
+    const shadowScale = phone[0][3] ?? 1;
     // Project the rail about the same origin as the glass, even in a close-up.
     const device = {
       x: -196,
@@ -467,23 +469,25 @@ export function createShowcase({
       h: 780,
       r: shellRadius,
       device: true,
+      linear: true,
     };
     return (
       <Box w={width} h={height} overflow="visible">
         <Box
-          x={width * 0.12}
-          y={height * 0.92}
-          w={width * 0.76}
-          h={height * 0.076}
-          frames={[
-            [0, 0, 0.52, 0.85, -width * 0.04],
-            [6, 0, 0.86],
-            [13, 0, 0.58, 0.91, width * 0.05],
-            [19, 0, 0.8],
-            [24, 0, 0.52, 0.85, -width * 0.04],
-          ]}
+          x={-shadowScale * 196}
+          y={height / 2 + shadowScale * 385}
+          w={shadowScale * 392}
+          h={shadowScale * 32}
+          linear
+          frames={phone.map(([time, y, , , x]) => [
+            time,
+            0,
+            0.74 + (y - height / 2) * 0.02,
+            1 + (y - height / 2) * 0.01,
+            x,
+          ])}
         >
-          <Vector xml={shadow} w={width * 0.76} h={height * 0.076} />
+          <Vector xml={shadow} w={shadowScale * 392} h={shadowScale * 32} />
         </Box>
         <Box {...device} frames={rearFrames(phone)} overflow="visible">
           {/* Shadow the metal shell, excluding the space around the side keys. */}

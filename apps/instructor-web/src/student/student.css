@@ -1,0 +1,248 @@
+.student .studyTools {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.student .studyTools .searchWrap {
+  flex: 1;
+  order: 0;
+  margin: 0 auto 0 0;
+  max-width: 560px;
+}
+.student .studyTools .search {
+  width: 100%;
+}
+.studyTools > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+}
+.student main,
+.studyTools {
+  overflow-wrap: anywhere;
+}
+.studyTitle > div {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.studyTitle select {
+  max-width: min(100%, 340px);
+}
+.student .segments {
+  flex-wrap: wrap;
+}
+.student
+  :is(.classLink, .studyRow, .studyTile, .studyTools > a, .studyLinks a) {
+  text-decoration: none;
+  color: var(--ink);
+}
+.student .classLink {
+  justify-items: stretch;
+}
+.student .classLink .frame {
+  aspect-ratio: 1.85;
+}
+.student .listings {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.studyGrid,
+.studyColumns,
+.studyAttempt,
+.studyStack,
+.studyCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  gap: 16px;
+}
+.studyGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.studyTile,
+.studyCard {
+  background: var(--paper);
+  border: var(--edge);
+  border-radius: 20px;
+  padding: clamp(16px, 2vw, 28px);
+}
+.studyTile,
+.studyRow,
+.studyNumbers,
+.studyLinks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.studyTile {
+  min-width: 0;
+  font-weight: 600;
+  padding-block: 16px;
+}
+.studyTile .art,
+.studyCard > .art {
+  width: 46px;
+  height: 46px;
+}
+.studyTile svg,
+.studyRow svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+}
+.student :is(.studyTile, .studyRow, .studyLinks a):hover,
+.studyRank[data-self="true"],
+.student .studyLinks a[aria-current],
+.student .studyNumbers button[data-saved="true"],
+.student .studyChoice[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--primary);
+}
+.studyCard :is(h2, h3, p) {
+  margin: 0;
+}
+.studyRow,
+.studyRank {
+  padding: 14px 10px;
+  border-radius: 12px;
+}
+.studyRow + .studyRow {
+  border-top: var(--rule);
+  margin-top: -12px;
+}
+.studyRow > span {
+  flex: 1;
+  min-width: 0;
+}
+.studyRow b {
+  max-width: 40%;
+  font-size: var(--size-detail);
+  text-align: right;
+  color: var(--primary);
+}
+.student main small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.studyCard progress {
+  width: 100%;
+  display: block;
+  height: 10px;
+  accent-color: var(--accent);
+}
+.studyCard label progress {
+  margin-top: 12px;
+}
+.studyText {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.studyBalance {
+  font-size: var(--size-section);
+  color: var(--primary);
+}
+.studyNumbers,
+.studyLinks {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.studyLinks a {
+  border-radius: 24px;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+.studyChoice {
+  justify-content: start;
+  text-align: left;
+  padding: 16px;
+  font-size: var(--size-body);
+}
+.studyChoice[aria-pressed="true"],
+.studyNumbers [aria-current] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.studyTime {
+  font-variant-numeric: tabular-nums;
+  background: var(--selected);
+  color: var(--primary);
+  padding: 8px 14px;
+  border-radius: 24px;
+}
+.studyCard video {
+  width: 100%;
+  max-height: 40svh;
+  border-radius: 16px;
+}
+.studyCard :is(input, textarea),
+.studyCard button {
+  min-width: 0;
+  max-width: 100%;
+}
+.studyCard textarea {
+  resize: vertical;
+}
+.studyNumbers button {
+  width: 44px;
+  padding: 0;
+}
+@media (min-width: 860px) {
+  .studyColumns,
+  .studyAttempt {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+  }
+  .studyAttempt {
+    grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .studyGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .studyTile {
+    flex-direction: column;
+    padding: 12px 8px;
+    gap: 6px;
+    font-size: var(--size-detail);
+  }
+  .studyTile svg {
+    display: none;
+  }
+  .student .studyTools {
+    gap: 4px;
+  }
+  .student .segments button {
+    padding-inline: 12px;
+  }
+  .studyRow {
+    padding-inline: 0;
+    gap: 8px;
+  }
+  .studyRow svg {
+    display: none;
+  }
+}
+
+.student a.primary {
+  text-decoration: none;
+}
+.student .studyTools .search input {
+  text-overflow: ellipsis;
+}
+@media (min-width: 1100px) {
+  .studyShortcuts {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .studyShortcuts .studyTile {
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px 8px;
+  }
+  .studyShortcuts .studyTile svg {
+    display: none;
+  }
+}

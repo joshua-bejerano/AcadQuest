@@ -4,7 +4,7 @@ Partial development build. Use fictional student data only. Tested locally with 
 
 ## Application structure
 
-The instructor website uses React and TypeScript. Each page link requests a new document from the server. React generates the HTML for that URL, and the browser loads the shared React interface. Use the web server for development and deployment. See [web hosting](docs/web-architecture.md#hosting).
+The website uses React and TypeScript. Students and instructors sign in on the same page. Verified students open `/student/dashboard` and instructors open `/dashboard`. Sign-in preserves authorized return paths. Each page link requests a new document from the server. React generates the HTML for that URL, and the browser loads the shared React interface. Use the web server for development and deployment. See [web hosting](docs/web-architecture.md#hosting).
 
 The React Native app uses five Expo Router tabs per role and role-protected detail routes with instant transitions in `apps/mobile/src/app`. Both clients save records through the same MongoDB API. The browser remembers the last classroom per instructor in local storage. The phone stores the classroom preference and rotating session credential in SecureStore. Saved records require an API connection to load.
 
@@ -12,11 +12,19 @@ The React Native app uses five Expo Router tabs per role and role-protected deta
 
 1. Create a [Render Blueprint](https://render.com/docs/blueprint-spec) from the repository root. The Dockerfile builds the web app and API with `npm run build`, includes LibreOffice Writer for DOCX previews and starts the compiled server on Render’s `PORT`. One service serves the portal, all deep links and `/api/v1` on the same HTTPS origin. No catch-all rewrite is needed.
 2. Supply `MONGO_URI` privately for a persistent MongoDB replica set or sharded cluster. Include a database name, grant the application read and write access to that database, allow the service’s outbound addresses and enable backups. MongoDB holds accounts, sessions, classes and new uploads. A Render disk is unnecessary. Keep the generated `JWT_SECRET` stable. For an existing installation preserve its secret and any legacy S3 settings.
-3. The default origin is `RENDER_EXTERNAL_URL`. For a custom domain set `WEB_ORIGIN` to the canonical HTTPS origin and use that address for sign-in. Leave `VITE_API_URL` unset. Confirm `/healthz` returns 200.
+3. The default origin is `RENDER_EXTERNAL_URL`. For a custom domain set `WEB_ORIGIN` to its canonical HTTPS origin. During a domain migration, `WEB_ORIGIN` can contain comma-separated exact origins, such as `https://acadquest.dpdns.org,https://acadquest-fq5h.onrender.com`; remove the old origin after migration. Leave `VITE_API_URL` unset for same-origin web/API requests. Confirm `/healthz` returns 200.
 4. Set server secrets `ADMIN_EMAIL` and `ADMIN_PASSWORD` together. Choose an unused email and a strong password of 10 or more characters, up to 72 bytes. Startup creates one protected administrator with full instructor capabilities and the same classroom ownership rules. It never converts another account or resets an existing password. Leave both unset for local first-instructor setup.
 5. Optionally set `VITE_IOS_DOWNLOAD_URL` to an HTTPS App Store, TestFlight or authorized distribution page and `VITE_ANDROID_DOWNLOAD_URL` to an HTTPS APK download or the published Google Play listing. Set the same public values in the Expo build environment and rebuild both clients. Each missing or invalid link shows Coming Soon under **AcadQuest on Mobile**. Direct IPA links are rejected.
 6. Set `EXPO_PUBLIC_API_URL` in the mobile production build environment to the public HTTPS origin without `/api/v1`. Rebuild both apps. Only public values belong in the client environment. See [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
 7. Before use, sign in, reload a protected route, upload a test lesson and confirm its document opens after a restart. Check both roles on mobile.
+
+## Email verification
+
+Create a [Resend API key](https://resend.com/api-keys) with sending access. Set `RESEND_API_KEY` and `EMAIL_FROM` in the server environment (root `.env` locally), then restart the API. For a test to the Resend account owner’s own inbox, use `EMAIL_FROM="AcadQuest <onboarding@resend.dev>"`. For students, use an address on a [verified domain](https://resend.com/domains). Keep these values out of Expo and Vite builds. Public student registration and first-instructor setup require mail delivery. If delivery fails during signup the server removes the pending registration so the user can retry.
+
+Set `WEB_ORIGIN` to the public HTTPS web origin or use Render’s default. It accepts comma-separated exact origins for a temporary migration allowlist. The optional `EMAIL_VERIFICATION_URL` must point to `/verify-email` on the primary origin. A localhost link only works on the machine hosting the web app. Disable provider click tracking so the token fragment reaches the browser intact.
+
+Each link works once and expires after 30 minutes. Students can request a replacement after one minute. Signing in with the original password reopens verification for pending registrations and older student accounts without a verification flag. Trusted operator-provisioned accounts are ready to use.
 
 ## Android distribution
 
@@ -27,7 +35,7 @@ See [Android builds and Google Play](docs/google-play/README.md) for APK and sig
 Run each service from the acadquest directory in a separate terminal. On a fresh checkout run `npm ci`, copy `.env.example` to `.env` and set MONGO_URI=mongodb://127.0.0.1:27019/acadquest?replicaSet=aq and JWT_SECRET set to the output of openssl rand -hex 48.
 
 1. Run `npm run db` for a development replica set on loopback, with data in .mongo. Keep port 27019 free. For a managed replica set, replace MONGO_URI and skip this process.
-2. For a new local database, start the API and website in steps 3 and 4, then select **Create instructor account**. Setup closes after the first instructor. Additional instructors can be provisioned from zsh by the operator. Choose a password of at least ten characters and at most 72 bytes.
+2. First-instructor setup requires a loopback browser, local API and local MongoDB. For a new local database, start the API and website in steps 3 and 4, then select **Create instructor account**. Setup closes after the first instructor. Additional instructors can be provisioned from zsh by the operator. Choose a password of at least ten characters and at most 72 bytes.
 
 ```sh
 read -rs 'PASSWORD?Instructor password '
@@ -37,7 +45,7 @@ unset PASSWORD
 
 3. Run `npm run api:dev` on port 4000 for local development. It restarts the API when server code changes. If you use `npm run api`, restart it manually after changes. Run only one API process on port 4000.
 4. Run `npm run web` and open http://localhost:5173. Sign in and create a class. Include subject, term, year and section in the name.
-5. Run `npm run mobile` and open the project in Expo Go on the same trusted Wi-Fi as your computer. The browser and the mobile WebView use the same PDF.js renderer. The API verifies the signed ticket against the current session, visibility and access period before sending the file. The app uses the Metro host on API port 4000. Allow local network access for Expo Go. Use test credentials over local HTTP. For tunnels, remote servers or release builds, set `EXPO_PUBLIC_API_URL` to the HTTPS API origin before starting or building. Sign in with an existing instructor account to manage classes. To enroll, register a student, enter the invite under Classes, refresh Students on web and approve, then refresh on mobile.
+5. Run `npm run mobile` and open the project in Expo Go on the same trusted Wi-Fi as your computer. The browser and the mobile WebView use the same PDF.js renderer. The API verifies the signed ticket against the current session, visibility and access period before sending the file. If a release URL is set in `apps/mobile/.env`, set `EXPO_PUBLIC_API_URL=` in `apps/mobile/.env.development.local` and restart Metro to use the local API on port 4000. Allow local network access for Expo Go. Use test credentials over local HTTP. For tunnels, remote servers or release builds, set `EXPO_PUBLIC_API_URL` to the HTTPS API origin before starting or building. Sign in with an existing instructor account to manage classes. To enroll, register a student, open the email link, sign in, enter the invite under Classes, refresh Students on web and approve, then refresh on mobile.
 
 Set WEB_ORIGIN and VITE_API_URL for alternate origins. Serve web and API on the same site over HTTPS with NODE_ENV=production for secure cookies. Never expose the development database.
 
@@ -75,4 +83,4 @@ Express exposes /api/v1/register, login, refresh, logout, rooms, rooms/{id}/{act
 
 Assessments use equal-weight single-answer questions and a percentage threshold. A third-place tie blocks finalization. Quizzes and exams share the same engine and can open on a schedule. Manual adjudication and disqualifications are missing. Vouchers record an instructor-entered privilege and expire after 30 days. Eligibility and application to specific course requirements still need enforcement.
 
-The clients use fetch, React state, CSS and React Native styles. Offline changes, push notifications, comprehensive audit coverage and security review remain unfinished. Quiz authoring uses a four-step editor. See the [Excel question template](docs/AcadQuest_Question_Import_Template.xlsx) and [interface verification](docs/redesign.md). Run npm run ui with Chrome installed for instructor browser tests. No production readiness claim.
+The clients use fetch, React state, CSS and React Native styles. Offline changes, push notifications, comprehensive audit coverage and security review remain unfinished. Quiz authoring uses a four-step editor. See the [Excel question template](docs/AcadQuest_Question_Import_Template.xlsx) and [interface verification](docs/redesign.md). Run npm run ui with Chrome installed for instructor browser tests. Run `npm run ui:student` for the student browser flow with captured mail and a temporary database. No production readiness claim.

@@ -29,7 +29,7 @@ export function Invitation({
   function svg() {
     const node = qr.current?.querySelector("svg");
     if (!node) throw Error("The QR code is not ready yet.");
-    return node.outerHTML;
+    return new XMLSerializer().serializeToString(node);
   }
 
   function download() {

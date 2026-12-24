@@ -865,7 +865,7 @@ main > .spread > div > small {
   .showcaseTrack::after {
     content: "";
     display: block;
-    height: clamp(620px, 115svh, 1200px);
+    height: clamp(560px, 120svh, 1350px);
   }
   .showcaseTrack > .authViewport,
   .showcaseTrack > .mobilePromo {
@@ -1084,18 +1084,7 @@ main > .spread > div > small {
 }
 @media (prefers-reduced-motion: no-preference) {
   .previewField > div {
-    transform: translateY(calc(13% * var(--depth, 0))) scale(1.3);
-  }
-  .previewContent {
-    transform: translateY(calc(2% - 4% * var(--depth, 0)));
-    opacity: calc(0.88 + 0.12 * var(--depth, 0));
-  }
-  .previewStageFull .previewContent {
-    transform: translateY(calc(4% * var(--depth, 0))) scale(calc(1 - var(--depth, 0) * 0.05));
-    opacity: calc(1 - 0.3 * var(--depth, 0));
-  }
-  .mobilePromo > div:last-child {
-    transform: translateY(calc(4px - 8px * var(--progress, 0)));
+    transform: translateY(calc(2% * var(--depth, 0))) scale(1.05);
   }
   .previewFrame {
     animation: var(--motion) var(--duration) var(--timing) both paused;
@@ -1147,9 +1136,13 @@ main.verification {
   background: var(--surface);
 }
 .verification .brand { justify-content: center; }
-.verificationBody { display: grid; gap: var(--space-4); }
+.verificationBody { overflow-wrap: anywhere; min-width: 0; display: grid; gap: var(--space-4); }
 .verificationBody p { color: var(--muted); margin: 0; }
 .verificationBody a.primary { text-decoration: none; }
+.verification .verificationBody form { margin-top: 0; gap: 12px; }
+.verificationBody label { border-radius: 12px; min-width: 0; }
+.verificationBody input { min-width: 0; }
+.verification article { min-width: 0; }
 .entry h1 {
   font-size: 25px;
   margin-bottom: 6px;

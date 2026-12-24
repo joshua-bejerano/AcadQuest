@@ -1,3 +1,4 @@
+import { captureMail } from "./mail.ts";
 import { mixedPdf, mixedWord } from "./pageFixtures.ts";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { randomUUID } from "node:crypto";
@@ -27,6 +28,52 @@ try {
   const { app, register } = await import("../apps/server/api.ts");
   const api = request(app);
   const password = process.env.AQ_SIM_PASSWORD || randomUUID();
+  const mail = captureMail();
+  const signup = { name: "Student", email: "signup@example.org", password };
+  const signUp = () => api.post("/api/v1/register");
+  const browser = (path: string) =>
+    api.post("/api/v1/" + path).set("Origin", process.env.WEB_ORIGIN!);
+  const discover = await browser("refresh/session").send({}).expect(200);
+  assert.equal(discover.body.instructorSetup, true);
+  const denied = await browser("instructor-setup")
+    .set("X-Forwarded-Host", "localhost")
+    .send({ checkOnly: true })
+    .expect(403);
+  assert.equal(denied.body.code, "SETUP_FORBIDDEN");
+  const forbidden = await signUp()
+    .set("Origin", "https://example.org")
+    .send(signup)
+    .expect(403);
+  assert.equal(forbidden.body.code, "ORIGIN_FORBIDDEN");
+  await signUp().type("form").send(signup).expect(415);
+  const badJSON = await signUp().type("json").send("{").expect(400);
+  assert.equal(badJSON.body.code, "INVALID_JSON");
+  const invalid = await signUp()
+    .send({ name: " ", email: "invalid", password: "short" })
+    .expect(400);
+  assert.deepEqual(invalid.body.fields.sort(), ["email", "name", "password"]);
+  const key = process.env.RESEND_API_KEY!;
+  delete process.env.RESEND_API_KEY;
+  const missing = await signUp().send(signup).expect(503);
+  assert.equal(missing.body.code, "EMAIL_NOT_CONFIGURED");
+  process.env.RESEND_API_KEY = key;
+  process.env.EMAIL_VERIFICATION_URL = "https://other.example.org/verify-email";
+  const wrongOrigin = await signUp().send(signup).expect(503);
+  assert.equal(wrongOrigin.body.code, "EMAIL_NOT_CONFIGURED");
+  delete process.env.EMAIL_VERIFICATION_URL;
+  mail.fail(true);
+  const failed = await signUp().send(signup).expect(503);
+  assert.equal(failed.body.code, "EMAIL_DELIVERY_FAILED");
+  assert.equal(
+    await mongoose.connection
+      .db!.collection("users")
+      .countDocuments({ email: signup.email }),
+    0,
+  );
+  mail.fail(false);
+  console.log(
+    "Setup discovery, denied origins, malformed fields, configuration errors and delivery rollback passed",
+  );
   async function login(name: string, teacher: boolean) {
     const input = {
       email: name + "@example.org",
@@ -284,6 +331,37 @@ try {
   await api.get(extraURL).expect(200);
   await s.post(filePath, { removeDocument: supplement, removeFile: true }, 400);
   const url = (await s.post(filePath)).body.url;
+  // Recheck verification for sessions and tickets issued before a status change.
+  const accounts = mongoose.connection.db!.collection("users");
+  const credentials = { email: "student@example.org", password };
+  const web = request.agent(app);
+  await web.post("/api/v1/login").send(credentials).expect(200);
+  const mobile = await api
+    .post("/api/v1/login")
+    .send({ ...credentials, mobile: true })
+    .expect(200);
+  await accounts.updateOne({ id: s.id }, { $unset: { emailVerified: "" } });
+  await s.get("rooms", 401);
+  await api.get(url).expect(401);
+  await api.post("/api/v1/login").send(credentials).expect(403);
+  await web
+    .post("/api/v1/refresh/session")
+    .set("Origin", process.env.WEB_ORIGIN)
+    .send({})
+    .expect(200, { authenticated: false });
+  await api
+    .post("/api/v1/refresh")
+    .send({ mobile: true, refresh: mobile.body.refresh })
+    .expect(401);
+  await api
+    .post("/api/v1/verification/resend")
+    .send({ email: credentials.email })
+    .expect(200);
+  const verified = await api
+    .post("/api/v1/verify-email")
+    .send({ token: mail.link(credentials.email).hash.slice(1) })
+    .expect(200);
+  assert.equal(verified.body.status, "verified");
   const pdfViewer = await api.get(url + "?viewer=pdfjs").expect(200);
   assert.match(
     pdfViewer.headers["content-security-policy"],

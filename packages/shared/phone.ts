@@ -9,8 +9,8 @@ export const shellRadius = 61;
 export const displayRadius = shellRadius - (width - 346) / 2;
 const depth = 5.64 * unit;
 export const displayHeight = (346 * 2736) / 1260;
-export const phonePitch = 4;
-export const perspective = 1400;
+export const phonePitch = 2;
+export const perspective = 1800;
 const radians = Math.PI / 180;
 
 // Project the rear plane separately so the exposed titanium rail changes

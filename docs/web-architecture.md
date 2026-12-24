@@ -2,11 +2,12 @@
 
 ## Document routes
 
-React generates a fresh document for each of 20 routes in document.ts. Vite builds the shared client and a manifest of hashed scripts and styles. The route map in `apps/instructor-web/src/routes/routes.ts` drives development, preview and production document selection. Each entry loads the shared React portal, horizontal navigation, toolbar and page components. Sign-in and landing share the campus layout. Navigation links and resource navigation request new documents. Search, filters, pagination and class selection use URL parameters where applicable. A fresh load resolves resource IDs against the signed-in instructor's records.
+React generates a fresh document for each route in document.ts. Vite builds the shared client and a manifest of hashed scripts and styles. The route map in `apps/instructor-web/src/routes/routes.ts` drives development, preview and production document selection. Each entry loads the shared React portal, horizontal navigation, toolbar and page components. Sign-in and landing share the campus layout. Navigation links and resource navigation request new documents. Search, filters, pagination and class selection use URL parameters where applicable. A fresh load resolves resource IDs against the signed-in account’s authorized records.
 
 | Area | Routes |
 | --- | --- |
-| Landing and login | `/`, `/login` |
+| Landing, login and verification | `/`, `/login`, `/verify-email` |
+| Student home and alerts | `/student/dashboard`, `/student/dashboard?view=alerts` |
 | Overview and classroom | `/dashboard`, `/classes`, `/classes/:id` |
 | Lessons and editor | `/lessons`, `/lessons/new`, `/lessons/:id/edit` |
 | Assessments, builder and results | `/assessments`, `/assessments/new`, `/assessments/:id/edit`, `/assessments/:id/results` |
@@ -16,7 +17,7 @@ React generates a fresh document for each of 20 routes in document.ts. Vite buil
 | Rewards and requests | `/rewards`, `/rewards/redemptions` |
 | Account and workspace preferences | `/settings` |
 
-The portal validates the HttpOnly cookie through `POST /api/v1/refresh/session` on document load. A valid session issues a short-lived in-memory access token without consuming another tab's refresh credential. The API checks the origin, session and instructor role. Mobile continues using its rotating refresh flow. Protected pages return guests to login. Instructor registration is limited to local first setup or operator provisioning.
+The portal validates the HttpOnly cookie through `POST /api/v1/refresh/session` on document load. A valid session issues a short-lived in-memory access token without consuming another tab's refresh credential. The API checks the origin, session and verification status. The portal uses the returned role to select the student or instructor workspace and validates return paths before redirecting. Instructor endpoints enforce the instructor role independently. Mobile continues using its rotating refresh flow. Protected pages return guests to login. Instructor registration is limited to local first setup or operator provisioning.
 
 MongoDB stores classes, work, grades, merit records, rewards and vouchers. The instructor workspace endpoint reads saved drafts and settings. Draft saves and settings updates check versions. Publishing validates ownership and writes the classroom and draft removal transactionally. Editors warn on unsaved navigation. A saved draft survives sign-out. Published assessments with attempts cannot be rewritten.
 

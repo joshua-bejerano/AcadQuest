@@ -26,7 +26,12 @@ import { rateLimit } from "express-rate-limit";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
-import {cooldown,digest,issueVerification,sendVerification} from "./verification.ts";
+import {
+  cooldown,
+  digest,
+  issueVerification,
+  verificationMailer,
+} from "./verification.ts";
 import { randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -38,17 +43,29 @@ import { attendancePdf, attendanceWorkbook } from "./attendance.ts";
 import type { Room } from "../../packages/shared/index.ts";
 const secret = z.string().min(32).parse(process.env.JWT_SECRET);
 const production = process.env.NODE_ENV === "production";
-const configuredOrigin =
-  process.env.WEB_ORIGIN || process.env.RENDER_EXTERNAL_URL;
-if (production && !configuredOrigin)
+const configuredOrigins = (
+  process.env.WEB_ORIGIN || process.env.RENDER_EXTERNAL_URL ||
+  "http://localhost:5173"
+)
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean)
+  .map((value) => new URL(value).origin);
+if (production && !configuredOrigins.length)
   throw Error("Set WEB_ORIGIN or RENDER_EXTERNAL_URL.");
-const origin = new URL(configuredOrigin || "http://localhost:5173").origin;
+const allowedOrigins = new Set(configuredOrigins);
+const origin = configuredOrigins[0];
+const isAllowedOrigin = (value: string | undefined) =>
+  !!value && allowedOrigins.has(value);
 if (
   production &&
-  !origin.startsWith("https://") &&
-  !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
+  [...allowedOrigins].some(
+    (value) =>
+      !value.startsWith("https://") &&
+      !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(value),
+  )
 )
-  throw Error("The production web origin must use HTTPS.");
+  throw Error("Production web origins must use HTTPS.");
 await mongoose.connect(z.string().parse(process.env.MONGO_URI), {
   ignoreUndefined: true,
 });
@@ -67,12 +84,29 @@ type User = {
   password: string;
   teacher: boolean;
   admin?: boolean;
-  // Existing and administrator-provisioned users predate email verification.
+  // Legacy instructors may predate verification. Students must explicitly verify.
   emailVerified?: boolean;
   verification?: ReturnType<typeof issueVerification>["verification"];
   deletionRequestedAt?: Date;
   appearance?: "system" | "light" | "dark";
 };
+function verified(user: User) {
+  return (
+    typeof user.teacher === "boolean" &&
+    (!user.admin || user.teacher) &&
+    (user.emailVerified === true ||
+      (user.teacher && user.emailVerified === undefined))
+  );
+}
+function retryDelay(user: User) {
+  return Math.max(
+    0,
+    Math.ceil(
+      ((user.verification?.resendAt.getTime() ?? 0) - Date.now()) / 1000,
+    ),
+  );
+}
+
 const users = () => mongoose.connection.db!.collection<User>("users"),
   rooms = () =>
     mongoose.connection.db!.collection<{ data: Room; rev: number }>("rooms"),
@@ -84,7 +118,10 @@ const users = () => mongoose.connection.db!.collection<User>("users"),
       end: Date;
     }>("sessions");
 await Promise.all([
-  users().createIndex({ "verification.hash":1 }, { unique:true, sparse:true }),
+  users().createIndex(
+    { "verification.hash": 1 },
+    { unique: true, sparse: true },
+  ),
   users().createIndex({ email: 1 }, { unique: true }),
   mongoose.connection
     .db!.collection("materials")
@@ -94,7 +131,7 @@ await Promise.all([
   sessions().createIndex({ end: 1 }, { expireAfterSeconds: 0 }),
 ]);
 const credentials = z.object({
-  email: z.email().toLowerCase(),
+  email: z.string().trim().toLowerCase().pipe(z.email()),
   password: z
     .string()
     .min(10)
@@ -170,31 +207,95 @@ export async function prepareAccount(
   };
 }
 // Trusted server provisioning only. Public registration always goes through enroll.
-export async function register(input:unknown,teacher=false) {
-  await insertAccount({...await prepareAccount(input,teacher),emailVerified:true},false);
-}
-async function insertAccount(account:User, firstOnly:boolean) {
-  const {teacher}=account;
-  const first = teacher && (await setupOpen());
-  check(
-    !firstOnly || first,
-    "Setup is closed. Sign in with the existing instructor account.",
+export async function register(input: unknown, teacher = false) {
+  await insertAccount(
+    { ...(await prepareAccount(input, teacher)), emailVerified: true },
+    false,
   );
+}
+async function insertAccount(account: User, firstOnly: boolean) {
+  const { teacher } = account;
+  const first = teacher && (await setupOpen());
+  if (firstOnly && !first) return false;
   await users().insertOne({
     ...(first ? { _id: setupId } : {}),
     ...account,
   });
+  return true;
 }
-const deliveryError = {error:"We couldn’t send the verification email. Please try again later."};
-async function enroll(input:unknown,teacher:boolean,res:express.Response) {
-  const account=await prepareAccount(input,teacher);
-  const {token,verification}=issueVerification();
-  await insertAccount({...account,emailVerified:false,verification},teacher);
-  if(!await sendVerification(account.email,token,origin)){
-    await users().deleteOne({id:account.id,emailVerified:false,"verification.hash":verification.hash});
+const setupClosed = {
+  code: "SETUP_CLOSED",
+  error: "Setup is closed. Sign in with the existing instructor account.",
+};
+const deliveryError = {
+  code: "EMAIL_DELIVERY_FAILED",
+  error: "We couldn’t send the verification email. Please try again later.",
+};
+const mailUnavailable = {
+  code: "EMAIL_NOT_CONFIGURED",
+  error:
+    "Verification email is not configured. Contact your school administrator.",
+};
+async function enroll(input: unknown, teacher: boolean, res: express.Response) {
+  const account = await prepareAccount(input, teacher);
+  const { token, verification } = issueVerification();
+  let existing = await users().findOne({ email: account.email });
+  const deliver = existing ? undefined : verificationMailer(origin);
+  if (!existing) {
+    if (!deliver) return res.status(503).json(mailUnavailable);
+    try {
+      if (
+        !(await insertAccount(
+          { ...account, emailVerified: false, verification },
+          teacher,
+        ))
+      )
+        return res.status(409).json(setupClosed);
+    } catch (error) {
+      if (
+        !(error instanceof mongoose.mongo.MongoServerError) ||
+        error.code !== 11000
+      )
+        throw error;
+      // A competing registration may have won the unique email index.
+      existing = await users().findOne({ email: account.email });
+      if (!existing && teacher) return res.status(409).json(setupClosed);
+      if (!existing) throw error;
+    }
+  }
+  if (existing) {
+    // Only the original registrant can resume. Never overwrite pending credentials.
+    if (
+      !teacher &&
+      !existing.teacher &&
+      !existing.deletionRequestedAt &&
+      !verified(existing) &&
+      (await bcrypt.compare(
+        credentials.parse(input).password,
+        existing.password,
+      ))
+    ) {
+      return res.json({
+        pending: true,
+        retryAfter: retryDelay(existing),
+        existing: true,
+      });
+    }
+    return res.status(409).json({
+      code: "EMAIL_REGISTERED",
+      error:
+        "This email is already registered. Sign in with your original password to continue or request verification.",
+    });
+  }
+  if (!deliver || !(await deliver(account.email, token))) {
+    await users().deleteOne({
+      id: account.id,
+      emailVerified: false,
+      "verification.hash": verification.hash,
+    });
     return res.status(503).json(deliveryError);
   }
-  res.status(teacher?201:200).json({pending:true,retryAfter:cooldown});
+  res.status(teacher ? 201 : 200).json({ pending: true, retryAfter: cooldown });
 }
 export const app = express(),
   api = express.Router();
@@ -203,6 +304,14 @@ const pdfjsRoot = dirname(
 );
 if (process.env.RENDER === "true") app.set("trust proxy", 1);
 app.use(helmet());
+// Only the invitation scanner needs to compile the bundled QR reader.
+app.get(
+  /^\/classes\/?$/,
+  helmet.contentSecurityPolicy({
+    directives: { "script-src": ["'self'", "'wasm-unsafe-eval'"] },
+  }),
+);
+
 app.get("/healthz", async (_req, res) => {
   res.set("Cache-Control", "no-store");
   if (mongoose.connection.readyState !== 1) return res.sendStatus(503);
@@ -214,7 +323,15 @@ app.get("/healthz", async (_req, res) => {
   }
 });
 api.use(
-  cors({ origin, credentials: true, exposedHeaders: ["X-Academic-Zone"] }),
+  cors({
+    origin: (requestOrigin, callback) =>
+      callback(
+        null,
+        isAllowedOrigin(requestOrigin) ? requestOrigin : false,
+      ),
+    credentials: true,
+    exposedHeaders: ["X-Academic-Zone"],
+  }),
   (_req, res, next) => {
     res.set("X-Academic-Zone", academicZone);
     res.set("Cache-Control", "no-store");
@@ -242,11 +359,18 @@ api.use(
         req.query.inline === "1" ||
         req.query.view === "html");
     const crossOriginRead = pdfjsAsset || ticketedDocument;
-    if (req.headers.origin && req.headers.origin !== origin && !crossOriginRead)
-      return res.sendStatus(403);
     if (
       req.headers.origin &&
-      req.headers.origin !== origin &&
+      !isAllowedOrigin(req.headers.origin) &&
+      !crossOriginRead
+    )
+      return res.status(403).json({
+        code: "ORIGIN_FORBIDDEN",
+        error: "This web origin is not authorized. Check WEB_ORIGIN.",
+      });
+    if (
+      req.headers.origin &&
+      !isAllowedOrigin(req.headers.origin) &&
       crossOriginRead
     ) {
       res.set("Access-Control-Allow-Origin", "*");
@@ -275,6 +399,24 @@ for (const directory of ["cmaps", "standard_fonts"] as const) {
     }),
   );
 }
+// The session discovery response and the write endpoint share the same policy.
+function localSetup(req: express.Request) {
+  const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
+  return !(
+    production ||
+    !/^mongodb:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(
+      process.env.MONGO_URI || "",
+    ) ||
+    !loopback.includes(req.socket.remoteAddress || "") ||
+    !["localhost", "127.0.0.1"].includes(req.hostname) ||
+    !/^http:\/\/(localhost|127\.0\.0\.1):[0-9]+$/.test(origin) ||
+    req.headers.origin !== origin ||
+    !req.is("application/json") ||
+    Object.keys(req.headers).some(
+      (k) => k === "forwarded" || k.startsWith("x-forwarded-"),
+    )
+  );
+}
 // Only a local development browser and local database may bootstrap the portal.
 api.post(
   "/instructor-setup",
@@ -284,62 +426,117 @@ api.post(
     skip: (req) => req.body?.checkOnly === true,
   }),
   async (req, res) => {
-    const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
-    if (
-      process.env.NODE_ENV === "production" ||
-      !/^mongodb:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(
-        process.env.MONGO_URI || "",
-      ) ||
-      !loopback.includes(req.socket.remoteAddress || "") ||
-      !["localhost", "127.0.0.1"].includes(req.hostname) ||
-      !/^http:\/\/(localhost|127\.0\.0\.1):[0-9]+$/.test(origin) ||
-      req.headers.origin !== origin ||
-      !req.is("application/json") ||
-      Object.keys(req.headers).some(
-        (k) => k === "forwarded" || k.startsWith("x-forwarded-"),
-      )
-    )
-      return res.sendStatus(403);
+    if (!localSetup(req))
+      return res.status(403).json({
+        code: "SETUP_FORBIDDEN",
+        error:
+          "First-instructor setup requires a local development browser and a local database.",
+      });
     res.set("Cache-Control", "no-store");
     if (req.body?.checkOnly === true)
       return res.json({ available: await setupOpen() });
-    await enroll(req.body,true,res);
+    if (!(await setupOpen())) return res.status(409).json(setupClosed);
+    await enroll(req.body, true, res);
   },
 );
-const mailLimit = rateLimit({limit:15, windowMs:15*60_000,message:{error:"Too many requests. Please try again later."}});
-api.post("/register", mailLimit, async (req,res)=>{await enroll(req.body,false,res);});
-api.post("/verification/resend", mailLimit, async (req,res)=>{
-  const email=credentials.shape.email.parse(req.body?.email);
-  const {token,verification}=issueVerification();
-  const pending = {email,emailVerified:false, deletionRequestedAt:{$exists:false}};
+const mailLimit = rateLimit({
+  limit: 15,
+  windowMs: 15 * 60_000,
+  message: { error: "Too many requests. Please try again later." },
+});
+api.post("/register", mailLimit, async (req, res) => {
+  if (!req.is("application/json"))
+    return res
+      .status(415)
+      .json({
+        code: "JSON_REQUIRED",
+        error: "Send account details as application/json.",
+      });
+  await enroll(req.body, false, res);
+});
+api.post("/verification/resend", mailLimit, async (req, res) => {
+  const { email } = credentials.pick({ email: true }).parse(req.body);
+  const deliver = verificationMailer(origin);
+  if (!deliver) return res.status(503).json(mailUnavailable);
+  const { token, verification } = issueVerification();
+  const pending = {
+    email,
+    deletionRequestedAt: { $exists: false },
+    $or: [
+      { emailVerified: false },
+      { teacher: false, emailVerified: { $exists: false } },
+    ],
+  };
   // A single conditional write reserves the cooldown even across server instances.
-  const previous=await users().findOneAndUpdate({...pending,"verification.resendAt":{$lte:new Date()}},
-    {$set:{verification}},{returnDocument:"before",projection:{id:1,verification:1}});
-  if(!previous){
-    const current=await users().findOne(pending,{projection:{verification:1}});
-    if(current?.verification){
-      const retryAfter=Math.max(1,Math.ceil((current.verification.resendAt.getTime()-Date.now())/1000));
-      res.set("Retry-After",String(retryAfter));
-      return res.status(429).json({error:"Please wait before requesting another link.", retryAfter});
+  const previous = await users().findOneAndUpdate(
+    {
+      ...pending,
+      $and: [
+        {
+          $or: [
+            { "verification.resendAt": { $lte: new Date() } },
+            { verification: { $exists: false } },
+          ],
+        },
+      ],
+    },
+    { $set: { verification, emailVerified: false } },
+    { returnDocument: "before", projection: { id: 1, verification: 1 } },
+  );
+  if (!previous) {
+    const current = await users().findOne(pending, {
+      projection: { verification: 1 },
+    });
+    if (current?.verification) {
+      const retryAfter = Math.max(1, retryDelay(current));
+      res.set("Retry-After", String(retryAfter));
+      return res.status(429).json({
+        error: "Please wait before requesting another link.",
+        retryAfter,
+      });
     }
-  }else if(!await sendVerification(email,token,origin)){
-    await users().updateOne({id:previous.id,"verification.hash":verification.hash},
-      {$set:{verification:previous.verification}});
+  } else if (!(await deliver(email, token))) {
+    await users().updateOne(
+      { id: previous.id, "verification.hash": verification.hash },
+      previous.verification
+        ? { $set: { verification: previous.verification } }
+        : { $unset: { verification: "" } },
+    );
     return res.status(503).json(deliveryError);
   }
-  res.json({retryAfter:cooldown});
+  res.json({ retryAfter: cooldown });
 });
-api.post("/verify-email", rateLimit({limit:40,windowMs:60000,message:{error:"Please try again in a minute."}}), async(req,res)=>{
-  const token=req.body?.token;
-  if(typeof token!=="string" || !/^[a-f0-9]{64}$/.test(token))return res.json({status:"invalid"});
-  const filter={emailVerified:false,"verification.hash":digest(token),deletionRequestedAt:{$exists:false}};
-  const now=new Date();
-  const verified=await users().findOneAndUpdate({...filter,"verification.expires":{$gt:now}},
-    {$set:{emailVerified:true},$unset:{verification:""}},{projection:{teacher:1}});
-  if(verified)return res.json({status:"verified",teacher:verified.teacher});
-  const expired=await users().findOne({...filter,"verification.expires":{$lte:now}},{projection:{_id:1}});
-  res.json({status:expired?"expired":"invalid"});
-});
+api.post(
+  "/verify-email",
+  rateLimit({
+    limit: 40,
+    windowMs: 60000,
+    message: { error: "Please try again in a minute." },
+  }),
+  async (req, res) => {
+    const token = req.body?.token;
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+      return res.json({ status: "invalid" });
+    const filter = {
+      emailVerified: false,
+      "verification.hash": digest(token),
+      deletionRequestedAt: { $exists: false },
+    };
+    const now = new Date();
+    const verified = await users().findOneAndUpdate(
+      { ...filter, "verification.expires": { $gt: now } },
+      { $set: { emailVerified: true }, $unset: { verification: "" } },
+      { projection: { teacher: 1 } },
+    );
+    if (verified)
+      return res.json({ status: "verified", teacher: verified.teacher });
+    const expired = await users().findOne(
+      { ...filter, "verification.expires": { $lte: now } },
+      { projection: { _id: 1 } },
+    );
+    res.json({ status: expired ? "expired" : "invalid" });
+  },
+);
 // Revalidate the session and current access before delivering a signed download.
 api.get("/material/:ticket", async (req, res) => {
   let access: jwt.JwtPayload;
@@ -355,6 +552,9 @@ api.get("/material/:ticket", async (req, res) => {
     end: { $gt: new Date() },
   });
   check(session);
+  const viewer = await users().findOne({ id: session.user });
+  if (!viewer || !verified(viewer) || viewer.deletionRequestedAt)
+    return res.sendStatus(401);
   const row = await rooms().findOne({ "data.id": access.room });
   check(row);
   const item = materialTarget(
@@ -460,7 +660,7 @@ api.post("/account/delete-by-email", deletionLimit, async (req, res) => {
 });
 api.post("/refresh/session", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  if (req.headers.origin !== origin || !req.is("application/json"))
+  if (!isAllowedOrigin(req.headers.origin) || !req.is("application/json"))
     return res.sendStatus(403);
   const token = req.headers.cookie?.match(/(?:^|; )refresh=([a-f0-9]+)/)?.[1];
   const session =
@@ -469,15 +669,19 @@ api.post("/refresh/session", async (req, res) => {
       hash: digest(token),
       end: { $gt: new Date() },
     }));
-  if (!session) return res.json({ authenticated: false });
-  const user = await users().findOne({ id: session.user, teacher: true });
-  if (!user || user.emailVerified===false || user.deletionRequestedAt)
+  if (!session)
+    return res.json({
+      authenticated: false,
+      ...(localSetup(req) && { instructorSetup: await setupOpen() }),
+    });
+  const user = await users().findOne({ id: session.user });
+  if (!user || !verified(user) || user.deletionRequestedAt)
     return res.json({ authenticated: false });
   res.json({
     authenticated: true,
     id: user.id,
     name: user.name,
-    teacher: true,
+    teacher: user.teacher,
     admin: user.admin,
     appearance: user.appearance ?? "system",
     token: jwt.sign({ sid: session.sid }, secret, { expiresIn: "15m" }),
@@ -494,46 +698,58 @@ api.post(
     if (
       req.path === "/refresh" &&
       req.headers.cookie?.includes("refresh=") &&
-      req.headers.origin !== origin
+      !isAllowedOrigin(req.headers.origin)
     )
       return res.sendStatus(403);
     let user: string;
     if (req.path === "/login") {
       const b = credentials.parse(req.body),
         u = await users().findOne({ email: b.email });
-      check(
-        u &&
-          !u.deletionRequestedAt &&
-          (await bcrypt.compare(b.password, u.password)),
-        "Invalid credentials",
-      );
-      if(u.emailVerified===false) return res.status(403).json({
-        code:"EMAIL_UNVERIFIED", error:"Verify your email before signing in.",
-        retryAfter: Math.max(0,Math.ceil(((u.verification?.resendAt.getTime()??0)-Date.now())/1000))
-      });
+      if (
+        !u ||
+        u.deletionRequestedAt ||
+        !(await bcrypt.compare(b.password, u.password))
+      )
+        return res
+          .status(401)
+          .json({
+            code: "INVALID_CREDENTIALS",
+            error: "Invalid email or password.",
+          });
+      if (!verified(u))
+        return res.status(403).json({
+          code: "EMAIL_UNVERIFIED",
+          error: "Verify your email before signing in.",
+          retryAfter: retryDelay(u),
+        });
       user = u.id;
       await sessions().insertOne({ sid, user, hash, end });
     } else {
       const old =
         req.headers.cookie?.match(/(?:^|; )refresh=([a-f0-9]+)/)?.[1] ??
-        z.string().parse(req.body.refresh);
+        z.string().parse(req.body?.refresh);
       const s = await sessions().findOneAndUpdate(
         { hash: digest(old), end: { $gt: new Date() } },
         { $set: { sid, hash, end } },
       );
-      check(s, "Sign in again");
+      if (!s)
+        return res
+          .status(401)
+          .json({ code: "SESSION_EXPIRED", error: "Sign in again" });
       user = s.user;
     }
     const u = await users().findOne({ id: user });
-    if (!u || u.emailVerified===false || u.deletionRequestedAt) {
+    if (!u || !verified(u) || u.deletionRequestedAt) {
       await sessions().deleteOne({ sid });
-      throw new Invalid("Sign in again");
+      return res
+        .status(401)
+        .json({ code: "SESSION_EXPIRED", error: "Sign in again" });
     }
     const mobile = !req.headers.origin && req.body.mobile === true;
     if (!mobile)
       res.cookie("refresh", refresh, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: production,
         sameSite: "strict",
         expires: end,
         path: "/api/v1/refresh",
@@ -565,7 +781,11 @@ api.use(async (req, res, next) => {
   const s = await sessions().findOne({ sid, end: { $gt: new Date() } });
   if (!s) return res.sendStatus(401);
   res.locals.user = await users().findOne({ id: s.user });
-  if (!res.locals.user || res.locals.user.emailVerified===false || res.locals.user.deletionRequestedAt)
+  if (
+    !res.locals.user ||
+    !verified(res.locals.user) ||
+    res.locals.user.deletionRequestedAt
+  )
     return res.sendStatus(401);
   res.locals.sid = sid;
   next();
@@ -985,7 +1205,43 @@ export async function sweep() {
         { $set: { data: row.data }, $inc: { rev: 1 } },
       );
 }
-app.use(((e, _req, res, _next) => {
+app.use(((e, _req, res, next) => {
+  // A cancelled download may already have written its response.
+  if (res.headersSent) return next(e);
+  if (e.type === "entity.parse.failed")
+    return res
+      .status(400)
+      .json({ code: "INVALID_JSON", error: "Send a valid JSON request body." });
+  if (
+    e instanceof z.ZodError &&
+    [
+      "/api/v1/register",
+      "/api/v1/instructor-setup",
+      "/api/v1/login",
+      "/api/v1/verification/resend",
+    ].includes(_req.path)
+  ) {
+    const messages: Record<string, string> = {
+      name: "Enter your full name (up to 100 characters).",
+      email: "Enter a valid email address.",
+      password:
+        "Use at least 10 characters and no more than 72 bytes for your password.",
+    };
+    const fields = [
+      ...new Set(
+        e.issues
+          .map((issue) => String(issue.path[0]))
+          .filter((field) => Object.hasOwn(messages, field)),
+      ),
+    ];
+    return res.status(400).json({
+      code: "INVALID_CREDENTIAL_FIELDS",
+      fields,
+      error:
+        fields.map((field) => messages[field]).join(" ") ||
+        "Send your account details as JSON.",
+    });
+  }
   if (e.code === 11000 && _req.originalUrl.startsWith("/api/v1/banks"))
     return res.status(400).json({
       error:
@@ -1006,6 +1262,19 @@ app.use(((e, _req, res, _next) => {
           ? e.message
           : "Check your details or existing account",
     });
+  if (
+    e instanceof mongoose.mongo.MongoNetworkError ||
+    e instanceof mongoose.mongo.MongoServerSelectionError
+  ) {
+    console.error("[database]", e.name);
+    return res
+      .status(503)
+      .json({
+        code: "DATABASE_UNAVAILABLE",
+        error:
+          "The database is temporarily unavailable. Please try again later.",
+      });
+  }
   console.error(e.name);
   res.status(500).json({ error: "Service unavailable" });
 }) as express.ErrorRequestHandler);

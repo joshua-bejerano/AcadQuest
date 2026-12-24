@@ -2,7 +2,12 @@ import { send } from "./uploads.ts";
 import { setAcademicZone } from "./access.ts";
 import type { Room } from "./index.ts";
 export class VerificationRequired extends Error {
-  constructor(message:string,readonly retryAfter:number){super(message);}
+  constructor(
+    message: string,
+    readonly retryAfter: number,
+  ) {
+    super(message);
+  }
 }
 type Session = {
   token: string;
@@ -21,6 +26,19 @@ export function client(
   },
 ) {
   let session: Session | undefined;
+  let instructorSetup = false;
+  function validateSession(value: Session) {
+    if (
+      !value?.id ||
+      !value.token ||
+      typeof value.teacher !== "boolean" ||
+      (value.admin && !value.teacher) ||
+      (storage && !value.refresh)
+    )
+      throw Error(
+        "Invalid account response. Check the API version and sign in again.",
+      );
+  }
   let refreshing: Promise<Session> | undefined;
   async function call(
     path: string,
@@ -80,13 +98,47 @@ export function client(
           ". Restart the API with the latest code.",
       );
     }
-    if (!response.ok && (value?.code==="EMAIL_UNVERIFIED" || (path==="verification/resend" && value?.retryAfter)))
-      throw new VerificationRequired(value.error,value.retryAfter);
+    if (
+      !response.ok &&
+      (value?.code === "EMAIL_UNVERIFIED" ||
+        (path === "verification/resend" && value?.retryAfter))
+    )
+      throw new VerificationRequired(value.error, value.retryAfter);
+    if (
+      response.status === 401 &&
+      path === "refresh" &&
+      storage &&
+      requested === session
+    )
+      await forgetSession();
+    if (
+      response.status === 404 &&
+      !value?.error &&
+      [
+        "register",
+        "login",
+        "refresh",
+        "refresh/session",
+        "verification/resend",
+        "verify-email",
+      ].includes(path)
+    )
+      throw Error(
+        "Authentication endpoint unavailable. Check the API URL and deploy the latest server.",
+      );
     if (!response.ok)
       throw Error(value?.error || "Unable to connect. Try again.");
     if (value === null)
       throw Error(
         "The response was interrupted. Refresh to check your changes.",
+      );
+    if (
+      (path === "register" ||
+        (path === "instructor-setup" && !(data && "checkOnly" in data))) &&
+      value.pending !== true
+    )
+      throw Error(
+        "The server did not confirm pending verification. Check the API version before trying again.",
       );
     if (path.startsWith("files/") && value.url?.startsWith("/api/v1/material/"))
       value.url = url + value.url;
@@ -94,11 +146,17 @@ export function client(
   }
   async function restore() {
     const result = await call("refresh/session", {}, false);
-    if (!result.authenticated) {
+    instructorSetup =
+      result.authenticated === false && result.instructorSetup === true;
+    if (result.authenticated === false) {
       session = undefined;
       return false;
     }
-    if (session && session.id !== result.id)
+    validateSession(result);
+    if (
+      session &&
+      (session.id !== result.id || session.teacher !== result.teacher)
+    )
       throw Error("Account changed. Reload this page.");
     session = result;
     return true;
@@ -106,15 +164,24 @@ export function client(
   async function login(data?: object) {
     const next: Session = await call(
       data ? "login" : "refresh",
-      { ...data, mobile: !!storage, refresh: await storage?.get() },
+      {
+        ...data,
+        mobile: !!storage,
+        refresh: data ? undefined : await storage?.get(),
+      },
       false,
     );
-    session = next;
-    if (storage) await storage.set(next.refresh!);
-    if (!storage && !next.teacher) {
-      await logout();
-      throw Error("Use the correct portal for your role");
+    validateSession(next);
+    if (
+      !data &&
+      session &&
+      (next.id !== session.id || next.teacher !== session.teacher)
+    ) {
+      await forgetSession();
+      throw Error("Account changed. Sign in again.");
     }
+    if (storage) await storage.set(next.refresh!);
+    session = next;
     return next;
   }
   async function forgetSession() {
@@ -139,7 +206,14 @@ export function client(
     restore,
     logout,
     deleteAccount,
-    isAuthenticated:()=>!!session,
+    profile: () =>
+      session && {
+        id: session.id,
+        name: session.name,
+        appearance: session.appearance ?? "system",
+      },
+    canSetup: () => instructorSetup,
+    isAuthenticated: () => !!session,
     isTeacher: () => !!session?.teacher,
     rooms: (): Promise<Room[]> => call("rooms"),
   };

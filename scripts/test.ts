@@ -98,7 +98,7 @@ try {
   await api
     .post("/api/v1/register")
     .send({ email, password, name: "Duplicate" })
-    .expect(400);
+    .expect(409);
   const login = await api
     .post("/api/v1/login")
     .send({ email, password, mobile: true })
@@ -204,7 +204,7 @@ try {
       password: securityAccount.password,
       mobile: true,
     })
-    .expect(400);
+    .expect(401);
   await api
     .post("/api/v1/login")
     .send({

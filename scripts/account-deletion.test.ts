@@ -73,7 +73,7 @@ try {
     .send({ ...instructor, confirm: true })
     .expect(202, { pending: true });
   await roster(teacher.token).expect(401);
-  await login(instructor).expect(400);
+  await login(instructor).expect(401);
   await assert.rejects(
     deleteAccount({ pendingId: teacher.id, successorId: learner.id }),
   );

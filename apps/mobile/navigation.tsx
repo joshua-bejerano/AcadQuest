@@ -45,7 +45,7 @@ const student = ["Home", ...links, "Profile"] as const;
 const teaching = ["Dashboard", ...links, "Profile"] as const;
 function NavArt({
   name,
-  size = sizes.navCompactIcon,
+  size = sizes.tabIcon,
 }: {
   name: string;
   size?: number;
@@ -184,9 +184,6 @@ export function NavigationFrame({
   const [opaque, transparency] = useState(ios);
   const [width, measure] = useState(0);
   const position = useRef(new Animated.Value(Math.max(index, 0))).current;
-  const [fills] = useState(() =>
-    items.map((_, i) => new Animated.Value(Number(i === index))),
-  );
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(motion);
     if (ios)
@@ -202,17 +199,6 @@ export function NavigationFrame({
   }, []);
   React.useLayoutEffect(() => {
     if (index < 0) return;
-    // Jumping across tabs should never light up intermediate icons.
-    fills.forEach((value, i) => {
-      const toValue = Number(i === index);
-      if (reduced) value.setValue(toValue);
-      else
-        Animated.timing(value, {
-          toValue,
-          duration: 180,
-          useNativeDriver: true,
-        }).start();
-    });
     if (reduced) position.setValue(index);
     else
       Animated.spring(position, {
@@ -223,7 +209,7 @@ export function NavigationFrame({
         overshootClamping: true,
         useNativeDriver: true,
       }).start();
-  }, [index, reduced, position, fills]);
+  }, [index, reduced, position]);
   const cell = width / items.length;
   return (
     <NavigationGuard.Provider value={guard}>
@@ -268,6 +254,7 @@ export function NavigationFrame({
                         s.indicator,
                         {
                           width: cell,
+                          opacity: index < 0 ? 0 : 1,
                           backgroundColor: c.selected,
                           borderColor: c.border,
                           transform: [
@@ -278,7 +265,6 @@ export function NavigationFrame({
                     />
                     {items.map((name, i) => {
                       const active = i === index;
-                      const fill = fills[i];
                       const group =
                         name === "Home" ||
                         name === "Dashboard" ||
@@ -310,22 +296,6 @@ export function NavigationFrame({
                           ]}
                         >
                           <NavArt name={name} />
-                          <Animated.Text
-                            numberOfLines={1}
-                            adjustsFontSizeToFit
-                            maxFontSizeMultiplier={1.2}
-                            style={[
-                              s.label,
-                              {
-                                color: fill.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: [c.muted, c.primary],
-                                }),
-                              },
-                            ]}
-                          >
-                            {name}
-                          </Animated.Text>
                         </Pressable>
                       );
                     })}
@@ -396,7 +366,8 @@ const s = StyleSheet.create({
   row: { flex: 1, flexDirection: "row" },
   indicator: {
     position: "absolute",
-    height: 52,
+    top: 0,
+    bottom: 0,
     borderRadius: 26,
     borderWidth: 0.75,
   },
@@ -406,12 +377,5 @@ const s = StyleSheet.create({
     borderRadius: 26,
     alignItems: "center",
     justifyContent: "center",
-    gap: sizes.navGap,
-  },
-  label: {
-    fontSize: 10.5,
-    fontFamily: "Figtree_600SemiBold",
-    textAlign: "center",
-    width: "100%",
   },
 });

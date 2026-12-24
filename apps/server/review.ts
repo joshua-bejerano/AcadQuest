@@ -61,7 +61,9 @@ export async function provisionReviewAccounts() {
         { session },
       ),
     );
-    await users.insertMany([instructor, student], { session });
+    await users.insertMany([instructor, { ...student, emailVerified: true }], {
+      session,
+    });
     await db.collection("rooms").insertOne({ data, rev: 0 }, { session });
   });
 }

@@ -46,9 +46,11 @@ export function Credentials() {
   function authIssue(key: string) {
     return credentialIssue(key.toLowerCase(), fields[key] || "");
   }
+  const [formTop, measureForm] = useState(0);
   const [activeField, focusField] = useState("");
   return (
     <Welcome
+      formOffset={activeField || verification.email ? formTop : undefined}
       header={
         <View
           style={[
@@ -104,6 +106,7 @@ export function Credentials() {
       >
         <DeviceStage mode="login" />
         <View
+          onLayout={(event) => measureForm(event.nativeEvent.layout.y)}
           style={{
             width: "100%",
             maxWidth: 520,
@@ -121,7 +124,7 @@ export function Credentials() {
         >
           {verification.email ? <>
             <Text accessibilityRole="header" style={s.title}>Check your email</Text>
-            <Text style={s.body}>Open the verification link sent to {verification.email}, then return here to sign in.</Text>
+            <Text style={s.body}>Use the latest verification link for {verification.email}, then return here to sign in.</Text>
             <Text style={s.note}>Check your spam folder if it hasn’t arrived.</Text>
             {!!verification.notice && <Text accessibilityRole="alert" style={s.note}>{verification.notice}</Text>}
             <Button primary label="Back to sign in" disabled={verification.sending} onPress={verification.back}/>
@@ -141,7 +144,7 @@ export function Credentials() {
             ]}
           >
             {signup
-              ? "Use at least 10 characters for your password."
+              ? "Use at least 10 characters for your password. We’ll email you a link to finish registration."
               : "Sign in to continue to AcadQuest."}
           </Text>
           <View style={{ gap: 12 }}>

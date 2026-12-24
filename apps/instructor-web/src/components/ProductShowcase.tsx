@@ -4,7 +4,8 @@ import {
   Backdrop,
   createShowcase,
   duration,
-  assessmentDuration,showcaseEnd,
+  assessmentDuration,
+  showcaseEnd,
   easing,
   type Frame,
   type LayerProps,
@@ -47,6 +48,7 @@ function Box({
   device,
   hinge,
   stepped,
+  linear,
   frames,
   children,
 }: LayerProps) {
@@ -82,7 +84,11 @@ function Box({
           ...(frames ? pose(frames[0], device, hinge) : {}),
           transformOrigin: hinge ? "50% 73%" : undefined,
           "--motion": name,
-          ...(stepped ? { "--timing": "steps(1,end)" } : {}),
+          ...(stepped
+            ? { "--timing": "steps(1,end)" }
+            : linear
+              ? { "--timing": "linear" }
+              : {}),
         } as React.CSSProperties
       }
     >
@@ -178,7 +184,9 @@ export function ProductShowcase({
     const track = node.closest<HTMLElement>(".showcaseTrack")!;
     const pinned = track.firstElementChild as HTMLElement;
     const container = node.closest<HTMLElement>(".welcome")!;
-    let distance=1, pinTop=0, last=-1;
+    let distance = 1,
+      pinTop = 0,
+      last = -1;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let visible = false;
@@ -189,15 +197,21 @@ export function ProductShowcase({
       if (fullScreen)
         container.toggleAttribute("data-scrolled", window.scrollY > 8);
       if (!visible || reduce.matches) return;
-      const progress = Math.min(1,Math.max(0,(pinTop-track.getBoundingClientRect().top)/distance));
-      if(last===progress)return;
-      last=progress;
-      const end=fullScreen ? showcaseEnd.desktop : showcaseEnd.phone;
-      const time=progress*end*1000*(fullScreen?1:assessmentDuration/duration);
+      const progress = Math.min(
+        1,
+        Math.max(0, (pinTop - track.getBoundingClientRect().top) / distance),
+      );
+      if (last === progress) return;
+      last = progress;
+      const end = fullScreen ? showcaseEnd.desktop : showcaseEnd.phone;
+      const time =
+        Math.min(1, progress / 0.94) *
+        end *
+        1000 *
+        (fullScreen ? 1 : assessmentDuration / duration);
       timelines ??= node.getAnimations({ subtree: true });
       for (const animation of timelines) animation.currentTime = time;
       node.style.setProperty("--depth", String(progress));
-      pinned.style.setProperty("--progress", String(progress));
     };
     const scroll = () => {
       if (!frame && (visible || fullScreen))
@@ -205,12 +219,11 @@ export function ProductShowcase({
     };
     const reset = () => {
       timelines = undefined;
-      last=-1;
-      distance=Math.max(1,track.offsetHeight-pinned.offsetHeight);
-      pinTop=parseFloat(getComputedStyle(pinned).top)||0;
+      last = -1;
+      distance = Math.max(1, track.offsetHeight - pinned.offsetHeight);
+      pinTop = parseFloat(getComputedStyle(pinned).top) || 0;
       if (reduce.matches) {
         node.style.removeProperty("--depth");
-        pinned.style.removeProperty("--progress");
       }
       scroll();
     };
@@ -250,7 +263,7 @@ export function ProductShowcase({
   }, [dark, fullScreen]);
   const c = dark ? darkColors : colors;
   const portrait = size.width <= (fullScreen ? 960 : 435);
-  const zoom = fullScreen && !portrait ? size.width / 1340 : 1;
+  const zoom = fullScreen && !portrait ? Math.min(1.5, size.width / 1340) : 1;
   const width = size.width / zoom;
   const height = fullScreen
     ? Math.max(0, portrait ? bounds.top - 68 : size.height - 82) / zoom
@@ -284,7 +297,7 @@ export function ProductShowcase({
             width,
             height,
             zoom,
-            transform:"translate(-50%, -50%)",
+            transform: "translate(-50%, -50%)",
           }}
         >
           <Scene

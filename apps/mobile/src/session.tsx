@@ -93,6 +93,7 @@ function useSession() {
         }
       }
     } catch (e) {
+      if (account && !api.isAuthenticated()) clearAccount();
       const message = (e as Error).message;
       say(
         __DEV__ &&
@@ -143,7 +144,11 @@ function useSession() {
         const next = await api.rooms();
         if (live && token === version.current) setRooms(next);
       } catch {
-        // Leave in-progress work intact during a temporary loss of connection.
+        // Preserve in-progress work on network errors, but drop a revoked session.
+        if (live && token === version.current && !api.isAuthenticated()) {
+          clearAccount();
+          say("Sign in again");
+        }
       } finally {
         fetching = false;
       }

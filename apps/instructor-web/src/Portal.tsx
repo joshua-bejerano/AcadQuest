@@ -1,5 +1,5 @@
-import {useVerification} from "../../../packages/shared/useVerification";
-import {PendingVerification} from "./layouts/Verification";
+import { useVerification } from "../../../packages/shared/useVerification";
+import { PendingVerification } from "./layouts/Verification";
 import { Overview } from "./pages/dashboard/Overview";
 import {
   assessmentType,
@@ -37,6 +37,7 @@ import {
   href,
   param,
   resolvePage,
+  roleDestination,
   recordHref,
   infoPages,
 } from "./routes/routes";
@@ -61,6 +62,7 @@ const create: Record<string, string> = {
   Activities: "New activity",
   Rewards: "New reward",
 };
+const StudentPortal = React.lazy(() => import("./student/StudentPortal"));
 const Analytics = React.lazy(async () => {
   const { Analytics } = await import("./pages/dashboard/Analytics");
   return { default: Analytics };
@@ -100,6 +102,7 @@ const signIn = () =>
     "/login?return=" + encodeURIComponent(location.pathname + location.search),
   );
 export function Portal() {
+  const [student, setStudent] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]),
     [profile, profileSet] = useState({
       admin: false,
@@ -163,21 +166,8 @@ export function Portal() {
     } catch {}
     if (!profile.admin) void syncNavigation(key, compact);
   }
-  const verification=useVerification(api);
+  const verification = useVerification(api);
   const [canSetup, allowSetup] = useState(false);
-  useEffect(() => {
-    if (
-      ["Landing", "Login"].includes(tab) &&
-      !user &&
-      import.meta.env.DEV &&
-      ["localhost", "127.0.0.1"].includes(location.hostname)
-    ) {
-      void api
-        .call("instructor-setup", { checkOnly: true })
-        .then((data) => allowSetup(data.available))
-        .catch(() => allowSetup(false));
-    }
-  }, [user]);
   const [remembered, remember] = useState("");
   const selected =
     tab === "Classroom"
@@ -341,15 +331,24 @@ export function Portal() {
           return;
         }
         if (await api.restore()) {
-          if (["Landing", "Login"].includes(tab)) {
-            location.replace("/dashboard");
+          const path = location.pathname + location.search;
+          const destination = roleDestination(
+            api.isTeacher(),
+            tab === "Login" ? params.get("return") : path,
+          );
+          if (destination !== path) {
+            location.replace(destination);
             return;
           }
-          await refresh();
+          if (api.isTeacher()) await refresh();
+          else {
+            setStudent(true);
+            applyAppearance(api.profile()!.appearance);
+          }
         } else if (!publicPage) {
           signIn();
           return;
-        }
+        } else allowSetup(api.canSetup());
         load(false);
       } catch {
         if (infoPages.includes(tab)) {
@@ -383,6 +382,7 @@ export function Portal() {
   }, []);
   useEffect(() => {
     if (
+      student ||
       ![
         "Lessons",
         "Assessments",
@@ -408,7 +408,7 @@ export function Portal() {
       window.removeEventListener("focus", sync);
       window.clearInterval(timer);
     };
-  }, [busy, modal, record, loading, tab]);
+  }, [busy, modal, record, loading, tab, student]);
   useEffect(() => {
     if (!success) return;
     const id = setTimeout(() => saved(""), 2200);
@@ -532,7 +532,24 @@ export function Portal() {
         ))}
       </div>
     );
-  if(verification.email)return <PendingVerification state={verification}/>;
+  if (student)
+    return (
+      <React.Suspense
+        fallback={
+          <div className="loading" role="status">
+            Opening your classes…
+          </div>
+        }
+      >
+        <StudentPortal
+          page={tab}
+          resource={resource}
+          dirty={dirty}
+          onLogout={() => channel?.postMessage("logout")}
+        />
+      </React.Suspense>
+    );
+  if (verification.email) return <PendingVerification state={verification} />;
   if (!user && !infoPages.includes(tab))
     return (
       <Credentials
@@ -541,20 +558,20 @@ export function Portal() {
         error={error}
         busy={busy}
         canSetup={canSetup}
-        submit={(d, setup) =>
+        submit={(d, mode) =>
           run(async () => {
-            const signedIn=await verification.attempt(d.email,()=>setup?api.call("instructor-setup",d,false):api.login(d));
-            if(setup)allowSetup(false);
-            if(!signedIn) return;
+            const signedIn = await verification.attempt(d.email, () =>
+              mode === "login" ? api.login(d) : api.call(mode, d, false),
+            );
+            if (mode === "instructor-setup") allowSetup(false);
+            if (!signedIn) return;
+            if (!(await api.restore()))
+              throw Error(
+                "Could not restore your sign-in. Check browser cookies and make sure the API is up to date.",
+              );
             channel?.postMessage("login");
-            const dest = params.get("return") || "";
-            const url = new URL(dest, location.origin);
             location.replace(
-              url.origin === location.origin &&
-                resolvePage(url.pathname) &&
-                !["/login", "/"].includes(url.pathname)
-                ? url.pathname + url.search
-                : "/dashboard",
+              roleDestination(api.isTeacher(), params.get("return")),
             );
           }, true)
         }

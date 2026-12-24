@@ -1,7 +1,14 @@
 import Constants from "expo-constants";
 import { downloads } from "../../packages/shared/downloads";
 import { useDialog } from "./src/Sheet";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -23,7 +30,7 @@ import { CircleCheck, Circle, ChevronLeft, Clock } from "lucide-react-native";
 import {
   Backdrop,
   createShowcase,
-  duration,
+  showcaseEnd,
   easing,
   type Frame,
   type LayerProps,
@@ -36,7 +43,6 @@ const icons = {
   ChevronLeft,
   Clock,
 };
-const ScrollDepth = createContext<Animated.Value | null>(null);
 type TimelineValue = Animated.AnimatedInterpolation<number>;
 const Timeline = createContext<TimelineValue | null>(null);
 const shadow = "0 16px 46px #15121b24";
@@ -47,10 +53,13 @@ function motion(
   device = false,
   hinge = false,
   stepped = false,
+  linear = false,
 ) {
   // Sample the common easing once so the scroll animation runs on the native driver.
   const samples = frames.slice(1).flatMap((to, i) => {
     const from = frames[i];
+    if (linear)
+      return [[from[0], ...[0, 1, 1, 0, 0, 0].map((v, k) => from[k + 1] ?? v)]];
     if (stepped)
       return [
         [from[0], from[1], 1, 1, 0, 0, 0],
@@ -118,6 +127,7 @@ function Box({
   device,
   hinge,
   stepped,
+  linear,
   frames,
   children,
 }: LayerProps) {
@@ -141,7 +151,10 @@ function Box({
     return (
       <View collapsable={false} style={[style, { overflow: "visible" }]}>
         <Animated.View
-          style={[{ flex: 1, borderRadius: r }, motion(clock, frames, true)]}
+          style={[
+            { flex: 1, borderRadius: r },
+            motion(clock, frames, true, false, false, linear),
+          ]}
         >
           {children}
         </Animated.View>
@@ -150,7 +163,7 @@ function Box({
   }
   return frames ? (
     <Animated.View
-      style={[style, motion(clock, frames, false, hinge, stepped)]}
+      style={[style, motion(clock, frames, false, hinge, stepped, linear)]}
     >
       {children}
     </Animated.View>
@@ -199,7 +212,6 @@ const Scene = createShowcase({
 // text and validation messages can never cover either device.
 export function DeviceStage({ mode }: { mode: "login" | "assessment" }) {
   const [{ width, height }, resize] = useState({ width: 0, height: 0 });
-  const depth = useContext(ScrollDepth);
   const scene = useMemo(
     () =>
       width && height ? (
@@ -219,29 +231,7 @@ export function DeviceStage({ mode }: { mode: "login" | "assessment" }) {
       }
       onLayout={({ nativeEvent }) => resize(nativeEvent.layout)}
     >
-      <Animated.View
-        style={[
-          s.fill,
-          depth && {
-            opacity: depth.interpolate({
-              inputRange: [0, 400],
-              outputRange: mode === "login" ? [1, 0.72] : [0.88, 1],
-              extrapolate: "clamp",
-            }),
-            transform: [
-              {
-                translateY: depth.interpolate({
-                  inputRange: [0, 500],
-                  outputRange: mode === "login" ? [0, 16] : [-6, 4],
-                  extrapolate: "clamp",
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        {scene}
-      </Animated.View>
+      {scene}
     </View>
   );
 }
@@ -304,11 +294,13 @@ function DownloadButtons() {
   );
 }
 export function Welcome({
+  formOffset,
   children,
   header,
 }: {
   children: React.ReactNode;
   header: React.ReactNode;
+  formOffset?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -316,7 +308,11 @@ export function Welcome({
   const [depth] = useState(() => new Animated.Value(0));
   const [viewport, measure] = useState(height - insets.top - 64);
   const [content, measureContent] = useState(0);
-  const demoHeight = Math.min(width * 1.12, 490);
+  const demoHeight = Math.min(
+    width * 1.12,
+    490,
+    Math.max(260, viewport * 0.62),
+  );
   const bottom = Math.max(32, insets.bottom + 12);
   useEffect(() => {
     const sub = AccessibilityInfo.addEventListener(
@@ -328,25 +324,35 @@ export function Welcome({
   }, []);
   // Both timelines are derived from the native scroll offset. Keyboard resizing
   // leaves the measured viewport and the scene's playhead unchanged.
-  const range = Math.max(1, content - viewport);
-  const { clock, phone, copy, bar } = useMemo(() => {
-    const track = (start: number, end: number, to: number, from = 0) =>
+  // Counter the offset only for each scene's allotted scroll distance.
+  // Extra space is removed entirely for reduced motion.
+  const hold = reduce ? 0 : Math.round(Math.min(720, viewport * 0.72));
+  // Move past the pinned preview when editing. Otherwise the keyboard can
+  // cover the next field even after the OS scrolls to the focused input.
+  const scroll = useRef<React.ComponentRef<typeof Animated.ScrollView>>(null);
+  useEffect(() => {
+    if (formOffset === undefined) return;
+    scroll.current?.scrollTo({
+      y: hold + Math.max(0, formOffset - 8),
+      animated: !reduce,
+    });
+  }, [formOffset, hold, reduce]);
+  const phoneStart = Math.max(1, content - viewport - hold);
+  const { clock, phone, pinIntro, pinPhone, bar } = useMemo(() => {
+    const track = (start: number, span: number, to: number, from = 0) =>
       depth.interpolate({
-        inputRange: [start, end],
+        inputRange: [start, start + Math.max(1, span)],
         outputRange: [from, reduce ? from : to],
         extrapolate: "clamp",
       });
     return {
-      clock: track(0, Math.max(1, viewport * 0.68), duration * 0.86),
-      phone: track(
-        Math.max(0, range - bottom - demoHeight),
-        range,
-        duration * 0.86,
-      ),
-      copy: track(0, range, -8, reduce ? 0 : 12),
-      bar: track(0, 72, 1, reduce ? 1 : 0.87),
+      clock: track(0, hold * 0.94, showcaseEnd.desktop),
+      phone: track(phoneStart, hold * 0.94, showcaseEnd.phone),
+      pinIntro: track(0, hold, hold),
+      pinPhone: track(phoneStart, hold, hold),
+      bar: track(0, 72, 1, reduce ? 1 : 0.9),
     };
-  }, [depth, range, viewport, bottom, demoHeight, reduce]);
+  }, [depth, hold, phoneStart, reduce]);
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: depth } } }], {
@@ -377,11 +383,11 @@ export function Welcome({
                 {
                   translateY: depth.interpolate({
                     inputRange: [0, 500],
-                    outputRange: [0, -36],
+                    outputRange: [0, -14],
                     extrapolate: "clamp",
                   }),
                 },
-                { scale: 1.12 },
+                { scale: 1.06 },
               ],
             },
           ]}
@@ -426,46 +432,60 @@ export function Welcome({
           style={s.fill}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          <ScrollDepth.Provider value={reduce ? null : depth}>
-            <Animated.ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentInsetAdjustmentBehavior="never"
-              scrollEventThrottle={16}
-              onContentSizeChange={(_, h) => measureContent(h)}
-              onScroll={onScroll}
+          <Animated.ScrollView
+            ref={scroll}
+            removeClippedSubviews={false}
+            keyboardShouldPersistTaps="handled"
+            contentInsetAdjustmentBehavior="never"
+            scrollEventThrottle={16}
+            onContentSizeChange={(_, h) => measureContent(h)}
+            onScroll={onScroll}
+          >
+            <Animated.View
+              style={{
+                minHeight: viewport,
+                marginBottom: hold,
+                transform: [{ translateY: pinIntro }],
+              }}
             >
-              <View style={{ minHeight: viewport }}>{children}</View>
+              {children}
+            </Animated.View>
+            <Animated.View
+              style={[
+                s.page,
+                {
+                  maxWidth: 560,
+                  minHeight: viewport,
+                  justifyContent: "center",
+                  paddingTop: 12,
+                  paddingBottom: bottom,
+                  marginBottom: hold,
+                  transform: [{ translateY: pinPhone }],
+                },
+              ]}
+            >
+              <View style={{ gap: 8 }}>
+                <Text accessibilityRole="header" style={s.heading}>
+                  AcadQuest on Mobile
+                </Text>
+                <Text style={s.note}>
+                  Answer questions, check your progress and review saved
+                  answers.
+                </Text>
+              </View>
+              <DownloadButtons />
               <View
                 style={[
-                  s.page,
-                  { maxWidth: 560, paddingTop: 12, paddingBottom: bottom },
+                  s.group,
+                  { height: demoHeight, backgroundColor: c.selected },
                 ]}
               >
-                <Animated.View
-                  style={{ gap: 8, transform: [{ translateY: copy }] }}
-                >
-                  <Text accessibilityRole="header" style={s.heading}>
-                    AcadQuest on Mobile
-                  </Text>
-                  <Text style={s.note}>
-                    Answer questions, check your progress and review saved
-                    answers.
-                  </Text>
-                </Animated.View>
-                <DownloadButtons />
-                <View
-                  style={[
-                    s.group,
-                    { height: demoHeight, backgroundColor: c.selected },
-                  ]}
-                >
-                  <Timeline.Provider value={phone}>
-                    <DeviceStage mode="assessment" />
-                  </Timeline.Provider>
-                </View>
+                <Timeline.Provider value={phone}>
+                  <DeviceStage mode="assessment" />
+                </Timeline.Provider>
               </View>
-            </Animated.ScrollView>
-          </ScrollDepth.Provider>
+            </Animated.View>
+          </Animated.ScrollView>
         </KeyboardAvoidingView>
       </View>
     </Timeline.Provider>

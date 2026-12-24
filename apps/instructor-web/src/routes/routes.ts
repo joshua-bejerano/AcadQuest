@@ -8,6 +8,7 @@ export const routes = {
   Login: "/login",
   "Verify email": "/verify-email",
   Dashboard: "/dashboard",
+  "Student dashboard": "/student/dashboard",
   Analytics: "/analytics",
   Classes: "/classes",
   Classroom: "/classes/:id",
@@ -51,6 +52,39 @@ export function resolvePage(path: string) {
     if (match) return { page, id: match[1] };
   }
 }
+const studentPages: Page[] = [
+  "Student dashboard",
+  "Classes",
+  "Classroom",
+  "Lessons",
+  "Lesson viewer",
+  "Assessments",
+  "Activities",
+  "Grades",
+  "Rewards",
+  "Settings",
+];
+export function roleDestination(teacher: boolean, target: string | null) {
+  const home = teacher ? routes.Dashboard : routes["Student dashboard"];
+  if (
+    !target?.startsWith("/") ||
+    /[\\\s]/.test(target) ||
+    target.startsWith("//")
+  )
+    return home;
+  const url = new URL(target, location.origin);
+  if (url.origin !== location.origin) return home;
+  const page = resolvePage(url.pathname)?.page;
+  if (!page || ["Landing", "Login", "Verify email"].includes(page)) return home;
+  if (!teacher && page === "Dashboard") return home + url.search;
+  if (
+    !infoPages.includes(page) &&
+    (teacher ? page === "Student dashboard" : !studentPages.includes(page))
+  )
+    return home;
+  return url.pathname + url.search;
+}
+
 export function href(page: string, room?: string, id?: string, q?: string) {
   if (!Object.hasOwn(routes, page)) return routes.Dashboard;
   const path = routes[page as Page].replace(

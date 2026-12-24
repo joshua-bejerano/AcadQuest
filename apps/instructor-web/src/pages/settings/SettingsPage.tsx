@@ -3,6 +3,7 @@ import { credentialIssue } from "../../../../../packages/shared/recordFields";
 import { api } from "../../services/api";
 import { confirmDiscard, Segments } from "../../components/Controls";
 export function SettingsPage({
+  student = false,
   account,
   profile,
   setAppearance,
@@ -15,20 +16,20 @@ export function SettingsPage({
   reviewCount,
   dirty,
 }: {
+  student?: boolean;
   account: React.ReactNode;
   setAppearance: (value: "system" | "light" | "dark") => void;
   profile: {
     admin?: boolean;
-    compact: boolean;
     appearance: "system" | "light" | "dark";
-    version: number;
+    version?: number;
     name: string;
     email?: string;
   };
   run: (fn: () => Promise<unknown>) => Promise<void>;
-  collapsed: boolean;
-  savingNav: boolean;
-  collapse: (v: boolean) => void;
+  collapsed?: boolean;
+  savingNav?: boolean;
+  collapse?: (v: boolean) => void;
   setModal: (x: string) => void;
   busy: boolean;
   reviewCount: number;
@@ -43,87 +44,91 @@ export function SettingsPage({
     if (profile.admin) return <p>This account is managed by the server.</p>;
     return (
       <>
-        <form
-          key={profile.version}
-          noValidate
-          onChange={() => {
-            nameDirty.current = true;
-            dirty.current = true;
-          }}
-          onReset={async (e) => {
-            if (nameDirty.current) {
-              e.preventDefault();
-              const form = e.currentTarget;
-              if (!(await confirmDiscard())) return;
+        {!student && (
+          <form
+            key={profile.version}
+            noValidate
+            onChange={() => {
+              nameDirty.current = true;
+              dirty.current = true;
+            }}
+            onReset={async (e) => {
+              if (nameDirty.current) {
+                e.preventDefault();
+                const form = e.currentTarget;
+                if (!(await confirmDiscard())) return;
+                nameDirty.current = false;
+                form.reset();
+                return;
+              }
+              setIssue("");
               nameDirty.current = false;
-              form.reset();
-              return;
-            }
-            setIssue("");
-            nameDirty.current = false;
-            dirty.current = passwordDirty.current;
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const input = e.currentTarget.elements.namedItem(
-              "name",
-            ) as HTMLInputElement;
-            const problem = credentialIssue("name", input.value);
-            setIssue(problem);
-            if (problem) {
-              input.focus();
-              return;
-            }
-            const name = input.value.trim();
-            void run(() =>
-              api
-                .call("settings", {
-                  name,
-                  version: profile.version,
-                })
-                .then(() => {
-                  nameDirty.current = false;
-                  dirty.current = passwordDirty.current;
-                }),
-            );
-          }}
-        >
-          <label>
-            <span>
-              Full name <span aria-hidden="true">*</span>
-            </span>
-            <input
-              name="name"
-              required
-              aria-label="Full name"
-              aria-invalid={!!issue}
-              aria-describedby={issue ? "name-error" : undefined}
-              onBlur={(e) => setIssue(credentialIssue("name", e.target.value))}
-              onChange={(e) => {
-                if (issue) setIssue(credentialIssue("name", e.target.value));
-              }}
-              maxLength={100}
-              defaultValue={profile.name}
-            />
-            {issue && (
-              <small role="alert" id="name-error">
-                {issue}
-              </small>
-            )}
-          </label>
-          <label>
-            Email
-            <input readOnly value={profile.email} />
-          </label>
-          <div className="formActions">
-            <button type="reset" className="link" disabled={busy}>
-              Cancel
-            </button>
-            <button className="primary" disabled={busy}>
-              {busy ? "Saving…" : "Save changes"}
-            </button>
-          </div>
-        </form>
+              dirty.current = passwordDirty.current;
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const input = e.currentTarget.elements.namedItem(
+                "name",
+              ) as HTMLInputElement;
+              const problem = credentialIssue("name", input.value);
+              setIssue(problem);
+              if (problem) {
+                input.focus();
+                return;
+              }
+              const name = input.value.trim();
+              void run(() =>
+                api
+                  .call("settings", {
+                    name,
+                    version: profile.version,
+                  })
+                  .then(() => {
+                    nameDirty.current = false;
+                    dirty.current = passwordDirty.current;
+                  }),
+              );
+            }}
+          >
+            <label>
+              <span>
+                Full name <span aria-hidden="true">*</span>
+              </span>
+              <input
+                name="name"
+                required
+                aria-label="Full name"
+                aria-invalid={!!issue}
+                aria-describedby={issue ? "name-error" : undefined}
+                onBlur={(e) =>
+                  setIssue(credentialIssue("name", e.target.value))
+                }
+                onChange={(e) => {
+                  if (issue) setIssue(credentialIssue("name", e.target.value));
+                }}
+                maxLength={100}
+                defaultValue={profile.name}
+              />
+              {issue && (
+                <small role="alert" id="name-error">
+                  {issue}
+                </small>
+              )}
+            </label>
+            <label>
+              Email
+              <input readOnly value={profile.email} />
+            </label>
+            <div className="formActions">
+              <button type="reset" className="link" disabled={busy}>
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </form>
+        )}
         <section className="settingsSubsection">
           <h2>Change password</h2>
           <p>Verify your current password before choosing a new one.</p>
@@ -258,21 +263,26 @@ export function SettingsPage({
             const appearance = value.toLowerCase() as typeof profile.appearance;
             if (busy || profile.appearance === appearance) return;
             if (profile.admin) return setAppearance(appearance);
-            void run(() => api.call("appearance", { appearance }));
+            void run(async () => {
+              await api.call("appearance", { appearance });
+              if (student) setAppearance(appearance);
+            });
           }}
         />
-        <button
-          className="line"
-          disabled={savingNav}
-          aria-pressed={collapsed}
-          onClick={() => {
-            collapse(!collapsed);
-          }}
-        >
-          Compact navigation <b>{collapsed ? "On" : "Off"}</b>
-        </button>
+        {collapse && (
+          <button
+            className="line"
+            disabled={savingNav}
+            aria-pressed={collapsed}
+            onClick={() => {
+              collapse(!collapsed);
+            }}
+          >
+            Compact navigation <b>{collapsed ? "On" : "Off"}</b>
+          </button>
+        )}
         <button className="line" onClick={() => setModal("Needs review")}>
-          Notifications <b>{reviewCount}</b>
+          {student ? "Alerts" : "Notifications"} <b>{reviewCount}</b>
         </button>
       </section>
     </div>

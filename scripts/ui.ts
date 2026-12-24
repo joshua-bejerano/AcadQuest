@@ -481,7 +481,7 @@ try {
     .post(setupRoute)
     .set("Origin", process.env.WEB_ORIGIN)
     .send({ name: "Extra", email: "extra@example.org", password })
-    .expect(400);
+    .expect(409);
   const toggleNav = async () => {
     const [response] = await Promise.all([
       page.waitForResponse(

@@ -63,15 +63,21 @@ export function Credentials({
 }: {
   brand: React.ReactNode;
   landing: boolean;
-  submit: (data: {email:string;password:string;name?:string}, setup: boolean) => void;
+  submit: (
+    data: { email: string; password: string; name?: string },
+    mode: "login" | "register" | "instructor-setup",
+  ) => void;
   canSetup: boolean;
   busy: boolean;
   error: React.ReactNode;
 }) {
   const dark = useDarkMode();
   const nextTheme = dark ? "light" : "dark";
-  const [creating, toggle] = useState(false);
-  const setup = creating && canSetup;
+  const [mode, toggle] = useState<"login" | "register" | "instructor-setup">(
+    "login",
+  );
+  const setup = mode !== "login";
+  const instructor = mode === "instructor-setup";
   const [visible, set] = useState(false),
     [help, explain] = useState(false);
   const [issues, showIssues] = useState<Record<string, string>>({});
@@ -112,152 +118,177 @@ export function Credentials({
         </button>
       </div>
       <div className="showcaseTrack">
-      <div className="authViewport">
-        <div className="authBackdrop" aria-hidden="true">
-          <ProductShowcase mode={landing ? "hero" : "login"} />
-        </div>
-        <div className="entry">
-          <article id="instructor-sign-in">
-            <div className="authLabel">Instructor sign in</div>
-            <h1>{setup ? "Create instructor account" : "Welcome back"}</h1>
-            <p>
-              {setup
-                ? "Set up the first instructor on this computer."
-                : "Sign in to the instructor portal."}
-            </p>
-            {error}
-            <form
-              key={setup ? "setup" : "login"}
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (busy) return;
-                const form = e.currentTarget;
-                const data = Object.fromEntries(new FormData(form)) as Record<
-                  string,
-                  string
-                >;
-                const errors = Object.fromEntries(
-                  Object.entries(data).map(([k, v]) => [
-                    k,
-                    credentialIssue(k, v),
-                  ]),
-                );
-                showIssues(errors);
-                const first = Object.keys(data).find((k) => errors[k]);
-                if (first) {
-                  (form.elements.namedItem(first) as HTMLInputElement).focus();
-                  return;
-                }
-                submit({ ...data, password:data.password, email: data.email.trim() }, setup);
-              }}
-            >
-              {setup && (
+        <div className="authViewport">
+          <div className="authBackdrop" aria-hidden="true">
+            <ProductShowcase mode={landing ? "hero" : "login"} />
+          </div>
+          <div className="entry">
+            <article id="sign-in">
+              <div className="authLabel">
+                {setup ? "Registration" : "AcadQuest sign in"}
+              </div>
+              <h1>
+                {instructor
+                  ? "Create instructor account"
+                  : setup
+                    ? "Create student account"
+                    : "Welcome back"}
+              </h1>
+              <p>
+                {instructor
+                  ? "Set up the first instructor on this computer."
+                  : setup
+                    ? "We’ll email you a link to finish registration."
+                    : "Sign in as a student or instructor."}
+              </p>
+              {error}
+              <form
+                key={setup ? "setup" : "login"}
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (busy) return;
+                  const form = e.currentTarget;
+                  const data = Object.fromEntries(new FormData(form)) as Record<
+                    string,
+                    string
+                  >;
+                  const errors = Object.fromEntries(
+                    Object.entries(data).map(([k, v]) => [
+                      k,
+                      credentialIssue(k, v),
+                    ]),
+                  );
+                  showIssues(errors);
+                  const first = Object.keys(data).find((k) => errors[k]);
+                  if (first) {
+                    (
+                      form.elements.namedItem(first) as HTMLInputElement
+                    ).focus();
+                    return;
+                  }
+                  submit(
+                    {
+                      ...data,
+                      password: data.password,
+                      email: data.email.trim(),
+                    },
+                    mode,
+                  );
+                }}
+              >
+                {setup && (
+                  <div className="authField">
+                    <label>
+                      <Users />
+                      <input
+                        {...field("name")}
+                        maxLength={100}
+                        aria-label="Full name"
+                        placeholder="Full name"
+                        autoComplete="name"
+                      />
+                    </label>
+                    {feedback("name")}
+                  </div>
+                )}
                 <div className="authField">
                   <label>
-                    <Users />
+                    <Mail />
                     <input
-                      {...field("name")}
-                      maxLength={100}
-                      aria-label="Full name"
-                      placeholder="Full name"
-                      autoComplete="name"
+                      {...field("email")}
+                      type="email"
+                      aria-label="Email"
+                      placeholder="Email address"
+                      autoComplete="username"
                     />
                   </label>
-                  {feedback("name")}
+                  {feedback("email")}
                 </div>
-              )}
-              <div className="authField">
-                <label>
-                  <Mail />
-                  <input
-                    {...field("email")}
-                    type="email"
-                    aria-label="Email"
-                    placeholder="Email address"
-                    autoComplete="username"
-                  />
-                </label>
-                {feedback("email")}
-              </div>
-              <div className="authField">
-                <label>
-                  <LockKeyhole />
-                  <input
-                    {...field("password")}
-                    type={visible ? "text" : "password"}
-                    aria-label="Password"
-                    placeholder="Password"
-                    minLength={10}
-                    autoComplete={setup ? "new-password" : "current-password"}
-                  />
+                <div className="authField">
+                  <label>
+                    <LockKeyhole />
+                    <input
+                      {...field("password")}
+                      type={visible ? "text" : "password"}
+                      aria-label="Password"
+                      placeholder="Password"
+                      minLength={10}
+                      autoComplete={setup ? "new-password" : "current-password"}
+                    />
+                    <button
+                      type="button"
+                      aria-label={visible ? "Hide password" : "Show password"}
+                      onClick={() => set(!visible)}
+                    >
+                      {visible ? <EyeOff /> : <Eye />}
+                    </button>
+                  </label>
+                  {feedback("password")}
+                </div>
+                {setup ? (
+                  <small>
+                    Use at least 10 characters and no more than 72 bytes.
+                  </small>
+                ) : (
                   <button
+                    className="link"
                     type="button"
-                    aria-label={visible ? "Hide password" : "Show password"}
-                    onClick={() => set(!visible)}
+                    onClick={() => explain(true)}
                   >
-                    {visible ? <EyeOff /> : <Eye />}
+                    Forgot password?
                   </button>
-                </label>
-                {feedback("password")}
-              </div>
-              {setup ? (
-                <small>
-                  Use at least 10 characters and no more than 72 bytes.
-                </small>
-              ) : (
-                <button
-                  className="link"
-                  type="button"
-                  onClick={() => explain(true)}
-                >
-                  Forgot password?
+                )}
+                <button className="primary" disabled={busy} aria-busy={busy}>
+                  {busy ? "Please wait…" : setup ? "Create account" : "Sign In"}
                 </button>
-              )}
-              <button className="primary" disabled={busy} aria-busy={busy}>
-                {busy
-                  ? "Please wait…"
-                  : setup
-                    ? "Create account"
-                    : "Sign In"}
-              </button>
-              {canSetup ? (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    toggle(!setup);
+                    toggle(setup ? "login" : "register");
                     showIssues({});
                     set(false);
                     explain(false);
                   }}
                 >
-                  {setup ? "Back to sign in" : "Create instructor account"}
+                  {setup ? "Back to sign in" : "Create student account"}
                 </button>
-              ) : null}
-            </form>
-            {help && (
-              <Dialog title="Password help" close={() => explain(false)}>
-                <div className="confirmContent">
-                  <p>
-                    Contact your school administrator to reset your instructor
-                    password.
-                  </p>
-                  <div className="confirmActions">
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => explain(false)}
-                    >
-                      OK
-                    </button>
+                {canSetup && !setup && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      toggle("instructor-setup");
+                      showIssues({});
+                      set(false);
+                    }}
+                  >
+                    Create instructor account
+                  </button>
+                )}
+              </form>
+              {help && (
+                <Dialog title="Password help" close={() => explain(false)}>
+                  <div className="confirmContent">
+                    <p>
+                      Contact your school administrator to reset your password.
+                    </p>
+                    <div className="confirmActions">
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => explain(false)}
+                      >
+                        OK
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </Dialog>
-            )}
-          </article>
+                </Dialog>
+              )}
+            </article>
+          </div>
         </div>
-      </div>
       </div>
       <section className="welcomeFeatures" aria-labelledby="features-heading">
         <div className="featuresIntro">
@@ -296,18 +327,18 @@ export function Credentials({
           </article>
         </div>
         <div className="showcaseTrack">
-        <div className="mobilePromo">
-          <ProductShowcase mode="assessment" />
-          <div>
-            <p>AcadQuest on Mobile</p>
-            <h2>Stay close to class, wherever learning happens.</h2>
-            <p>
-              Students can answer questions, see when their work is saved, and
-              review answers before submitting an assessment.
-            </p>
-            <DownloadButtons />
+          <div className="mobilePromo">
+            <ProductShowcase mode="assessment" />
+            <div>
+              <p>AcadQuest on Mobile</p>
+              <h2>Stay close to class, wherever learning happens.</h2>
+              <p>
+                Students can answer questions, see when their work is saved, and
+                review answers before submitting an assessment.
+              </p>
+              <DownloadButtons />
+            </div>
           </div>
-        </div>
         </div>
       </section>
       <Footer />

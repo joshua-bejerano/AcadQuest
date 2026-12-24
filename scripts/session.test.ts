@@ -60,7 +60,25 @@ try {
   globalThis.fetch = async () =>
     Response.json({ error: "Bank unavailable." }, { status: 404 });
   await assert.rejects(api.call("banks"), /Bank unavailable/);
-  console.log("Concurrent mobile session refresh passed");
+  globalThis.fetch = async () => Response.json({ ok: true });
+  await assert.rejects(api.call("register", {}, false), /pending verification/);
+  globalThis.fetch = async () =>
+    Response.json({ error: "Sign in again" }, { status: 401 });
+  await assert.rejects(api.rooms(), /Sign in again/);
+  assert.equal(key, "");
+  assert.equal(api.isAuthenticated(), false);
+  globalThis.fetch = async () =>
+    Response.json({
+      id: "one",
+      token: "token",
+      teacher: "false",
+      refresh: "rotated",
+    });
+  await assert.rejects(api.login({}), /Invalid account response/);
+  assert.equal(api.isAuthenticated(), false);
+  console.log(
+    "Concurrent mobile session refresh, revocation and malformed role responses passed",
+  );
 } finally {
   globalThis.fetch = real;
 }

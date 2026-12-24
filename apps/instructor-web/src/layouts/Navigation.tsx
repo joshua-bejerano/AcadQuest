@@ -4,6 +4,7 @@ import { Art } from "../components/Art";
 import { Check } from "lucide-react";
 import {
   groups,
+  studentGroups,
   icons,
   instructorNav,
   type Group,
@@ -26,6 +27,7 @@ export function Brand() {
   );
 }
 function destination(name: string, room?: string) {
+  if (name === "All tasks") return href("Assessments", room);
   if (name === "All assessments") return href("Assessments", room);
   if (name !== "Quizzes" && name !== "Exams") return href(name, room);
   return (
@@ -38,10 +40,12 @@ function destination(name: string, room?: string) {
 
 function CategoryMenu({
   group,
+  student,
   parent,
   room,
 }: {
   group: Group;
+  student: boolean;
   parent: string;
   room?: string;
 }) {
@@ -49,7 +53,8 @@ function CategoryMenu({
   const button = React.useRef<HTMLButtonElement>(null);
   const popup = React.useRef<HTMLDivElement>(null);
   const [open, setOpen] = React.useState(false);
-  const active = groups[group].some((name) => name === parent);
+  const links = student ? studentGroups[group] : groups[group];
+  const active = links.some((name) => name === parent);
   React.useLayoutEffect(() => {
     if (!open) return;
     const menu = popup.current!,
@@ -103,7 +108,7 @@ function CategoryMenu({
             event.currentTarget.hidePopover();
         }}
       >
-        {groups[group].map((name) => (
+        {links.map((name) => (
           <a
             key={name}
             href={destination(name, room)}
@@ -119,8 +124,12 @@ function CategoryMenu({
   );
 }
 
+const studentLabel = (name: "Dashboard" | "Settings") =>
+  name === "Dashboard" ? "Home" : "Profile";
+
 export function Navigation({
   brand,
+  student = false,
   room,
   parent,
   onAccount,
@@ -128,6 +137,7 @@ export function Navigation({
   user,
 }: {
   brand: React.ReactNode;
+  student?: boolean;
   room?: string;
   parent: string;
   onAccount: () => void;
@@ -151,22 +161,34 @@ export function Navigation({
   return (
     <div className="masthead">
       {brand}
-      <nav ref={rail} aria-label="Instructor pages">
+      <nav
+        ref={rail}
+        aria-label={student ? "Student pages" : "Instructor pages"}
+      >
         {instructorNav.map((name) =>
           name === "Dashboard" || name === "Settings" ? (
             <a
               className="navItem"
               key={name}
-              href={href(name, room)}
-              title={name}
-              aria-label={name}
+              href={href(
+                student && name === "Dashboard" ? "Student dashboard" : name,
+                room,
+              )}
+              title={student ? studentLabel(name) : name}
+              aria-label={student ? studentLabel(name) : name}
               aria-current={parent === name ? "page" : undefined}
             >
               <Art name={icons[name]} />
-              <span>{name}</span>
+              <span>{student ? studentLabel(name) : name}</span>
             </a>
           ) : (
-            <CategoryMenu key={name} group={name} room={room} parent={parent} />
+            <CategoryMenu
+              student={student}
+              key={name}
+              group={name}
+              room={room}
+              parent={parent}
+            />
           ),
         )}
       </nav>

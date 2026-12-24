@@ -8,7 +8,7 @@ export function Footer({ instructor = false }: { instructor?: boolean }) {
   };
   const labels: Record<string, string> = {
     About: "About AcadQuest",
-    Login: "Instructor sign in",
+    Login: "Sign in",
     Support: "Get support",
   };
   return (

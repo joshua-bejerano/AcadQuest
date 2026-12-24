@@ -87,6 +87,7 @@ export const sizes = {
   webPageWidth: 1440,
   navIcon: 30,
   navCompactIcon: 25,
+  tabIcon: 28,
   navMenuIcon: 27,
   navGap: 4,
   cardRadius: 16,

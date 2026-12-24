@@ -23,16 +23,25 @@ export function useVerification(api: ReturnType<typeof client>) {
   }, [email, until]);
 
   // Only a successful login may continue to the workspace.
-  async function attempt(address:string, submit:()=>Promise<unknown>) {
+  async function attempt(address: string, submit: () => Promise<unknown>) {
+    let message = "";
     try {
-      const result = await submit() as {pending?:boolean;retryAfter?:number}|undefined;
-      if(!result?.pending) return true;
+      const result = (await submit()) as
+        | { pending?: boolean; retryAfter?: number; existing?: boolean }
+        | undefined;
+      if (!result?.pending) return true;
+      if (result.existing)
+        message =
+          "Registration is already pending. Use your latest link or request a new one.";
       wait(result.retryAfter ?? 0);
     } catch (error) {
-      if(!(error instanceof VerificationRequired)) throw error;
+      if (!(error instanceof VerificationRequired)) throw error;
+      if (!error.retryAfter)
+        message =
+          "Request a new link if your email is missing or the link has expired.";
       wait(error.retryAfter);
     }
-    setNotice("");
+    setNotice(message);
     setEmail(address);
     return false;
   }
@@ -46,7 +55,7 @@ export function useVerification(api: ReturnType<typeof client>) {
       wait(result.retryAfter);
       setNotice("If verification is still pending, a new link is on its way.");
     } catch (error) {
-      if(error instanceof VerificationRequired) wait(error.retryAfter);
+      if (error instanceof VerificationRequired) wait(error.retryAfter);
       setNotice((error as Error).message);
     } finally {
       setSending(false);
@@ -54,9 +63,18 @@ export function useVerification(api: ReturnType<typeof client>) {
   }
 
   return {
-    email, attempt, resend, sending, notice,
+    email,
+    setEmail,
+    attempt,
+    resend,
+    sending,
+    notice,
     disabled: sending || remaining > 0,
-    label: sending ? "Sending…" : remaining ? "Resend in " + remaining + "s" : "Resend verification email",
+    label: sending
+      ? "Sending…"
+      : remaining
+        ? "Resend in " + remaining + "s"
+        : "Resend verification email",
     back: () => setEmail(""),
   };
 }
