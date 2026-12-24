@@ -36,7 +36,7 @@ page.on("request", (request) => {
   if (["/api/v1/instructor-setup", "/api/v1/workspace"].includes(path))
     errors.push(path);
 });
-page.on("pageerror", (error) => errors.push(error.message));
+page.on("pageerror", (error) => errors.push(error.stack || error.message));
 const button = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).click();
 const heading = (name: string | RegExp) =>
@@ -90,6 +90,11 @@ try {
     title: "Show your work",
     instructions: "Explain your answer.",
   });
+  for (let index = 1; index <= 11; index++)
+    await action("activity", {
+      title: "Pagination practice " + String(index).padStart(2, "0"),
+      instructions: "Complete the practice activity.",
+    });
   await action("quiz", {
     title: "Addition",
     questions: [
@@ -304,6 +309,12 @@ try {
   await button("Cancel request");
   await page.getByText("Request cancelled").waitFor();
   await page.goto("/settings");
+  await button(/Compact navigation Off/);
+  await page.getByRole("button", { name: /Compact navigation On/ }).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: /Compact navigation On/ }).waitFor();
+  await button(/Compact navigation On/);
+  await page.getByRole("button", { name: /Compact navigation Off/ }).waitFor();
   await field("Current password", password);
   const nextPassword = randomUUID();
   await field("New password", nextPassword);
@@ -312,6 +323,71 @@ try {
   await page.getByText("Password updated.").waitFor();
   await button("Dark");
   await page.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto("/student/dashboard");
+  const compactToggle = page.getByRole("button", { name: "Toggle compact navigation" });
+  await compactToggle.waitFor();
+  await compactToggle.click();
+  await page.locator(".shell.student.compact").waitFor();
+  assert.equal(
+    await page
+      .locator(".shell.student.compact .masthead .navItem")
+      .first()
+      .evaluate((item) => getComputedStyle(item).flexDirection),
+    "row",
+  );
+  assert.equal(await page.getByRole("link", { name: "Home" }).getAttribute("title"), "Home");
+  await page.reload();
+  await page.locator(".shell.student.compact").waitFor();
+  await page.getByRole("button", { name: "Toggle compact navigation" }).click();
+  await page.locator(".shell.student:not(.compact)").waitFor();
+  const searchInput = page.getByRole("combobox", { name: "Search classes, lessons or tasks" });
+  await searchInput.focus();
+  assert.equal(await page.getByRole("option").count(), 0);
+  assert.equal(await page.locator(".searchShortcut").count(), 5);
+  await searchInput.fill("Pagination");
+  await page.getByRole("option").first().waitFor();
+  assert.equal(await page.getByRole("option").count(), 5);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  assert.equal(await searchInput.inputValue(), "");
+  assert.equal(await page.getByRole("option").count(), 0);
+  assert.equal(await page.locator(".searchShortcut").count(), 5);
+  await page.getByRole("button", { name: "Activities" }).click();
+  await page.getByRole("option").first().waitFor();
+  assert.equal(await page.getByRole("option").count(), 5);
+  await searchInput.fill("");
+  await field("Search classes, lessons or tasks", "Pagination");
+  await page.getByRole("option").first().waitFor();
+  assert.equal(await page.getByRole("option").count(), 5);
+  await page.getByRole("link", { name: /Show all 11 results/ }).click();
+  await page.getByRole("heading", { name: "Search results" }).waitFor();
+  await page.getByText("11 results", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await page.waitForURL(/\/search\?q=Pagination&page=2/);
+  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 1);
+  assert.equal(await page.locator(".searchResultCard").count(), 1);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 1);
+  assert.equal(await page.locator(".searchResultCard").count(), 1);
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await page.waitForURL(/\/search\?q=Pagination$/);
+  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 10);
+  assert.equal(await page.locator(".searchResultCard").count(), 10);
+  await page.goBack();
+  await page.waitForURL(/\/search\?q=Pagination&page=2/);
+  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 1);
+  assert.equal(await page.locator(".searchResultCard").count(), 1);
+  await page.goForward();
+  await page.waitForURL(/\/search\?q=Pagination$/);
+  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 10);
+  await page.getByLabel("Search your workspace").fill("Numbers");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.waitForURL(/\/search\?q=Numbers$/);
+  await page.getByText("Numbers", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await page.waitForURL(/\/search$/);
+  assert.equal(await page.getByLabel("Search your workspace").inputValue(), "");
+  assert.equal(await page.locator(".searchResultCard").count(), 0);
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 850 });
     for (const path of [

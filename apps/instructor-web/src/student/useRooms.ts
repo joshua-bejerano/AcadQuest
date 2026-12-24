@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "../../../../packages/shared";
 import { api } from "../services/api";
 
-export function useRooms(enabled: boolean) {
-  const [rooms, set] = useState<Room[]>(),
+export function useRooms(enabled: boolean, initialRooms?: Room[]) {
+  const [rooms, set] = useState<Room[] | undefined>(initialRooms),
     [busy, lock] = useState(false),
     [error, report] = useState(""),
     [notice, notify] = useState("");
@@ -37,8 +37,20 @@ export function useRooms(enabled: boolean) {
   }
   useEffect(() => {
     if (!enabled) return;
-    let fetching = false;
+    let fetching = false,
+      skipInitial =
+        initialRooms !== undefined &&
+        initialRooms.every(
+          (room) =>
+            Array.isArray(room.lessons) &&
+            Array.isArray(room.quizzes) &&
+            Array.isArray(room.tasks),
+        );
     const sync = async () => {
+      if (skipInitial) {
+        skipInitial = false;
+        return;
+      }
       if (document.hidden || pending.current || fetching) return;
       fetching = true;
       try {

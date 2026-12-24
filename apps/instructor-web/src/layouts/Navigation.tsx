@@ -83,6 +83,8 @@ function CategoryMenu({
         className="navItem"
         ref={button}
         popoverTarget={id}
+        title={group}
+        aria-label={group}
         aria-expanded={open}
         aria-controls={id}
         aria-current={active ? "true" : undefined}

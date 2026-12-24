@@ -27,6 +27,7 @@ const student: Record<string, string> = {
   "/profile": "Profile",
   "/personal-information": "Profile",
   "/about": "Profile",
+  "/search": "Home",
 };
 const instructor: Record<string, string> = {
   "/instructor": "Dashboard",
@@ -35,6 +36,7 @@ const instructor: Record<string, string> = {
   "/instructor/profile": "Profile",
   "/instructor/analytics": "Analytics",
   "/teaching-lesson": "Lessons",
+  "/search": "Dashboard",
 };
 export function navigationPage(
   path: string,

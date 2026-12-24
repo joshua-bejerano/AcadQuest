@@ -45,6 +45,7 @@ import { wordPreview } from "./office.ts";
 import { pdfViewerHtml } from "./pdf-viewer.ts";
 import { attendancePdf, attendanceWorkbook } from "./attendance.ts";
 import type { Room } from "../../packages/shared/index.ts";
+import { workspaceSearch, searchPageSize } from "../../packages/shared/search.ts";
 const secret = z.string().min(32).parse(process.env.JWT_SECRET);
 const production = process.env.NODE_ENV === "production";
 const configuredOrigins = (
@@ -984,6 +985,38 @@ api.get("/rooms", async (req, res) => {
       : [],
   );
   res.json(rows.map(({ data }) => roomView(data, u.id, instructors)));
+});
+api.get("/search", async (req, res) => {
+  const user: User = res.locals.user;
+  const query = z.string().trim().min(2).max(100).parse(req.query.q);
+  const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
+  const rows = await rooms()
+    .find({ $or: [{ "data.owner": user.id }, { "data.members.id": user.id }] })
+    .toArray();
+  const owners = rows
+    .filter(({ data }) => data.members.some((member) => member.id === user.id && member.active))
+    .map(({ data }) => data.owner);
+  const instructors = new Map(
+    owners.length
+      ? (await users().find({ id: { $in: owners } }, { projection: { id: 1, name: 1 } }).toArray())
+          .map((item) => [item.id, item.name] as const)
+      : [],
+  );
+  const visibleRooms = rows
+    .filter(
+      ({ data }) =>
+        data.owner === user.id ||
+        data.members.some((member) => member.id === user.id && member.active),
+    )
+    .map(({ data }) => roomView(data, user.id, instructors) as Room);
+  const source = workspaceSearch(visibleRooms, user.teacher, "Dashboard");
+  const results = source.all!(query);
+  res.json({
+    results: results.slice((page - 1) * searchPageSize, page * searchPageSize),
+    count: results.length,
+    page,
+    pageSize: searchPageSize,
+  });
 });
 api.get("/rooms/invitation/:code", async (req, res) => {
   const user: User = res.locals.user;

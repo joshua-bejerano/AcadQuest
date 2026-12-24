@@ -10,6 +10,7 @@ import {
 export function useSuggestions<T>(source: Source<T>) {
   const [text, change] = useState("");
   const [focused, focus] = useState(false);
+  const [retryVersion, retry] = useState(0);
   const query = focused ? normalize(text) : "";
   const ready = query.length >= 2;
   // A new source means a new room snapshot, set of permissions or bank filter.
@@ -51,26 +52,34 @@ export function useSuggestions<T>(source: Source<T>) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, ready, cache, source]);
+  }, [query, ready, cache, source, retryVersion]);
   const current =
     result?.source === source && result.query === query ? result : undefined;
-  const items = current?.items || [];
-  const message = !ready
-    ? "Type at least 2 characters"
-    : !current
-      ? "Searching…"
-      : current.error
-        ? "Search unavailable. Try again."
-        : !items.length
-          ? "No matches. Try another search."
-          : "";
+  const allCount = ready ? source.all?.(query).length : undefined;
+  const items = ready ? current?.items || [] : [];
+  const message = !query
+    ? ""
+    : !ready
+      ? "Type at least 2 characters"
+      : !current
+        ? "Searching…"
+        : current.error
+          ? "Search unavailable. Try again."
+          : !items.length
+            ? "No matches. Try another search."
+            : "";
   return {
     text,
     change,
     focus,
-    open: !!query,
+    open: focused,
     items,
+    shortcuts: source.shortcuts || [],
+    count: allCount,
+    hasMore: ready && allCount !== undefined && allCount > items.length,
     message,
     loading: ready && !current,
+    failed: !!current?.error,
+    retry: () => retry((version) => version + 1),
   };
 }

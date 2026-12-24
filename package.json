@@ -28,7 +28,7 @@
   "scripts": {
     "build": "npm run build -w apps/server && npm run build -w apps/instructor-web",
     "start": "node apps/server/dist/apps/server/main.js",
-    "test": "node --import tsx scripts/test.ts && node --import tsx scripts/origin.test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts && node --import tsx scripts/account-deletion.test.ts",
+    "test": "node --import tsx scripts/test.ts && node --import tsx scripts/origin.test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts && node --import tsx scripts/account-deletion.test.ts && node --import tsx scripts/search-seo.test.ts",
     "check": "tsc && tsc -p apps/mobile --noEmit",
     "web": "npm run dev -w apps/instructor-web",
     "mobile": "npm start -w apps/mobile",

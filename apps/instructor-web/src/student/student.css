@@ -2,6 +2,9 @@
   flex-wrap: nowrap;
   gap: 12px;
 }
+.student .studyTools > button:first-child {
+  flex: none;
+}
 .student .studyTools .searchWrap {
   flex: 1;
   order: 0;

@@ -10,6 +10,7 @@ import {
   View,
   useColorScheme,
 } from "react-native";
+import { BlurTargetView, BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { navigationPage, navigationParent } from "./navigation-pages";
 import {
@@ -181,7 +182,8 @@ export function NavigationFrame({
   }
   const insets = useSafeAreaInsets();
   const [reduced, motion] = useState(true);
-  const [opaque, transparency] = useState(ios);
+  const [reduceTransparency, transparency] = useState(false);
+  const blurTarget = useRef<React.ComponentRef<typeof View>>(null);
   const [width, measure] = useState(0);
   const position = useRef(new Animated.Value(Math.max(index, 0))).current;
   useEffect(() => {
@@ -218,10 +220,16 @@ export function NavigationFrame({
         behavior={ios ? "padding" : undefined}
         style={{ flex: 1, backgroundColor: c.canvas }}
       >
-        <View style={{ flex: 1 }}>{children}</View>
+        <BlurTargetView ref={blurTarget} style={{ flex: 1 }}>
+          <View style={{ flex: 1 }}>{children}</View>
+        </BlurTargetView>
         {!!user && (
           <View
             style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
               paddingLeft: insets.left,
               paddingRight: insets.right,
               paddingBottom: Math.max(8, insets.bottom),
@@ -229,18 +237,39 @@ export function NavigationFrame({
           >
             <View style={s.frame}>
               <View style={s.shadow}>
-                <View style={[s.surface, { borderColor: c.border }]}>
-                  {!opaque && nativeGlass ? (
+                <View
+                  style={[
+                    s.surface,
+                    {
+                      borderColor: dark
+                        ? "rgba(255, 255, 255, 0.24)"
+                        : "rgba(255, 255, 255, 0.72)",
+                    },
+                  ]}
+                >
+                  {nativeGlass && !reduceTransparency ? (
                     <GlassView
-                      glassEffectStyle="regular"
+                      glassEffectStyle="clear"
                       colorScheme={dark ? "dark" : "light"}
+                      style={[StyleSheet.absoluteFill, { borderRadius: 32 }]}
+                    />
+                  ) : !reduceTransparency ? (
+                    <BlurView
+                      blurTarget={ios ? undefined : blurTarget}
+                      blurMethod={ios ? "none" : "dimezisBlurViewSdk31Plus"}
+                      intensity={30}
+                      tint="systemUltraThinMaterial"
                       style={[StyleSheet.absoluteFill, { borderRadius: 32 }]}
                     />
                   ) : (
                     <View
                       style={[
                         StyleSheet.absoluteFill,
-                        { backgroundColor: c.paper },
+                        {
+                          backgroundColor: dark
+                            ? "rgba(14, 29, 39, 0.16)"
+                            : "rgba(246, 250, 253, 0.16)",
+                        },
                       ]}
                     />
                   )}
@@ -255,8 +284,12 @@ export function NavigationFrame({
                         {
                           width: cell,
                           opacity: index < 0 ? 0 : 1,
-                          backgroundColor: c.selected,
-                          borderColor: c.border,
+                          backgroundColor: dark
+                            ? "rgba(137, 203, 255, 0.16)"
+                            : "rgba(0, 49, 83, 0.08)",
+                          borderColor: dark
+                            ? "rgba(255, 255, 255, 0.12)"
+                            : "rgba(255, 255, 255, 0.58)",
                           transform: [
                             { translateX: Animated.multiply(position, cell) },
                           ],

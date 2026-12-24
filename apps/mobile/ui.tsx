@@ -21,6 +21,7 @@ import {
   BookOpen,
 } from "lucide-react-native";
 import { mark } from "../../packages/shared/brand";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   darkColors,
   sizes as d,
@@ -76,6 +77,7 @@ export function Skeleton({
   inline?: boolean;
   label?: string;
 }) {
+  const insets = useSafeAreaInsets();
   const block = (width: `${number}%`, height: number) => (
     <View
       style={{
@@ -114,54 +116,26 @@ export function Skeleton({
         flex: 1,
         justifyContent: "center",
         backgroundColor: c.canvas,
-        padding: d.gutter,
+        paddingTop: Math.max(d.gutter, insets.top),
+        paddingBottom: Math.max(d.gutter, insets.bottom),
+        paddingLeft: Math.max(d.gutter, insets.left),
+        paddingRight: Math.max(d.gutter, insets.right),
       }}
     >
       <View
         style={{
-          width: "100%",
-          maxWidth: d.nativePageWidth,
-          alignSelf: "center",
-          gap: 20,
-          padding: 22,
-          borderRadius: d.cardRadius,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: c.border,
-          backgroundColor: c.paper,
+          alignItems: "center",
+          gap: 18,
         }}
       >
-        <View style={[s.row, { gap: 10 }]}>
+        <View style={[s.row, { gap: 10, marginBottom: 8 }]}>
           <BrandMark size={34} />
           <Text style={s.heading}>AcadQuest</Text>
         </View>
-        <View style={{ gap: 12 }}>
-          {block("48%", 16)}
-          {block("72%", 10)}
-        </View>
-        <View style={[s.row, { gap: 8 }]}>
-          {[0, 1, 2].map((x) => (
-            <View
-              key={x}
-              style={{
-                flex: 1,
-                height: 52,
-                borderRadius: 12,
-                backgroundColor: c.surface,
-              }}
-            />
-          ))}
-        </View>
-        <View style={{ gap: 9 }}>
-          {block("100%", 10)}
-          {block("86%", 10)}
-          {block("94%", 10)}
-        </View>
-        <View style={[s.row, { justifyContent: "center", gap: 10 }]}>
-          <ActivityIndicator size="small" color={c.primary} />
-          <Text accessibilityLiveRegion="polite" style={s.note}>
-            {label}
-          </Text>
-        </View>
+        <ActivityIndicator size="small" color={c.primary} />
+        <Text accessibilityLiveRegion="polite" style={s.note}>
+          {label}
+        </Text>
       </View>
     </View>
   );

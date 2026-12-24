@@ -4,10 +4,23 @@ import { academicDate, slotTime, weekdayOf } from "./attendance.ts";
 import { localTime } from "./access.ts";
 
 export type Suggestion<T> = { title: string; detail: string; value: T };
-export type Source<T> = (
+export type SearchShortcut = { label: string; query: string };
+export type SearchTone = "blue" | "teal" | "indigo" | "warm" | "people" | "gold" | "accent";
+export type SearchPage<T> = {
+  results: Suggestion<T>[];
+  count: number;
+  page: number;
+  pageSize: number;
+};
+export const searchPageSize = 10;
+export type Source<T> = ((
   query: string,
   signal: AbortSignal,
-) => Suggestion<T>[] | Promise<Suggestion<T>[]>;
+) => Suggestion<T>[] | Promise<Suggestion<T>[]>) & {
+  shortcuts?: SearchShortcut[];
+  all?: (query: string) => Suggestion<T>[];
+  scope?: "workspace";
+};
 const recordSections = [
   "Classes",
   "Lessons",
@@ -35,25 +48,57 @@ export function recordSection({ section, tab }: RecordLink) {
     "Classes"
   );
 }
-export const resultLimit = 8;
+export const resultLimit = 5;
 export const searchDelay = 350;
 
-export function localSearch<T>(items: Suggestion<T>[]): Source<T> {
+export function localSearch<T>(
+  items: Suggestion<T>[],
+  keywords?: (item: Suggestion<T>) => string,
+): Source<T> {
   const index = items.map((item) => ({
     item,
-    key: normalize(item.title + " " + item.detail),
+    key: normalize(item.title + " " + item.detail + " " + (keywords?.(item) || "")),
   }));
-  return (query) => {
+  function results(inputQuery: string, limit = resultLimit) {
+    const query = normalize(inputQuery);
+    if (!query) return [];
     const hits: Suggestion<T>[] = [];
     const partial: Suggestion<T>[] = [];
     for (const { key, item } of index) {
       if (key.startsWith(query)) hits.push(item);
-      else if (partial.length < resultLimit && key.includes(query))
-        partial.push(item);
-      if (hits.length === resultLimit) break;
+      else if (key.includes(query)) partial.push(item);
+      if (hits.length === limit) break;
     }
-    return hits.concat(partial).slice(0, resultLimit);
-  };
+    return hits.concat(partial).slice(0, limit);
+  }
+  const source: Source<T> = (query) => results(query);
+  source.shortcuts = [...new Set(items.map((item) => searchCategory(item.detail)))]
+    .filter((category) => category && category !== "Result")
+    .slice(0, 8)
+    .map((category) => ({ label: category, query: category }));
+  source.all = (query) => results(query, Number.MAX_SAFE_INTEGER);
+  return source;
+}
+
+export function searchCategory(detail: string) {
+  return detail.split(" · ", 1)[0] || "Result";
+}
+
+export function searchTone(category: string): SearchTone {
+  const key = category.toLowerCase();
+  if (key.includes("class") || key.includes("subject")) return "blue";
+  if (key.includes("lesson") || key.includes("material")) return "teal";
+  if (key.includes("activity") || key.includes("assignment")) return "indigo";
+  if (
+    key.includes("assessment") ||
+    key.includes("quiz") ||
+    key.includes("exam")
+  )
+    return "warm";
+  if (key.includes("student") || key.includes("instructor") || key.includes("people"))
+    return "people";
+  if (key.includes("reward")) return "gold";
+  return "accent";
 }
 
 export function workspaceSearch(
@@ -109,7 +154,24 @@ export function workspaceSearch(
       for (const a of r.attendance || [])
         add("Attendance", a.id, a.date + " · " + slotTime(a.slot));
   }
-  return localSearch(items);
+  const source = localSearch(items, (item) => item.value.section);
+  source.scope = "workspace";
+  const allowed = instructor
+    ? [
+        "Classes",
+        "Lessons",
+        "Activities",
+        "Assessments",
+        "Students",
+        "Grades",
+        "Attendance",
+        "Rewards",
+      ]
+    : ["Classes", "Lessons", "Activities", "Assessments", "Rewards"];
+  source.shortcuts = allowed
+    .filter((category) => all || category === scope)
+    .map((category) => ({ label: category, query: category }));
+  return source;
 }
 
 export function reviewItems(rooms: Room[], now = Date.now()) {

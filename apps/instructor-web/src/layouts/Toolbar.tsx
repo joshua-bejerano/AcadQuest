@@ -42,7 +42,8 @@ export function Toolbar({
     return () => window.removeEventListener("resize", resize);
   }, []);
   const source = useMemo(
-    () => workspaceSearch(rooms, true, tab, r?.id),
+    () =>
+      workspaceSearch(rooms, true, tab === "Search" ? "Dashboard" : tab, r?.id),
     [rooms, tab, r?.id],
   );
   return (
@@ -50,6 +51,7 @@ export function Toolbar({
       <button
         disabled={savingNav}
         aria-expanded={!collapsed}
+        aria-label="Toggle compact navigation"
         title="Toggle compact navigation"
         onClick={() => collapse(!collapsed)}
       >

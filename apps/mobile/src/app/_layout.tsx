@@ -14,11 +14,11 @@ import {
   Figtree_700Bold,
 } from "@expo-google-fonts/figtree";
 
-function Navigation() {
+function Navigation({ fontsReady }: { fontsReady: boolean }) {
   const destination = React.useRef("");
   const { teacher, loading, appearance } = React.useContext(SessionContext)!;
   const systemColor = useColorScheme();
-  if (loading) return <Skeleton label="Restoring your session…" />;
+  if (loading || !fontsReady) return <Skeleton label="Preparing AcadQuest…" />;
   const dark =
     appearance === "dark" ||
     (appearance === "system" && systemColor === "dark");
@@ -59,6 +59,7 @@ function Navigation() {
             <Stack.Screen name="teaching-class" />
             <Stack.Screen name="teaching-lesson" />
           </Stack.Protected>
+          <Stack.Screen name="search" />
         </Stack>
       </NavigationFrame>
     </TabDestination.Provider>
@@ -71,11 +72,10 @@ export default function Layout() {
     Figtree_600SemiBold,
     Figtree_700Bold,
   });
-  if (!ready && !error) return <Skeleton />;
   return (
     <SessionProvider>
       <DialogProvider>
-        <Navigation />
+        <Navigation fontsReady={ready || !!error} />
       </DialogProvider>
     </SessionProvider>
   );

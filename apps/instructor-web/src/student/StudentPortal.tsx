@@ -2,16 +2,18 @@ import {
   useEffect,
   useMemo,
   useState,
+  useCallback,
   type ComponentProps,
   type RefObject,
 } from "react";
-import { Bell, RefreshCw } from "lucide-react";
+import { Bell, PanelLeft, RefreshCw } from "lucide-react";
 import { useRooms } from "./useRooms";
 import {
   assessmentLabel,
   assessmentType,
 } from "../../../../packages/shared/navigation";
 import { workspaceSearch } from "../../../../packages/shared/search";
+import type { Destination } from "../../../../packages/shared/search";
 import { api } from "../services/api";
 import { applyAppearance, currentAppearance } from "../theme";
 import { Brand, Navigation } from "../layouts/Navigation";
@@ -20,6 +22,7 @@ import { SearchField } from "../components/SearchField";
 import { confirmAction } from "../components/Controls";
 import { InfoPage } from "../pages/info/InfoPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
+import { SearchResultsPage } from "../pages/SearchResultsPage";
 import { href, infoPages, type Page } from "../routes/routes";
 import {
   Classes,
@@ -46,17 +49,38 @@ const kind = assessmentType(params.get("type"));
 export default function StudentPortal({
   page,
   resource,
+  initialRooms,
+  collapsed,
+  collapse,
+  savingNav,
   dirty,
   onLogout,
 }: {
   page: Page;
   resource?: string;
+  initialRooms: import("../../../../packages/shared").Room[];
+  collapsed: boolean;
+  collapse: (value: boolean) => void;
+  savingNav: boolean;
   dirty: RefObject<boolean>;
   onLogout: () => void;
 }) {
   const [profile] = useState(() => api.profile()!);
   const info = infoPages.includes(page);
-  const { rooms, now, error, notice, run, busy } = useRooms(!info);
+  const { rooms, now, error, notice, run, busy } = useRooms(
+    !info,
+    initialRooms,
+  );
+  const fetchSearchPage = useCallback(
+    (query: string, page: number, signal: AbortSignal) =>
+      api.call(
+        "search?q=" + encodeURIComponent(query) + "&page=" + page,
+        undefined,
+        true,
+        signal,
+      ),
+    [],
+  );
   const actions = { run, busy };
   const [appearance, change] = useState(currentAppearance);
   const source = useMemo(
@@ -70,7 +94,17 @@ export default function StudentPortal({
   );
 
   const active = useMemo(
-    () => rooms?.filter((x) => x.members[0]?.active) || [],
+    () =>
+      rooms
+        ?.filter((x) => x.members[0]?.active)
+        .map((room) => ({
+          ...room,
+          lessons: room.lessons || [],
+          quizzes: room.quizzes || [],
+          tasks: room.tasks || [],
+          attempts: room.attempts || [],
+          claims: room.claims || [],
+        })) || [],
     [rooms],
   );
   const selected = page === "Classroom" ? resource : params.get("class");
@@ -172,6 +206,15 @@ export default function StudentPortal({
       return (
         <InfoPage page={page as ComponentProps<typeof InfoPage>["page"]} />
       );
+    if (page === "Search")
+      return (
+        <SearchResultsPage<Destination>
+          fetchPage={fetchSearchPage}
+          select={({ section, room, id }) =>
+            location.assign(destination(section, room, id))
+          }
+        />
+      );
     if (page === "Settings")
       return (
         <SettingsPage
@@ -181,6 +224,9 @@ export default function StudentPortal({
           run={run}
           busy={busy}
           dirty={dirty}
+          collapsed={collapsed}
+          collapse={collapse}
+          savingNav={savingNav}
           setAppearance={(value) => {
             change(value);
             applyAppearance(value);
@@ -193,12 +239,20 @@ export default function StudentPortal({
       return error ? (
         <button onClick={() => location.reload()}>Try again</button>
       ) : (
-        <section className="studyLoading" role="status" aria-label="Opening your classes">
+        <section
+          className="studyLoading"
+          role="status"
+          aria-label="Opening your classes"
+        >
           <div className="studyLoadingCards" aria-hidden="true">
-            {[0, 1, 2].map((item) => <i key={item} />)}
+            {[0, 1, 2].map((item) => (
+              <i key={item} />
+            ))}
           </div>
           <div className="studyLoadingRows" aria-hidden="true">
-            {[0, 1, 2].map((item) => <i key={item} />)}
+            {[0, 1, 2].map((item) => (
+              <i key={item} />
+            ))}
           </div>
           <span>Opening your classes…</span>
         </section>
@@ -266,7 +320,7 @@ export default function StudentPortal({
     }
   }
   return (
-    <div className="shell student">
+    <div className={"shell student " + (collapsed ? "compact" : "")}>
       <Navigation
         student
         brand={<Brand />}
@@ -278,6 +332,16 @@ export default function StudentPortal({
       <div className="workspace">
         {!info && (
           <header className="studyTools">
+            <button
+              type="button"
+              disabled={savingNav}
+              aria-expanded={!collapsed}
+              aria-label="Toggle compact navigation"
+              title="Toggle compact navigation"
+              onClick={() => collapse(!collapsed)}
+            >
+              <PanelLeft />
+            </button>
             <SearchField
               toolbar
               placeholder={

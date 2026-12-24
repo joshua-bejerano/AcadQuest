@@ -33,7 +33,11 @@ import { StudentsPage } from "./pages/students/StudentsPage";
 import { AttendancePage } from "./pages/attendance/AttendancePage";
 import { Brand, Navigation } from "./layouts/Navigation";
 import { Loading } from "./layouts/Loading";
-import { reviewItems, attendanceTarget } from "../../../packages/shared/search";
+import {
+  reviewItems,
+  attendanceTarget,
+} from "../../../packages/shared/search";
+import type { Destination } from "../../../packages/shared/search";
 import {
   href,
   param,
@@ -49,6 +53,7 @@ import { EditorPage } from "./pages/EditorPage";
 import { PageHeader } from "./layouts/PageHeader";
 import emptyArt from "../../../packages/shared/assets/empty.jpg";
 import { Credentials } from "./layouts/AuthLayout";
+import { SearchResultsPage } from "./pages/SearchResultsPage";
 
 import { Dialog, confirmAction } from "./components/Controls";
 import { Footer } from "./layouts/Footer";
@@ -130,7 +135,20 @@ export function Portal() {
     [collapsed, collapse] = useState(false),
     [loading, load] = useState(true),
     [success, saved] = useState("");
-  const reviews = React.useMemo(() => reviewItems(rooms), [rooms, modal]);
+  const reviews = React.useMemo(
+    () => (student ? [] : reviewItems(rooms)),
+    [rooms, modal, student],
+  );
+  const fetchSearchPage = React.useCallback(
+    (query: string, page: number, signal: AbortSignal) =>
+      api.call(
+        "search?q=" + encodeURIComponent(query) + "&page=" + page,
+        undefined,
+        true,
+        signal,
+      ),
+    [],
+  );
   const search = params.get("q") || "";
   const target = params.get("target") || undefined;
   useEffect(() => {
@@ -158,6 +176,24 @@ export function Portal() {
       setSavingNav(false);
     }
   }
+  function restoreNavigation(
+    account: string,
+    compactPreference: boolean,
+    admin: boolean,
+  ) {
+    if (restoredNav.current) return;
+    restoredNav.current = true;
+    let compact = compactPreference;
+    try {
+      const key = navKey(account);
+      const pending = localStorage.getItem(key);
+      if (pending !== null) {
+        compact = pending === "true";
+        if (!admin) void syncNavigation(key, compact);
+      }
+    } catch {}
+    collapse(compact);
+  }
   function toggleNavigation(compact: boolean) {
     if (savingNav) return;
     collapse(compact);
@@ -166,6 +202,12 @@ export function Portal() {
       localStorage.setItem(key, String(compact));
     } catch {}
     if (!profile.admin) void syncNavigation(key, compact);
+  }
+  function toggleStudentNavigation(compact: boolean) {
+    collapse(compact);
+    try {
+      localStorage.setItem(navKey(profile.id), String(compact));
+    } catch {}
   }
   const verification = useVerification(api);
   const [canSetup, allowSetup] = useState(false);
@@ -273,19 +315,11 @@ export function Portal() {
     );
     setUser(workspace.profile.name);
     setDrafts(workspace.drafts);
-    if (!restoredNav.current) {
-      restoredNav.current = true;
-      let compact = workspace.profile.compact;
-      try {
-        const key = navKey(account);
-        const pending = localStorage.getItem(key);
-        if (pending !== null) {
-          compact = pending === "true";
-          if (!workspace.profile.admin) void syncNavigation(key, compact);
-        }
-      } catch {}
-      collapse(compact);
-    }
+    restoreNavigation(
+      account,
+      workspace.profile.compact,
+      workspace.profile.admin,
+    );
     if (
       !selected &&
       !resource &&
@@ -343,8 +377,27 @@ export function Portal() {
           }
           if (api.isTeacher()) await refresh();
           else {
+            const studentProfile = api.profile()!;
+            const data = await api.rooms();
+            let compact = false;
+            try {
+              compact =
+                localStorage.getItem(navKey(studentProfile.id)) === "true";
+            } catch {}
+            setRooms(data);
+            profileSet((current) => ({
+              ...current,
+              admin: false,
+              id: studentProfile.id,
+              name: studentProfile.name,
+              compact,
+              appearance: studentProfile.appearance,
+            }));
+            setUser(studentProfile.name);
+            restoredNav.current = true;
+            collapse(compact);
             setStudent(true);
-            applyAppearance(api.profile()!.appearance);
+            applyAppearance(studentProfile.appearance);
           }
         } else if (!publicPage) {
           signIn();
@@ -524,16 +577,17 @@ export function Portal() {
         <a href="/">Home</a>
       </main>
     );
-  if (loading)
-    return <Loading label="Opening AcadQuest…" />;
+  if (loading) return <Loading label="Opening AcadQuest…" />;
   if (student)
     return (
-      <React.Suspense
-        fallback={<Loading label="Opening your classes…" />}
-      >
+      <React.Suspense fallback={<Loading label="Opening your classes…" />}>
         <StudentPortal
           page={tab}
           resource={resource}
+          initialRooms={rooms}
+          collapsed={collapsed}
+          collapse={student ? toggleStudentNavigation : toggleNavigation}
+          savingNav={savingNav}
           dirty={dirty}
           onLogout={() => channel?.postMessage("logout")}
         />
@@ -688,6 +742,13 @@ export function Portal() {
       </div>
     );
   function content() {
+    if (tab === "Search")
+      return (
+        <SearchResultsPage<Destination>
+          fetchPage={fetchSearchPage}
+          select={(value) => location.assign(recordHref(value))}
+        />
+      );
     if (infoPages.includes(tab))
       return (
         <InfoPage page={tab as React.ComponentProps<typeof InfoPage>["page"]} />
