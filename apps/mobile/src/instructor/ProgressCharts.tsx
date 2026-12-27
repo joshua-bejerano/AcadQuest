@@ -84,8 +84,8 @@ function Performance({ trend }: { trend: Dashboard["trend"] }) {
               cx={x(i)}
               cy={y(r.average)}
               r={i === index ? 5 : 3}
-              fill={i === index ? c.primary : c.paper}
-              stroke={c.primary}
+              fill={i === index ? c.accent : c.paper}
+              stroke={c.accent}
             />
           ))}
         </Svg>

@@ -1,3 +1,4 @@
+import { DetailCover } from "./Details";
 import { useDialog } from "./Sheet";
 import { View } from "react-native";
 import { CircleCheck, Circle, Clock } from "lucide-react-native";
@@ -44,31 +45,29 @@ export function QuizAttempt({
   if (!a)
     return (
       <>
+        <DetailCover title={q.title} kind="quiz" subtitle={r.name} />
         <View style={[s.group, s.row, { padding: 16 }]}>
           <Art name="exam" />
           <View style={s.fill}>
-            {note(r.name)}
+            {heading(q.type || "Quiz")}
             {note(windowLabel(q, now))}
           </View>
         </View>
-        {button(
-          q.start && q.start > now
-            ? "Opens " + displayTime(q.start)
-            : q.end > now
-              ? "Start · " + q.seconds + " seconds"
-              : "Closed",
-          () => act("start", item),
-          true,
-          q.end <= now || !!(q.start && q.start > now),
-        )}
+        {statusOf(q, now) !== "Available" &&
+          note("Closes " + displayTime(q.end))}
       </>
     );
   if (a.score !== undefined)
     return (
       <>
-        <View style={[s.group, { padding: 20, gap: 8 }]}>
-          <Art name="cap" />
-          {heading(a.score + " / " + a.order.length)}
+        <View style={[s.group, { alignItems: "center", padding: 24, gap: 10 }]}>
+          <Art
+            name={
+              a.score * 100 >= q.pass * a.order.length ? "trophy" : "target"
+            }
+            size={86}
+          />
+          <Text style={s.title}>{a.score + " / " + a.order.length}</Text>
           {note(
             a.score * 100 >= q.pass * a.order.length
               ? "Passed"
@@ -77,8 +76,8 @@ export function QuizAttempt({
           {note("Passing threshold · " + q.pass + "%")}
           {r.ledger.some((e) => e.ref === q.id && e.amount > 0) &&
             note("1 merit point earned")}
+          {note("Submitted")}
         </View>
-        {note("Submitted")}
       </>
     );
   if (a.until <= now)
@@ -112,11 +111,11 @@ export function QuizAttempt({
             },
           ]}
         >
-          <Clock color={c.pressed} size={16} />
+          <Clock color={c.accent} size={16} />
           <Text
             style={[
               s.label,
-              { color: c.pressed, fontVariant: ["tabular-nums"] },
+              { color: c.accent, fontVariant: ["tabular-nums"] },
             ]}
           >
             {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}

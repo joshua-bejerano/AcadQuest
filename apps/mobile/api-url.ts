@@ -27,7 +27,9 @@ export function apiUrl(
   platform: string,
   development = true,
 ) {
-  if (!development || override?.trim()) return apiOrigin(override, development);
+  // Expo can fall through to the release .env when a development value is empty.
+  if (!development || (override?.trim() && override.trim() !== "metro"))
+    return apiOrigin(override, development);
   if (hostUri) {
     const host = new URL(
       hostUri.includes("://") ? hostUri : "http://" + hostUri,

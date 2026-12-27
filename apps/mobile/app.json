@@ -35,7 +35,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow AcadQuest to scan classroom invitation QR codes.",
+          "cameraPermission": "Allow AcadQuest to take your profile photo or scan classroom invitation QR codes.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
@@ -44,8 +44,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Choose a photo to scan a classroom QR code or attach to coursework.",
-          "cameraPermission": "Allow AcadQuest to scan classroom invitation QR codes.",
+          "photosPermission": "Choose a profile photo, scan a classroom QR code or attach a photo to coursework.",
+          "cameraPermission": "Allow AcadQuest to take your profile photo or scan classroom invitation QR codes.",
           "microphonePermission": false
         }
       ],

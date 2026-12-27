@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import {
+  themes,
+  communityColors,
+  outlined,
+} from "../apps/mobile/src/design.ts";
 
 import {
   colors,
@@ -33,6 +38,17 @@ function checkText(text: string, background: string) {
   assert(ratio >= 4.5, text + " on " + background + " contrast " + ratio);
 }
 
+for (const mode of ["light", "dark"] as const) {
+  const theme = themes[mode],
+    surface = communityColors[mode];
+  checkText(theme.ink, theme.canvas);
+  checkText(surface.muted, theme.canvas);
+  checkText(theme.ink, surface.incoming);
+  checkText(theme.onPrimary, surface.outgoing);
+  checkText(theme.ink, surface.secondary);
+  assert.equal(outlined(mode).borderRadius, 16);
+  assert(outlined(mode).minHeight >= 56);
+}
 for (const c of [colors, darkColors]) {
   for (const fill of [
     c.accent,
@@ -122,10 +138,18 @@ assert.equal(properties.get("--primary"), "#003153");
 const { palette, updatePalette } = await import("../apps/mobile/palette.ts");
 const sharedPalette = palette;
 updatePalette("dark", "light");
-assert.equal(palette.ink, "#F7F7F7");
+assert.equal(palette.ink, "#F5F5F5");
+assert.equal(palette.muted, "#A1A1A1");
+assert.equal(palette.canvas, "#101010");
+assert.equal(palette.paper, "#1C1C1C");
+assert.equal(palette.surface, "#252525");
+assert.equal(palette.field, palette.surface);
+assert.equal(palette.border, "#333333");
+const mobilePrimary = palette.primary;
 assert.equal(palette, sharedPalette);
 updatePalette("light", "light");
 assert.equal(palette.ink, "#222222");
+assert.equal(palette.primary, mobilePrimary);
 
 const { pdfViewerHtml } = await import("../apps/server/pdf-viewer.ts");
 const darkViewer = pdfViewerHtml("nonce", "dark");

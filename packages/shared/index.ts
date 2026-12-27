@@ -56,6 +56,7 @@ export type AttendanceRecord = {
 };
 export type Room = {
   instructor?: string;
+  instructorPhoto?: string;
   leaderboard?: { name: string; earned: number; self: boolean }[];
   id: string;
   name: string;
@@ -66,7 +67,7 @@ export type Room = {
   schedule?: ClassSlot[];
   attendance?: AttendanceRecord[];
   owner: string;
-  members: { id: string; name: string; active: boolean }[];
+  members: { id: string; name: string; active: boolean; photo?: string }[];
   lessons: (import("./access").WindowDates &
     import("./access").Material & {
       id: string;

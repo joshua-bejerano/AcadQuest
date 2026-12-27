@@ -1,8 +1,11 @@
-import { sizes } from "../../../packages/shared/design";
+import { QuickPress } from "./QuickActions";
+import { outlined, layout, radius, typography as t } from "./design";
+import { illustrationTint, tint } from "./Illustrations";
+import { Category, category } from "./Category";
 import { Text } from "../Type";
 
 import React from "react";
-import { TextInput, Pressable, View, RefreshControl } from "react-native";
+import { TextInput, View, RefreshControl } from "react-native";
 import { s, palette as c, Segments } from "../ui";
 
 export function Summary({
@@ -17,26 +20,38 @@ export function Summary({
   return (
     <View style={[s.row, { flexWrap: "wrap", gap: 8 }]}>
       {Object.entries(values).map(([label, value]) => (
-        <Pressable
+        <QuickPress
           key={label}
           disabled={!action}
           onPress={() => action?.(label)}
           accessibilityRole={action ? "button" : undefined}
           style={({ pressed }) => [
-            s.group,
             {
-              opacity: pressed ? 0.72 : 1,
+              transform: [{ scale: pressed ? 0.98 : 1 }],
+              borderRadius: radius.media,
               padding: compact ? 8 : 16,
               flexGrow: 1,
               flexBasis: compact ? "21%" : "46%",
-              backgroundColor: c.surface,
+              backgroundColor: action
+                ? label === "Join requests"
+                  ? tint("peach")
+                  : illustrationTint(category(label))
+                : c.surface,
               gap: 4,
             },
           ]}
         >
-          <Text style={s.heading}>{value}</Text>
-          <Text style={s.note}>{label}</Text>
-        </Pressable>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Text style={action ? s.title : s.heading}>{value}</Text>
+            {action && (
+              <Category
+                name={label === "Join requests" ? "Profile" : label}
+                size={36}
+              />
+            )}
+          </View>
+          <Text style={[t.caption, { color: c.muted }]}>{label}</Text>
+        </QuickPress>
       ))}
     </View>
   );
@@ -50,7 +65,7 @@ export function Card({
   children?: React.ReactNode;
 }) {
   return (
-    <View style={{ gap: sizes.gap, paddingVertical: 4 }}>
+    <View style={{ gap: layout.gap, paddingVertical: 4 }}>
       <Text accessibilityRole="header" style={s.heading}>
         {title}
       </Text>
@@ -63,9 +78,11 @@ export function Input({
   label,
   value,
   set,
+  accountField = false,
   multi = false,
   issue,
   submitted = false,
+  phone = false,
   numeric = false,
   maxLength,
   editable = true,
@@ -74,9 +91,11 @@ export function Input({
   label: string;
   value?: string;
   set: (v: string) => void;
+  accountField?: boolean;
   multi?: boolean;
   issue?: string;
   submitted?: boolean;
+  phone?: boolean;
   numeric?: boolean;
   maxLength?: number;
   editable?: boolean;
@@ -86,11 +105,13 @@ export function Input({
   const [focused, focus] = React.useState(false);
   return (
     <View style={{ gap: 8 }}>
-      <Text style={s.note}>{label}</Text>
+      <Text style={s.label}>{label}</Text>
       <TextInput
+        keyboardAppearance={c.mode}
+        selectionColor={c.accent}
         editable={editable}
         secureTextEntry={!!password}
-        autoComplete={password}
+        autoComplete={phone ? "tel" : password}
         autoCapitalize={password ? "none" : undefined}
         autoCorrect={password ? false : undefined}
         accessibilityLabel={label}
@@ -101,12 +122,17 @@ export function Input({
           focus(false);
           touch(true);
         }}
-        keyboardType={numeric ? "decimal-pad" : "default"}
+        keyboardType={phone ? "phone-pad" : numeric ? "decimal-pad" : "default"}
         multiline={multi}
         maxLength={maxLength}
         style={[
           s.input,
-          focused && s.focusedInput,
+          {
+            backgroundColor: editable ? c.field : c.disabledFill,
+            color: editable ? c.ink : c.disabled,
+          },
+          accountField && outlined(c.mode),
+          focused && (accountField ? { borderColor: c.ink } : s.focusedInput),
           multi && { minHeight: 104, textAlignVertical: "top" },
           (submitted || touched) &&
             !!issue &&
@@ -142,6 +168,9 @@ export function usePullToRefresh(run: Run) {
   const [refreshing, setRefreshing] = React.useState(false);
   return (
     <RefreshControl
+      tintColor={c.accent}
+      colors={[c.primary]}
+      progressBackgroundColor={c.paper}
       refreshing={refreshing}
       onRefresh={() => {
         setRefreshing(true);

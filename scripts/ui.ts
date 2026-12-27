@@ -58,6 +58,12 @@ try {
     .send({ checkOnly: true })
     .expect(403);
   await page.goto(process.env.WEB_ORIGIN);
+  await page.getByRole("heading", { name: /Every class/ }).waitFor();
+  await page.getByRole("button", { name: "Preview Grades" }).click();
+  await page.getByRole("dialog", { name: "Grades" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Sign In", exact: true }).first().click();
+  await page.waitForURL(/\/login$/);
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).first().click();
   async function navigateTo(name: string) {

@@ -1,9 +1,11 @@
+import type { QuickAction } from "../QuickActions";
 import type {
   Destination,
   Suggestion,
 } from "../../../../packages/shared/search";
 import { sectionLabel } from "../../../../packages/shared/design";
-import { sections, type Section } from "../Classroom";
+import { Category } from "../Category";
+import { type Section } from "../Classroom";
 import { Listings } from "../../Discovery";
 import { Text } from "../../Type";
 import { Row, s } from "../../ui";
@@ -26,14 +28,10 @@ export function Review({
             key={[value.room, value.section, value.id, value.student].join("/")}
             title={title}
             detail={detail}
-            icon={
-              sections[
-                value.section === "Redemption requests"
-                  ? "Rewards"
-                  : value.section === "Classes"
-                    ? "Students"
-                    : value.section
-              ]
+            leading={
+              <Category
+                name={value.section === "Classes" ? "Students" : value.section}
+              />
             }
             open={() => open(value)}
           />
@@ -45,18 +43,21 @@ export function Review({
   );
 }
 export function ClassListings({
+  actions,
   rooms,
   visit,
 }: {
   rooms: Room[];
   visit: Visit;
+  actions: (room: Room) => QuickAction[];
 }) {
   return (
     <Listings
       vertical
       items={rooms.map((r) => ({
         id: r.id,
-        subject: true,
+        actions: actions(r),
+
         title: r.name,
         name: r.name,
         detail: [

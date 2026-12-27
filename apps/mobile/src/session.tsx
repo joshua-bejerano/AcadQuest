@@ -2,12 +2,14 @@ import React, { useEffect, useState } from "react";
 import Constants from "expo-constants";
 import { AppState, Platform, useColorScheme } from "react-native";
 import * as secure from "expo-secure-store";
+import * as Notifications from "expo-notifications";
 import { client } from "../../../packages/shared/client";
 import type { Room } from "../../../packages/shared/index";
 import type { Appearance } from "../../../packages/shared/design";
 import { apiUrl } from "../api-url";
+import { ThemeMode, palette } from "../palette";
 import { applyTheme } from "../ui";
-const serverUrl = apiUrl(
+export const serverUrl = apiUrl(
   process.env.EXPO_PUBLIC_API_URL,
   __DEV__ ? Constants.expoConfig?.hostUri : undefined,
   Platform.OS,
@@ -16,13 +18,27 @@ const serverUrl = apiUrl(
 const portal = new URL(serverUrl);
 if (__DEV__ && portal.port === "4000") portal.port = "5173";
 export const portalOrigin = portal.origin;
+// A local development server must never receive the hosted refresh token.
+const refreshKey =
+  __DEV__ && portal.protocol === "http:"
+    ? "refresh.dev." + serverUrl.replace(/[^a-zA-Z0-9.-]/g, "_")
+    : "refresh";
 export const api = client(serverUrl, {
-  get: () => secure.getItemAsync("refresh"),
+  get: () => secure.getItemAsync(refreshKey),
   set: (s) =>
-    s ? secure.setItemAsync("refresh", s) : secure.deleteItemAsync("refresh"),
+    s ? secure.setItemAsync(refreshKey, s) : secure.deleteItemAsync(refreshKey),
+});
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
 });
 function useSession() {
   const systemColor = useColorScheme();
+  const [photo, setPhoto] = useState<string>();
   const [admin, setAdmin] = useState(false);
   const [teacher, setTeacher] = useState(false);
   const [user, setUser] = useState(""),
@@ -54,7 +70,6 @@ function useSession() {
   }
   async function restoreAccount(credentials?: object) {
     const session = await api.login(credentials);
-    setAccount(session.id);
     selectRoom(
       (await secure.getItemAsync("class." + session.id).catch(() => null)) ||
         "",
@@ -62,6 +77,8 @@ function useSession() {
     setAdmin(!!session.admin);
     setTeacher(session.teacher);
     setUser(session.name);
+    setPhoto(session.photo);
+    setAccount(session.id);
     if (!session.admin) setAppearance(session.appearance ?? "system");
   }
   React.useMemo(() => applyAppearance(appearance), [appearance, systemColor]);
@@ -75,10 +92,11 @@ function useSession() {
   const pending = React.useRef(false);
   const version = React.useRef(0);
   const teachingRevision = React.useRef(0);
+  const pushToken = React.useRef<string | null>(null);
   async function run(fn: () => Promise<unknown>, after?: () => void) {
     if (pending.current) return;
     pending.current = true;
-    version.current++;
+    const request = ++version.current;
     wait(true);
     say("");
     try {
@@ -86,14 +104,15 @@ function useSession() {
       after?.();
       if (api.isAuthenticated() && !api.isTeacher()) {
         try {
-          setRooms(await api.rooms());
+          const next = await api.rooms();
+          if (version.current === request) setRooms(next);
         } catch (e) {
           if (!after) throw e;
           say("Saved. Reload to see the latest records.");
         }
       }
     } catch (e) {
-      if (account && !api.isAuthenticated()) clearAccount();
+      if (request === version.current && !api.isAuthenticated()) clearAccount();
       const message = (e as Error).message;
       say(
         __DEV__ &&
@@ -118,7 +137,7 @@ function useSession() {
           applyAppearance(stored);
           setAppearanceState(stored);
         }
-        if (await secure.getItemAsync("refresh"))
+        if (await secure.getItemAsync(refreshKey))
           await run(async () => restoreAccount());
       } catch (e) {
         say(
@@ -129,6 +148,40 @@ function useSession() {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!account || Platform.OS === "web") return;
+    let active = true;
+    void (async () => {
+      try {
+        if (Platform.OS === "android")
+          await Notifications.setNotificationChannelAsync("default", {
+            name: "AcadQuest updates",
+            importance: Notifications.AndroidImportance.DEFAULT,
+          });
+        const current = await Notifications.getPermissionsAsync();
+        const permission =
+          current.status === "granted"
+            ? current
+            : await Notifications.requestPermissionsAsync();
+        if (!active || permission.status !== "granted") return;
+        const projectId =
+          Constants.expoConfig?.extra?.eas?.projectId ??
+          Constants.easConfig?.projectId;
+        if (!projectId) return;
+        const token = (await Notifications.getExpoPushTokenAsync({ projectId }))
+          .data;
+        if (!active) return;
+        pushToken.current = token;
+        await api.call("push/register", { token });
+      } catch {
+        // Push delivery is optional; sign-in and classroom work remain available.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [account]);
 
   // Keep open student screens in sync without interrupting answers or form state.
   useEffect(() => {
@@ -165,6 +218,11 @@ function useSession() {
   }, [account, teacher]);
   async function signOut() {
     version.current++;
+    if (pushToken.current)
+      await api
+        .call("push/unregister", { token: pushToken.current })
+        .catch(() => {});
+    pushToken.current = null;
     await api.logout();
     clearAccount();
   }
@@ -178,6 +236,7 @@ function useSession() {
   function clearAccount() {
     setRooms([]);
     setUser("");
+    setPhoto(undefined);
     setTeacher(false);
     setAdmin(false);
     selectRoom("");
@@ -187,6 +246,11 @@ function useSession() {
     switchMarket("Available");
   }
   return {
+    authenticated: !!account,
+    account,
+    photo,
+    setPhoto,
+    clearAccount,
     teachingRevision,
     teacher,
     admin,
@@ -218,6 +282,8 @@ export const SessionContext = React.createContext<ReturnType<
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const value = useSession();
   return (
-    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={value}>
+      <ThemeMode.Provider value={palette.mode}>{children}</ThemeMode.Provider>
+    </SessionContext.Provider>
   );
 }

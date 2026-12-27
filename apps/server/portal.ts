@@ -1,3 +1,4 @@
+import { detailsSchema } from "./community.ts";
 import { multipart, payload, saveMaterial } from "./material.ts";
 import type { Router } from "express";
 import mongoose from "mongoose";
@@ -42,6 +43,7 @@ type Draft = z.infer<typeof draftSchema> & {
   fileHidden?: boolean;
 };
 const settings = z.object({
+  ...detailsSchema.shape,
   name: z.string().trim().min(1).max(100),
   compact: z.boolean().optional(),
   version: z.number().int().nonnegative(),
@@ -61,7 +63,7 @@ const users = () =>
   }>("users");
 const conflict =
   "Another tab changed this record. Reload before editing again.";
-export async function portal(api: Router) {
+export async function portal(api: Router, changed: (id: string) => void) {
   await drafts().createIndex({ id: 1 }, { unique: true });
   await drafts().createIndex({ owner: 1, room: 1 });
   api.get("/workspace", async (req, res) => {
@@ -75,6 +77,7 @@ export async function portal(api: Router) {
             .toArray(),
       profile: {
         name: u.name,
+        photo: u.photo,
         ...(u.admin ? { admin: true, id: u.id } : { email: u.email }),
         compact: u.compact ?? false,
         appearance: u.appearance ?? "system",
@@ -100,14 +103,15 @@ export async function portal(api: Router) {
     );
     res.json({ compact });
   });
-  api.post("/settings", async (req, res) => {
+  api.post(["/settings", "/settings/details"], async (req, res) => {
     const u = res.locals.user;
-    check(u.teacher);
-    const { name, compact, version } = settings.parse(req.body);
+    const { name, compact, version, ...details } = settings.parse(req.body);
+    check(u.teacher || compact === undefined);
+    if (u.admin) check(name === u.name && compact === undefined);
     const result = await users().updateOne(
       {
         id: u.id,
-        admin: { $ne: true },
+        ...(u.admin ? { admin: true, name: u.name } : { admin: { $ne: true } }),
         ...(version
           ? { settingsVersion: version }
           : {
@@ -118,11 +122,16 @@ export async function portal(api: Router) {
             }),
       },
       {
-        $set: { name, ...(compact === undefined ? {} : { compact }) },
+        $set: {
+          name,
+          ...details,
+          ...(compact === undefined ? {} : { compact }),
+        },
         $inc: { settingsVersion: 1 },
       },
     );
     check(result.modifiedCount, conflict);
+    changed(u.id);
     res.json({ ok: true });
   });
   api.post("/editor/visibility", async (req, res) => {

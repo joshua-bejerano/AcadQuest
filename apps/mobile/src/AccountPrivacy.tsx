@@ -5,7 +5,10 @@ import { palette as c, s } from "../ui";
 import { Sheet, useDialog } from "./Sheet";
 import { Button, Input } from "./controls";
 import { SessionContext, portalOrigin } from "./session";
-import { studentDeletion, instructorDeletion } from "../../../packages/shared/privacy";
+import {
+  studentDeletion,
+  instructorDeletion,
+} from "../../../packages/shared/privacy";
 
 export function PrivacyLink() {
   const notify = useDialog();
@@ -22,7 +25,17 @@ export function PrivacyLink() {
         )
       }
     >
-      <Text style={[s.label, { color: c.primary, textAlign: "center" }]}>
+      <Text
+        style={[
+          s.label,
+          {
+            color: c.accent,
+            textDecorationLine: "underline",
+            fontSize: 14,
+            textAlign: "center",
+          },
+        ]}
+      >
         Privacy policy
       </Text>
     </Pressable>

@@ -1,6 +1,5 @@
 import "tsx/cjs";
 import type { ConfigContext } from "expo/config";
-import { colors, darkColors } from "../../packages/shared/design";
 import { apiOrigin } from "./api-url";
 
 // Catch a missing release origin before generating an unusable native bundle.
@@ -19,15 +18,16 @@ export default function appConfig({ config }: ConfigContext) {
     },
     plugins: [
       ...(config.plugins ?? []),
+      ["expo-notifications", { defaultChannel: "default" }],
       [
         "expo-splash-screen",
         {
           image: "./assets/splash-icon.png",
           imageWidth: 112,
-          backgroundColor: colors.canvas,
+          backgroundColor: "#FFFFFF",
           dark: {
             image: "./assets/splash-icon-dark.png",
-            backgroundColor: darkColors.canvas,
+            backgroundColor: "#000000",
           },
         },
       ],

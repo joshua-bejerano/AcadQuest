@@ -1,3 +1,6 @@
+import { QuickPress } from "./QuickActions";
+import { tint } from "./Illustrations";
+import { useDockInset } from "./GlassDock";
 import { studentTasks } from "../../../packages/shared/student";
 import { Shortcuts } from "./Shortcuts";
 import { SearchBar, SearchSurface } from "./Search";
@@ -5,8 +8,11 @@ import {
   workspaceSearch,
   type Destination,
 } from "../../../packages/shared/search";
+import { PrivacyLink } from "./AccountPrivacy";
 import { useDialog } from "./Sheet";
 import { QuizAttempt } from "./QuizAttempt";
+import { DetailAction, DetailCover } from "./Details";
+import { Thumbnail, SectionHeading, Resume, LessonRail } from "../Discovery";
 import { ClassFilters, Listings, classroom } from "../Discovery";
 import { Text } from "../Type";
 import { MaterialLink, MaterialPicker } from "./MaterialPicker";
@@ -23,7 +29,7 @@ import {
   Skeleton,
   GradeLine,
   RewardLine,
-  BrandMark,
+  Wordmark,
   Row,
   Segments,
   s,
@@ -31,24 +37,22 @@ import {
   StatePanel,
 } from "../ui";
 import {
+  Avatar,
   StickyHeader,
   DashboardHeader,
   HeaderButton,
   PageHeader,
 } from "./Headers";
 import { ClassroomOverview } from "./Classroom";
-import { Credentials } from "./Credentials";
 import { JoinClass } from "./JoinClass";
 import { Input, Button, usePullToRefresh } from "./controls";
 import { LessonDocument } from "./LessonDocument";
 import {
   Plus,
-  Info,
   ChevronDown,
   History,
   ChartNoAxesColumn,
   ChevronRight,
-  Layers,
   BookOpen,
   ListChecks,
   UserRound,
@@ -58,7 +62,6 @@ import {
   ClipboardList,
   GraduationCap,
   FileText,
-  FileType2,
   Coins,
   Ticket,
 } from "lucide-react-native";
@@ -104,10 +107,11 @@ const searchPages: Partial<Record<Destination["section"], Screen>> = {
 };
 
 export function StudentScreen({ page }: { page: Screen }) {
+  const dock = useDockInset();
   const notify = useDialog();
   const {
     user,
-    signOut,
+    photo,
     rooms,
     selected,
     select,
@@ -261,7 +265,7 @@ export function StudentScreen({ page }: { page: Screen }) {
     empty?: [typeof BookOpen, string, string],
   ) =>
     React.Children.count(children) ? (
-      <View style={s.group}>{children}</View>
+      <View>{children}</View>
     ) : (
       <StatePanel
         empty={
@@ -276,20 +280,29 @@ export function StudentScreen({ page }: { page: Screen }) {
     );
   const heading = (x: string) => <Text style={s.heading}>{x}</Text>;
   const note = (x: string) => <Text style={s.note}>{x}</Text>;
+  const questions = (n: number) => n + (n === 1 ? " question" : " questions");
   const taskView =
     page === "Tasks" && ["Quizzes", "Exams", "Activities"].includes(view || "")
       ? view
       : undefined;
-  const { jobs, upcoming, today, groupFor } = studentTasks(active, now, taskView);
+  const { jobs, upcoming, today, groupFor } = studentTasks(
+    active,
+    now,
+    taskView,
+  );
   const jobRows = (list: typeof jobs) =>
     group(
       list.map((x) => (
-        <Pressable
+        <QuickPress
           accessibilityRole="button"
           key={x.id}
           style={[
             s.row,
-            { padding: 12, borderBottomWidth: 0.5, borderColor: c.line },
+            {
+              paddingVertical: 16,
+              borderBottomWidth: 0.5,
+              borderColor: c.line,
+            },
           ]}
           onPress={() => open(x.kind, x.id, x.room)}
         >
@@ -317,16 +330,16 @@ export function StudentScreen({ page }: { page: Screen }) {
                   x.state === "Overdue"
                     ? c.danger
                     : today(x.due)
-                      ? c.pressed
+                      ? c.accent
                       : c.muted,
               }}
               numberOfLines={1}
             >
-              {today(x.due) ? "Today" : x.detail}
+              {today(x.due) ? "Today" : displayTime(x.due).split(",")[0]}
             </Text>
           )}
           <ChevronRight size={16} color={c.tertiary} />
-        </Pressable>
+        </QuickPress>
       )),
       page === "Alerts"
         ? [
@@ -347,7 +360,6 @@ export function StudentScreen({ page }: { page: Screen }) {
         classroom(
           x,
           x.members[0].active ? () => open("Classroom", "", x) : undefined,
-          page === "Classes",
         ),
       )}
     />
@@ -359,10 +371,12 @@ export function StudentScreen({ page }: { page: Screen }) {
     group(
       list.map(({ room, l }) => (
         <Row
-          key={l.id}
-          icon={/\.docx$/i.test(l.fileName || "") ? FileType2 : FileText}
-          selected={
+          key={room.id + "/" + l.id}
+          leading={<Thumbnail kind="lesson" name={l.title} />}
+          eyebrow={
             !l.done.length && room.lessons.find((y) => !y.done.length) === l
+              ? "Up next"
+              : undefined
           }
           title={l.title}
           detail={[
@@ -391,18 +405,21 @@ export function StudentScreen({ page }: { page: Screen }) {
   const source = React.useMemo(
     () =>
       workspaceSearch(
-        page === "Home" || page === "Classes" ? rooms : [],
+        rooms,
         false,
         page === "Classes" ? "Classes" : "Dashboard",
       ),
     [rooms, page],
   );
+  const workspace = React.useMemo(
+    () => (page === "Classes" ? workspaceSearch(rooms, false) : undefined),
+    [page, rooms],
+  );
   const searchBox = (
     <SearchBar
+      workspace={workspace}
       source={source}
-      placeholder={
-        page === "Home" ? "Search classes, lessons, or tasks" : "Search classes"
-      }
+      placeholder={page === "Classes" ? "Search classes" : "Search AcadQuest"}
       select={({ section, id, room }) => {
         const destination = active.find((x) => x.id === room);
         if (!destination) return say("This classroom is no longer available.");
@@ -427,6 +444,50 @@ export function StudentScreen({ page }: { page: Screen }) {
           upcoming.find((x) => x.access === "Available");
         return (
           <Shortcuts
+            feed={
+              <>
+                {next.length > 0 && (
+                  <Resume
+                    title={next[0].l.title}
+                    detail={next[0].room.name}
+                    name={next[0].l.title}
+                    progress={Math.round(
+                      (next[0].room.lessons.filter((x) => x.done.length)
+                        .length *
+                        100) /
+                        next[0].room.lessons.length,
+                    )}
+                    open={() => open("Lesson", next[0].l.id, next[0].room)}
+                  />
+                )}
+                {!!rooms.length && (
+                  <View style={{ gap: 6 }}>
+                    <SectionHeading
+                      title="Your classes"
+                      open={() => navigate("Classes")}
+                    />
+                    {classes(rooms.slice(0, 8))}
+                  </View>
+                )}
+                <LessonRail
+                  rooms={active}
+                  visit={(room, id) => open("Lesson", id, room)}
+                  all={() => open("All Lessons")}
+                />
+                {!!upcoming.length && (
+                  <View>
+                    <SectionHeading
+                      title="Coming up"
+                      open={() => {
+                        filter("Upcoming");
+                        openTab("/tasks?view=");
+                      }}
+                    />
+                    {jobRows(upcoming.slice(0, 3))}
+                  </View>
+                )}
+              </>
+            }
             links={
               r
                 ? [
@@ -454,11 +515,15 @@ export function StudentScreen({ page }: { page: Screen }) {
               navigate(name);
             }}
             context={
-              !r &&
-              note(
-                rooms.length
-                  ? "Waiting for your instructor to approve your request."
-                  : "Use your instructor’s invitation code to join a class.",
+              !r && (
+                <View style={{ alignItems: "center", gap: 12 }}>
+                  <Art name={rooms.length ? "calendar" : "school"} size={96} />
+                  {note(
+                    rooms.length
+                      ? "Waiting for your instructor to approve your request."
+                      : "Use your instructor’s invitation code to join a class.",
+                  )}
+                </View>
               )
             }
           >
@@ -471,14 +536,6 @@ export function StudentScreen({ page }: { page: Screen }) {
                   work.title
                 }
                 onPress={() => open(work.kind, work.id, work.room)}
-              />
-            )}
-            {next.length > 0 && (
-              <Button
-                primary={!work}
-                icon={BookOpen}
-                label="Continue learning"
-                onPress={() => open("Lesson", next[0].l.id, next[0].room)}
               />
             )}
             <Button
@@ -509,6 +566,7 @@ export function StudentScreen({ page }: { page: Screen }) {
               <View
                 style={{ alignItems: "center", gap: 8, paddingVertical: 20 }}
               >
+                <Art name="school" size={76} />
                 <Text style={s.label}>No classrooms yet</Text>
                 <Text style={s.note}>
                   Ask your instructor for an invitation code.
@@ -528,98 +586,30 @@ export function StudentScreen({ page }: { page: Screen }) {
         );
       case "Join a Class":
         return <JoinClass done={() => navigate("Classes")} />;
-      case "Personal Information":
-        return group(<Row icon={UserRound} title={user} detail="Student" />);
+
       case "About":
-        return group(
-          <View style={[s.row, { padding: 16 }]}>
-            <BrandMark />
-            <View style={s.fill}>
-              <Text style={s.label}>AcadQuest</Text>
-              {note("Student application · " + Constants.expoConfig?.version)}
+        return (
+          <View style={{ alignItems: "center", gap: 16, paddingVertical: 36 }}>
+            <Wordmark size={24} />
+            {note("Student application · " + Constants.expoConfig?.version)}
+            <View
+              style={{
+                width: "100%",
+                borderTopWidth: 1,
+                borderColor: c.line,
+                paddingTop: 24,
+              }}
+            >
+              <Text style={[s.body, { textAlign: "center" }]}>
+                Find class materials, turn in assignments and follow your
+                progress across classes.
+              </Text>
             </View>
-          </View>,
+            <PrivacyLink />
+          </View>
         );
       case "Profile":
-        return (
-          <>
-            <View style={[s.row, s.group, { padding: 20, gap: 16 }]}>
-              <Text
-                style={{
-                  fontSize: 24,
-                  fontWeight: "600",
-                  padding: 15,
-                  backgroundColor: c.field,
-                  borderRadius: 40,
-                }}
-              >
-                {user
-                  .split(" ")
-                  .map((x) => x[0])
-                  .slice(0, 2)
-                  .join("")}
-              </Text>
-              <View style={s.fill}>
-                <Text style={s.label}>{user}</Text>
-                {note("Student")}
-              </View>
-            </View>
-            {group(
-              <>
-                <Row
-                  icon={UserRound}
-                  title="Personal Information"
-                  open={() => open("Personal Information")}
-                />
-                <Row
-                  icon={Bell}
-                  title="Notifications"
-                  open={() => open("Alerts")}
-                />
-                <Row
-                  icon={BookOpen}
-                  title="My Classes"
-                  open={() => navigate("Classes")}
-                />
-                <Row
-                  icon={ChartNoAxesColumn}
-                  title="Grades"
-                  open={() => open("My Grades")}
-                />
-                <Row
-                  icon={Info}
-                  title="About AcadQuest"
-                  open={() => open("About")}
-                />
-              </>,
-            )}
-            <ProfileSettings />
-            <Button
-              label="Log Out"
-              disabled={busy}
-              destructive
-              onPress={() =>
-                notify("Sign out?", undefined, [
-                  { text: "Cancel" },
-                  {
-                    text: "Sign out",
-                    style: "destructive",
-                    onPress: async () => {
-                      try {
-                        await signOut();
-                        set({});
-                        select("");
-                        navigate("Home");
-                      } catch {
-                        say("Unable to sign out");
-                      }
-                    },
-                  },
-                ])
-              }
-            />
-          </>
-        );
+        return <ProfileSettings />;
       case "Tasks":
         return (
           <>
@@ -694,7 +684,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                   .map((y) => (
                     <Row
                       key={y.id}
-                      icon={Ticket}
+                      art="gift"
                       title={y.title}
                       detail={x.name}
                       open={() => {
@@ -768,6 +758,8 @@ export function StudentScreen({ page }: { page: Screen }) {
             {note(r.name)}
             {heading("Merit leaderboard")}
             {note("Total points earned in this class")}
+            {!r.leaderboard?.length &&
+              note("No points have been recorded yet.")}
             {r.leaderboard?.map((entry, i) => (
               <View
                 key={i}
@@ -781,6 +773,11 @@ export function StudentScreen({ page }: { page: Screen }) {
                 ]}
               >
                 <Text style={s.note}>{i + 1}</Text>
+                <Avatar
+                  name={entry.self ? user : entry.name}
+                  photo={entry.self ? photo : undefined}
+                  size={38}
+                />
                 <Text style={[s.label, s.fill]}>{entry.name}</Text>
                 <Text style={s.label}>{entry.earned} pts</Text>
               </View>
@@ -812,7 +809,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                 return (
                   <Row
                     key={test.id}
-                    icon={ClipboardList}
+                    art="quiz"
                     title={test.title}
                     detail={
                       (a?.score !== undefined
@@ -829,8 +826,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                       "s" +
                       ((test.questionCount ?? test.questions.length)
                         ? " · " +
-                          (test.questionCount ?? test.questions.length) +
-                          " questions"
+                          questions(test.questionCount ?? test.questions.length)
                         : "") +
                       "\nCloses " +
                       displayTime(test.end)
@@ -855,41 +851,52 @@ export function StudentScreen({ page }: { page: Screen }) {
         return (
           l && (
             <>
-              <Text style={s.title}>{l.title}</Text>
+              <DetailCover title={l.title} subtitle={r.name} />
               {note(windowLabel(l, now))}
               {!!l.done.length && note("Completed")}
             </>
           )
         );
       case "Grades":
-        return group([
-          ...r.attempts
-            .filter((x) => x.score !== undefined)
-            .map((x) => (
-              <Row
-                key={x.quiz}
-                icon={GraduationCap}
-                title={r.quizzes.find((y) => y.id === x.quiz)!.title}
-                detail={x.score + " / " + x.order.length}
-                open={() => open("Quiz", x.quiz)}
-              />
-            )),
-          ...r.tasks
-            .filter((x) => x.work.length)
-            .map((x) => (
-              <Row
-                key={x.id}
-                icon={FileText}
-                title={x.title}
-                detail={
-                  x.work[0].grade === undefined
-                    ? "Awaiting review"
-                    : x.work[0].grade + " / 100"
-                }
-                open={() => open("Activity", x.id)}
-              />
-            )),
-        ]);
+        return (
+          <>
+            <View style={[s.row, { gap: 16 }]}>
+              <Thumbnail name={r.name} />
+              <View style={s.fill}>
+                {heading(r.name)}
+                {!!r.instructor && note(r.instructor)}
+              </View>
+            </View>
+            {group([
+              ...r.attempts
+                .filter((x) => x.score !== undefined)
+                .map((x) => (
+                  <Row
+                    key={x.quiz}
+                    art="cap"
+                    title={r.quizzes.find((y) => y.id === x.quiz)!.title}
+                    detail={x.score + " / " + x.order.length}
+                    open={() => open("Quiz", x.quiz)}
+                  />
+                )),
+              ...r.tasks
+                .filter((x) => x.work.length)
+                .map((x) => (
+                  <Row
+                    key={x.id}
+                    art="notebook"
+                    title={x.title}
+                    detail={
+                      x.work[0].grade === undefined
+                        ? "Awaiting review"
+                        : x.work[0].grade + " / 100"
+                    }
+                    open={() => open("Activity", x.id)}
+                  />
+                )),
+            ])}
+          </>
+        );
       case "Quiz":
         return (
           q && (
@@ -900,6 +907,7 @@ export function StudentScreen({ page }: { page: Screen }) {
         return (
           t && (
             <>
+              <DetailCover title={t.title} kind="activity" />
               <View style={{ gap: 6 }}>
                 <Text style={s.note}>
                   {[r.name, t.term].filter(Boolean).join(" · ")}
@@ -1009,32 +1017,6 @@ export function StudentScreen({ page }: { page: Screen }) {
                       progress={progress}
                       disabled={busy}
                     />
-                    {button(
-                      w ? "Update submission" : "Turn in",
-                      () =>
-                        run(
-                          () =>
-                            api.call(
-                              "rooms/" +
-                                r.id +
-                                "/" +
-                                (w ? "updateWork" : "turnIn"),
-                              withFile(
-                                { id: item, text: fields[item] },
-                                attachment,
-                                updateProgress,
-                              ),
-                            ),
-                          () => {
-                            set({});
-                            editWork(false);
-                            attach(undefined);
-                            warnFile("");
-                          },
-                        ),
-                      true,
-                      !!fileIssue || !fields[item]?.trim() || busy,
-                    )}
                     {w &&
                       button(
                         "Cancel",
@@ -1058,18 +1040,12 @@ export function StudentScreen({ page }: { page: Screen }) {
         return (
           reward && (
             <>
-              {note(r.name)}
-              <View style={[s.group, { padding: 20, gap: 12 }]}>
-                <View
-                  style={{
-                    alignItems: "center",
-                    padding: 24,
-                    borderRadius: 16,
-                    backgroundColor: c.surface,
-                  }}
-                >
-                  <Art name="gift" size={130} />
-                </View>
+              <DetailCover
+                title={reward.title}
+                subtitle={r.name}
+                kind="reward"
+              />
+              <View style={{ gap: 12 }}>
                 {note(
                   reward.cost +
                     (reward.cost === 1 ? " point · " : " points · ") +
@@ -1080,23 +1056,6 @@ export function StudentScreen({ page }: { page: Screen }) {
                   "Points are held until your instructor approves or rejects the request.",
                 )}
               </View>
-              {button(
-                "Request reward",
-                () =>
-                  notify("Reserve " + reward.cost + " points?", reward.title, [
-                    { text: "Cancel" },
-                    {
-                      text: "Request",
-                      onPress: () =>
-                        act("request", item, {}, () => {
-                          switchMarket("History");
-                          back();
-                        }),
-                    },
-                  ]),
-                true,
-                reward.cost > balance.available,
-              )}
             </>
           )
         );
@@ -1112,7 +1071,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                   <Row
                     key={x.id}
                     title={x.name}
-                    icon={BookOpen}
+                    art="school"
                     selected={r === x}
                     open={() => {
                       select(x.id);
@@ -1121,22 +1080,30 @@ export function StudentScreen({ page }: { page: Screen }) {
                   />
                 )),
               )}
-            <Pressable
+            <QuickPress
               accessibilityRole="button"
               accessibilityLabel={
                 "View points history, " +
                 balance.available +
                 " points available"
               }
-              style={[s.row, s.group, { padding: 16, gap: 16 }]}
+              style={[
+                s.row,
+                {
+                  padding: 20,
+                  gap: 16,
+                  backgroundColor: tint("cream"),
+                  borderRadius: 20,
+                },
+              ]}
               onPress={() => switchMarket("History")}
             >
-              <Layers color={c.primary} size={25} />
+              <Art name="merit" size={60} />
               <View>
                 {note("My Merit Points")}
                 <Text style={s.title}>{balance.available}</Text>
               </View>
-            </Pressable>
+            </QuickPress>
             {note(
               balance.reserved +
                 " reserved · " +
@@ -1225,7 +1192,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                     .map((e, i) => (
                       <Row
                         key={i}
-                        icon={Coins}
+                        art="coin"
                         title={
                           (e.amount > 0 ? "+" : "") +
                           e.amount +
@@ -1244,6 +1211,7 @@ export function StudentScreen({ page }: { page: Screen }) {
   }
   const lesson =
     page === "Lesson" ? r?.lessons.find((l) => l.id === item) : undefined;
+  const [raised, raise] = useState(false);
   if (user && r && accessible && lesson)
     return (
       <LessonDocument
@@ -1269,23 +1237,124 @@ export function StudentScreen({ page }: { page: Screen }) {
               : page === "Class rewards"
                 ? "Rewards"
                 : page;
-  if (!user)
-    return (
-      <SafeAreaView
-        edges={["left", "right"]}
-        style={[s.fill, { backgroundColor: c.surface }]}
-      >
-        {loading ? <Skeleton /> : <Credentials />}
-      </SafeAreaView>
-    );
+
+  const quiz =
+    page === "Quiz" ? r?.quizzes.find((x) => x.id === item) : undefined;
+  const attempt = quiz && r?.attempts.find((x) => x.quiz === item);
+  const hero =
+    !!r &&
+    !!title &&
+    !message &&
+    !loading &&
+    (page === "Classroom" ||
+      (page === "Activity" && !!current) ||
+      page === "Reward Details" ||
+      !!lesson ||
+      (!!quiz && !attempt));
+  function footer() {
+    if (!r || loading) return null;
+    if (page === "Classroom") {
+      const target = next.find((x) => x.room === r);
+      return (
+        <DetailAction
+          summary={
+            r.lessons.filter((x) => x.done.length).length +
+            " of " +
+            r.lessons.length +
+            " complete"
+          }
+          detail="Lesson progress"
+          label={target ? "Continue" : "View lessons"}
+          onPress={() =>
+            target ? open("Lesson", target.l.id) : open("Lessons")
+          }
+        />
+      );
+    }
+    const reward =
+      page === "Reward Details" && r.rewards.find((x) => x.id === item);
+    if (reward)
+      return (
+        <DetailAction
+          summary={reward.cost + " points"}
+          detail={balance.available + " available"}
+          label="Request reward"
+          disabled={busy || reward.cost > balance.available}
+          onPress={() =>
+            notify("Reserve " + reward.cost + " points?", reward.title, [
+              { text: "Cancel" },
+              {
+                text: "Request",
+                onPress: () =>
+                  act("request", item, {}, () => {
+                    switchMarket("History");
+                    back();
+                  }),
+              },
+            ])
+          }
+        />
+      );
+    if (quiz && !attempt)
+      return (
+        <DetailAction
+          summary={quiz.seconds + " seconds"}
+          detail={questions(quiz.questionCount ?? quiz.questions.length)}
+          label={
+            quiz.end <= now
+              ? "Closed"
+              : quiz.start && quiz.start > now
+                ? "Scheduled"
+                : "Start " + (quiz.type === "Exam" ? "exam" : "quiz")
+          }
+          disabled={
+            busy || quiz.end <= now || !!(quiz.start && quiz.start > now)
+          }
+          onPress={() => act("start", item)}
+        />
+      );
+    const task = page === "Activity" && r.tasks.find((x) => x.id === item);
+    if (task && accessible) {
+      const w = task.work[0];
+      if (!w || (editing && w.grade === undefined))
+        return (
+          <DetailAction
+            summary={task.due ? "Due" : "No deadline"}
+            detail={task.due ? displayTime(task.due) : r.name}
+            label={w ? "Update submission" : "Turn in"}
+            disabled={busy || !!fileIssue || !fields[item]?.trim()}
+            onPress={() =>
+              run(
+                () =>
+                  api.call(
+                    "rooms/" + r.id + "/" + (w ? "updateWork" : "turnIn"),
+                    withFile(
+                      { id: item, text: fields[item] },
+                      attachment,
+                      updateProgress,
+                    ),
+                  ),
+                () => {
+                  set({});
+                  editWork(false);
+                  attach(undefined);
+                  warnFile("");
+                },
+              )
+            }
+          />
+        );
+    }
+    return null;
+  }
   return (
     <SafeAreaView
-      edges={["top", "left", "right"]}
+      edges={hero ? ["left", "right"] : ["top", "left", "right"]}
       style={[s.fill, { backgroundColor: c.canvas }]}
     >
       <SearchSurface>
-        <StickyHeader>
-          {page === "Home" ? (
+        <StickyHeader overlay={hero} raised={raised}>
+          {page === "Profile" ? null : !detail ? (
             <DashboardHeader
               user={user}
               alerts={() => open("Alerts")}
@@ -1307,17 +1376,10 @@ export function StudentScreen({ page }: { page: Screen }) {
                           : page
                   : undefined
               }
-              title={taskView || title || page}
+              title={hero && !raised ? "" : taskView || title || page}
               back={detail ? back : undefined}
             >
-              {page === "Classes" && (
-                <HeaderButton
-                  label="Join a class"
-                  icon={Plus}
-                  action={() => open("Join a Class")}
-                />
-              )}
-              {["Rewards", "Class rewards"].includes(page) && (
+              {page === "Class rewards" && (
                 <HeaderButton
                   label="Reward history"
                   icon={History}
@@ -1326,13 +1388,52 @@ export function StudentScreen({ page }: { page: Screen }) {
               )}
             </PageHeader>
           )}
-          {(page === "Home" || page === "Classes") && searchBox}
-          {page === "Classes" && (
-            <>
-              {rooms.some((x) => !x.members[0].active) && (
-                <ClassFilters value={membership} set={setMembership} />
+          {(!detail || page === "All Lessons" || page === "My Grades") &&
+            searchBox}
+        </StickyHeader>
+        <ScrollView
+          ref={scroll}
+          onScroll={
+            hero ? (e) => raise(e.nativeEvent.contentOffset.y > 24) : undefined
+          }
+          scrollEventThrottle={32}
+          contentInsetAdjustmentBehavior="never"
+          key={[page, roomId, item, step].join("/")}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={refreshControl}
+          contentContainerStyle={[
+            s.page,
+            {
+              flexGrow: 1,
+              ...(page === "Profile" ? { paddingHorizontal: 24 } : {}),
+              paddingTop: hero ? 0 : 16,
+              paddingBottom: dock + 32,
+            },
+          ]}
+        >
+          {!detail && page !== "Home" && page !== "Profile" && (
+            <View style={s.row}>
+              <Text accessibilityRole="header" style={[s.title, s.fill]}>
+                {taskView || title || page}
+              </Text>
+              {page === "Classes" && (
+                <HeaderButton
+                  label="Join a class"
+                  icon={Plus}
+                  action={() => open("Join a Class")}
+                />
               )}
-            </>
+              {page === "Rewards" && (
+                <HeaderButton
+                  label="Reward history"
+                  icon={History}
+                  action={() => switchMarket("History")}
+                />
+              )}
+            </View>
+          )}
+          {page === "Classes" && rooms.some((x) => !x.members[0].active) && (
+            <ClassFilters value={membership} set={setMembership} />
           )}
           {page === "Tasks" && (
             <Segments
@@ -1360,7 +1461,10 @@ export function StudentScreen({ page }: { page: Screen }) {
                   style={({ pressed }) => [
                     s.input,
                     s.row,
-                    { borderColor: c.border, opacity: pressed ? 0.76 : 1 },
+                    {
+                      borderColor: c.border,
+                      transform: [{ scale: pressed ? 0.98 : 1 }],
+                    },
                     choose && s.focusedInput,
                   ]}
                 >
@@ -1378,27 +1482,12 @@ export function StudentScreen({ page }: { page: Screen }) {
               />
             </>
           )}
-        </StickyHeader>
-        <ScrollView
-          ref={scroll}
-          contentInsetAdjustmentBehavior="never"
-          key={[page, roomId, item, step].join("/")}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={refreshControl}
-          contentContainerStyle={[
-            s.page,
-            {
-              flexGrow: 1,
-              paddingTop: 12,
-              paddingBottom: 20,
-            },
-          ]}
-        >
           {!!message && (
             <StatePanel error={message} retry={() => run(async () => {})} />
           )}
           {loading ? <Skeleton label="Loading your classes…" /> : content()}
         </ScrollView>
+        {footer()}
       </SearchSurface>
     </SafeAreaView>
   );

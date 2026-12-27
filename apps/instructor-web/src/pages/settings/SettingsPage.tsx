@@ -1,9 +1,12 @@
+import { ProfileFields, detailIssue } from "../../components/ProfileFields";
+import type { PersonalDetails } from "../../../../../packages/shared/community";
 import React from "react";
 import { credentialIssue } from "../../../../../packages/shared/recordFields";
 import { api } from "../../services/api";
 import { confirmDiscard, Segments } from "../../components/Controls";
 export function SettingsPage({
   student = false,
+  onSaved,
   account,
   profile,
   setAppearance,
@@ -17,6 +20,7 @@ export function SettingsPage({
   dirty,
 }: {
   student?: boolean;
+  onSaved?: (name: string) => void;
   account: React.ReactNode;
   setAppearance: (value: "system" | "light" | "dark") => void;
   profile: {
@@ -35,6 +39,23 @@ export function SettingsPage({
   reviewCount: number;
   dirty: React.MutableRefObject<boolean>;
 }) {
+  type Details = PersonalDetails & { name: string; version: number };
+  const [details, update] = React.useState<Details>();
+  const [loadFailed, failed] = React.useState(false);
+  const [retry, refresh] = React.useState(0);
+  const [errors, show] = React.useState<Record<string, string>>({});
+  React.useEffect(() => {
+    if (profile.admin) return;
+    const controller = new AbortController();
+    failed(false);
+    void api
+      .call("settings", undefined, true, controller.signal)
+      .then(update)
+      .catch(() => {
+        if (!controller.signal.aborted) failed(true);
+      });
+    return () => controller.abort();
+  }, [retry, profile.admin]);
   const [issue, setIssue] = React.useState("");
   const [passwordIssue, setPasswordIssue] = React.useState("");
   const [passwordStatus, setPasswordStatus] = React.useState("");
@@ -44,9 +65,14 @@ export function SettingsPage({
     if (profile.admin) return <p>This account is managed by the server.</p>;
     return (
       <>
-        {!student && (
+        {loadFailed && (
+          <button onClick={() => refresh((x) => x + 1)}>
+            Retry loading profile
+          </button>
+        )}
+        {details && (
           <form
-            key={profile.version}
+            key={details.version}
             noValidate
             onChange={() => {
               nameDirty.current = true;
@@ -62,6 +88,7 @@ export function SettingsPage({
                 return;
               }
               setIssue("");
+              show({});
               nameDirty.current = false;
               dirty.current = passwordDirty.current;
             }}
@@ -76,14 +103,30 @@ export function SettingsPage({
                 input.focus();
                 return;
               }
+              const data = Object.fromEntries(
+                new FormData(e.currentTarget),
+              ) as Record<string, string>;
+              const problems = Object.fromEntries(
+                Object.entries(data).map(([k, v]) => [k, detailIssue(k, v)]),
+              );
+              show(problems);
+              if (Object.values(problems).some(Boolean)) return;
               const name = input.value.trim();
               void run(() =>
                 api
                   .call("settings", {
+                    ...data,
                     name,
-                    version: profile.version,
+                    version: details.version,
                   })
                   .then(() => {
+                    update({
+                      ...details,
+                      ...data,
+                      name,
+                      version: details.version + 1,
+                    });
+                    onSaved?.(name);
                     nameDirty.current = false;
                     dirty.current = passwordDirty.current;
                   }),
@@ -107,7 +150,7 @@ export function SettingsPage({
                   if (issue) setIssue(credentialIssue("name", e.target.value));
                 }}
                 maxLength={100}
-                defaultValue={profile.name}
+                defaultValue={details.name}
               />
               {issue && (
                 <small role="alert" id="name-error">
@@ -115,10 +158,21 @@ export function SettingsPage({
                 </small>
               )}
             </label>
+            {profile.email && (
+              <label>
+                Email
+                <input readOnly value={profile.email} />
+              </label>
+            )}
             <label>
-              Email
-              <input readOnly value={profile.email} />
+              Public biography
+              <textarea
+                name="bio"
+                maxLength={1000}
+                defaultValue={details.bio}
+              />
             </label>
+            <ProfileFields values={details} errors={errors} />
             <div className="formActions">
               <button type="reset" className="link" disabled={busy}>
                 Cancel

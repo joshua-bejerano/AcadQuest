@@ -2618,3 +2618,25 @@ main:has(.editor) > .pageHeading {
 .previewDesktop .totals strong {
   font-size: 24px;
 }
+
+.profileFields {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+.profileFields label {
+  display: grid;
+  align-items: stretch;
+  gap: 6px;
+  border: none;
+  height: auto;
+  padding: 0;
+}
+.profileFields input, .profileFields select {
+  border: 1px solid var(--strong);
+  border-radius: 12px;
+  min-width: 0;
+  min-height: 50px;
+  width: 100%;
+  padding: 10px 14px;
+}

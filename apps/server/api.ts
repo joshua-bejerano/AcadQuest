@@ -1,3 +1,5 @@
+import { community, detailsSchema, populateMembers, type Member } from "./community.ts";
+import { messaging, attach, changed, revoke, revokeAccount } from "./messages.ts";
 import { deleteAccount } from "./accountDeletion.ts";
 import { roomView } from "./roomView.ts";
 import { academicZone, setAcademicZone } from "../../packages/shared/access.ts";
@@ -36,6 +38,7 @@ import {
   sendAccountDeletionEmail,
   sendPasswordChangeNotification,
 } from "./email.ts";
+import { sendPush } from "./push.ts";
 import { randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -82,19 +85,13 @@ if (production) {
     );
 }
 
-type User = {
-  id: string;
-  name: string;
+type User = Member & {
   email: string;
   password: string;
-  teacher: boolean;
-  admin?: boolean;
-  // Legacy instructors may predate verification. Students must explicitly verify.
-  emailVerified?: boolean;
   verification?: ReturnType<typeof issueVerification>["verification"];
-  deletionRequestedAt?: Date;
   appearance?: "system" | "light" | "dark";
 };
+// Legacy instructors may predate verification. Students must explicitly verify.
 function verified(user: User) {
   return (
     typeof user.teacher === "boolean" &&
@@ -168,6 +165,7 @@ export async function initializeAdmin() {
         {
           $setOnInsert: {
             id: randomUUID(),
+            createdAt: new Date(),
             name: "Administrator",
             email: parsed.data.email,
             password: hash,
@@ -209,10 +207,11 @@ export async function prepareAccount(
   teacher: boolean,
 ): Promise<User> {
   const b = credentials
-    .extend({ name: z.string().trim().min(1).max(100) })
+    .extend({ name: z.string().trim().min(1).max(100), ...detailsSchema.shape })
     .parse(input);
   return {
     ...b,
+    createdAt: new Date(),
     id: randomUUID(),
     teacher,
     password: await bcrypt.hash(b.password, 12),
@@ -666,6 +665,7 @@ async function finishDeletion(account: User, res: express.Response) {
       .status(403)
       .json({ error: "This account is managed by the server." });
   const result = await deleteAccount({ account });
+  revokeAccount(account.id);
   res.status(result.pending ? 202 : 200).json(result);
 }
 async function requestDeletion(
@@ -754,6 +754,7 @@ api.post("/refresh/session", async (req, res) => {
     authenticated: true,
     id: user.id,
     name: user.name,
+    photo: user.photo,
     teacher: user.teacher,
     admin: user.admin,
     appearance: user.appearance ?? "system",
@@ -809,6 +810,7 @@ api.post(
         return res
           .status(401)
           .json({ code: "SESSION_EXPIRED", error: "Sign in again" });
+      revoke(s.sid);
       user = s.user;
     }
     const u = await users().findOne({ id: user });
@@ -830,6 +832,7 @@ api.post(
     res.json({
       id: user,
       name: u.name,
+      photo: u.photo,
       teacher: u.teacher,
       admin: u.admin,
       appearance: u.appearance ?? "system",
@@ -838,29 +841,29 @@ api.post(
     });
   },
 );
-api.use(async (req, res, next) => {
-  let sid: string;
+async function authenticate(token: string) {
+  let payload: jwt.JwtPayload;
   try {
-    sid = (
-      jwt.verify(
-        req.headers.authorization?.slice(7) || "",
-        secret,
-      ) as jwt.JwtPayload
-    ).sid;
+    payload = jwt.verify(token, secret) as jwt.JwtPayload;
   } catch {
-    return res.sendStatus(401);
+    return;
   }
-  if (typeof sid !== "string") return res.sendStatus(401);
-  const s = await sessions().findOne({ sid, end: { $gt: new Date() } });
-  if (!s) return res.sendStatus(401);
-  res.locals.user = await users().findOne({ id: s.user });
-  if (
-    !res.locals.user ||
-    !verified(res.locals.user) ||
-    res.locals.user.deletionRequestedAt
-  )
-    return res.sendStatus(401);
-  res.locals.sid = sid;
+  const { sid, exp } = payload;
+  if (typeof sid !== "string" || typeof exp !== "number") return;
+  const session = await sessions().findOne({ sid, end: { $gt: new Date() } });
+  if (!session) return;
+  const user = await users().findOne({ id: session.user });
+  if (user && verified(user) && !user.deletionRequestedAt)
+    return { user, sid, exp };
+}
+export function attachMessaging(server: import("node:http").Server) {
+  return attach(server, authenticate, allowedOrigins);
+}
+api.use(async (req, res, next) => {
+  const auth = await authenticate(req.headers.authorization?.slice(7) || "");
+  if (!auth) return res.sendStatus(401);
+  res.locals.user = auth.user;
+  res.locals.sid = auth.sid;
   next();
 });
 api.post(
@@ -912,16 +915,43 @@ api.post(
       user: u.id,
       sid: { $ne: res.locals.sid },
     });
+    revokeAccount(u.id, res.locals.sid);
     await sendPasswordChangeNotification(u.email);
     res.json({ ok: true });
   },
 );
-await portal(api);
+await portal(api, changed);
+await community(api, changed);
+await messaging(api);
 await imports(api);
 await banks(api);
 await analytics(api);
+api.post("/push/register", async (req, res) => {
+  const token = z
+    .string()
+    .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/)
+    .parse(req.body?.token);
+  const user: User = res.locals.user;
+  await users().updateMany({ pushTokens: token }, { $pull: { pushTokens: token } });
+  await users().updateOne({ id: user.id }, { $addToSet: { pushTokens: token } });
+  res.json({ ok: true });
+});
+api.post("/push/unregister", async (req, res) => {
+  const token = z
+    .string()
+    .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/)
+    .optional()
+    .parse(req.body?.token);
+  if (token)
+    await users().updateOne(
+      { id: res.locals.user.id },
+      { $pull: { pushTokens: token } },
+    );
+  res.json({ ok: true });
+});
 api.post("/logout", async (_req, res) => {
   await sessions().deleteOne({ sid: res.locals.sid });
+  revoke(res.locals.sid);
   res.clearCookie("refresh", { path: "/api/v1/refresh" });
   res.json({ ok: true });
 });
@@ -967,23 +997,20 @@ api.get("/rooms", async (req, res) => {
         },
       )
       .toArray();
+    await populateMembers(rows.map(row=>row.data));
     return res.json(rows.map((row) => row.data));
   }
   const rows = await rooms()
     .find({ $or: [{ "data.owner": u.id }, { "data.members.id": u.id }] })
     .toArray();
+  if(u.teacher) await populateMembers(rows.map(row=>row.data));
   const owners = rows
     .filter(({ data }) => data.members.some((m) => m.id === u.id && m.active))
     .map((x) => x.data.owner);
-  const instructors = new Map(
-    owners.length
-      ? (
-          await users()
-            .find({ id: { $in: owners } }, { projection: { id: 1, name: 1 } })
-            .toArray()
-        ).map((x) => [x.id, x.name])
-      : [],
-  );
+  const profiles = owners.length ? await users().find({ id: { $in: owners } }, { projection: { id: 1, name: 1, photo:1 } }).toArray() : [];
+  const instructors = new Map(profiles.map(x=>[x.id,x.name]));
+  const photos = new Map(profiles.map(x=>[x.id,x.photo]));
+  for(const {data} of rows) if(photos.has(data.owner))data.instructorPhoto=photos.get(data.owner);
   res.json(rows.map(({ data }) => roomView(data, u.id, instructors)));
 });
 api.get("/search", async (req, res) => {
@@ -1002,6 +1029,7 @@ api.get("/search", async (req, res) => {
           .map((item) => [item.id, item.name] as const)
       : [],
   );
+  if(user.teacher) await populateMembers(rows.map(row=>row.data));
   const visibleRooms = rows
     .filter(
       ({ data }) =>
@@ -1208,6 +1236,9 @@ api.post("/files/:room/:target", multipart, payload, async (req, res) => {
 api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
   const room = String(req.params.room),
     op = String(req.params.op);
+  let pushNotice:
+    | { tokens: string[]; title: string; body: string; url: string }
+    | undefined;
   await mongoose.connection.transaction(async (session) => {
     const row = await rooms().findOne(
       op === "join" ? { "data.code": room } : { "data.id": room },
@@ -1256,6 +1287,39 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
     }
     if (op === "join") await lockEnrollment(res.locals.sid, session);
     act(row.data, res.locals.user, op, { ...req.body, code: room });
+    if (res.locals.user.teacher && ["activity", "lesson", "quiz"].includes(op)) {
+      const item =
+        op === "activity"
+          ? row.data.tasks.at(-1)
+          : op === "lesson"
+            ? row.data.lessons.at(-1)
+            : row.data.quizzes.at(-1);
+      const students = row.data.members
+        .filter((member) => member.active)
+        .map((member) => member.id);
+      const recipients = students.length
+        ? await users()
+            .find(
+              { id: { $in: students }, "privacy.classNotifications": { $ne: false } },
+              { projection: { pushTokens: 1 } },
+            )
+            .toArray()
+        : [];
+      const tokens = recipients.flatMap((recipient) => recipient.pushTokens ?? []);
+      if (item && tokens.length) {
+        pushNotice = {
+          tokens,
+          title: `New ${op} in ${row.data.name}`,
+          body: item.title,
+          url:
+            op === "activity"
+              ? "/activities"
+              : op === "lesson"
+                ? "/all-lessons"
+                : "/assessments",
+        };
+      }
+    }
     for (const id of materialIds) await retireMaterial(id, session);
     if (op === "deleteClass") {
       const removed = await rooms().deleteOne({ _id: row._id }, { session });
@@ -1294,6 +1358,18 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       { session },
     );
   });
+  if (pushNotice) {
+    const { tokens, title, body, url } = pushNotice;
+    void sendPush(
+      [...new Set(tokens)].map((to) => ({
+        to,
+        title,
+        body,
+        data: { url },
+        sound: "default" as const,
+      })),
+    );
+  }
   res.json({ ok: true });
 });
 export async function sweep() {
@@ -1328,6 +1404,7 @@ app.use(((e, _req, res, next) => {
     ].includes(_req.path)
   ) {
     const messages: Record<string, string> = {
+      birthday:"Select a valid birthday.", gender:"Select a gender.", address:"Enter up to 300 characters for the address.", contactNumber:"Enter a valid contact number.", bio:"Enter up to 1,000 characters for your biography.",
       name: "Enter your full name (up to 100 characters).",
       email: "Enter a valid email address.",
       password:

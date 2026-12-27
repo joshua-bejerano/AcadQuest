@@ -1,3 +1,4 @@
+import { Avatar } from "./components/Avatar";
 import { useVerification } from "../../../packages/shared/useVerification";
 import { PendingVerification } from "./layouts/Verification";
 import { Overview } from "./pages/dashboard/Overview";
@@ -33,10 +34,7 @@ import { StudentsPage } from "./pages/students/StudentsPage";
 import { AttendancePage } from "./pages/attendance/AttendancePage";
 import { Brand, Navigation } from "./layouts/Navigation";
 import { Loading } from "./layouts/Loading";
-import {
-  reviewItems,
-  attendanceTarget,
-} from "../../../packages/shared/search";
+import { reviewItems, attendanceTarget } from "../../../packages/shared/search";
 import type { Destination } from "../../../packages/shared/search";
 import {
   href,
@@ -112,6 +110,7 @@ export function Portal() {
   const [drafts, setDrafts] = useState<Draft[]>([]),
     [profile, profileSet] = useState({
       admin: false,
+      photo: undefined as string | undefined,
       id: "",
       email: "",
       name: "",
@@ -625,9 +624,7 @@ export function Portal() {
   const members = r?.members.filter((m) => m.active) || [];
   const match = (x: string) =>
     x.toLowerCase().includes(search.trim().toLowerCase());
-  const avatar = (
-    <span className="avatar">{user.slice(0, 1).toUpperCase()}</span>
-  );
+  const avatar = <Avatar name={user} photo={profile.photo} />;
   const account = (
     <div className="settingsAccount">
       <div className="inline">

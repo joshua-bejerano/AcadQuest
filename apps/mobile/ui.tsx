@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { QuickPress, type QuickAction } from "./src/QuickActions";
+import { useContext, useState, useRef, useEffect } from "react";
 import { Text } from "./Type";
-import { SvgXml } from "react-native-svg";
+import { Wordmark } from "./src/Brand";
+export { BrandMark, Wordmark } from "./src/Brand";
 import {
   ActivityIndicator,
   ScrollView,
@@ -8,26 +10,25 @@ import {
   Pressable,
   StyleSheet,
 } from "react-native";
-import { illustration } from "../../packages/shared/illustrations";
+import { Category, Clay, type Illustration } from "./src/Category";
+import { subject, tint } from "./src/Illustrations";
+import {
+  layout,
+  radius,
+  typography,
+  symbols,
+  communityColors,
+} from "./src/design";
 import {
   CircleCheck,
   ChevronRight,
   type LucideIcon,
   CircleAlert,
-  Laptop,
-  Layers,
-  Database,
-  Code,
-  BookOpen,
 } from "lucide-react-native";
-import { mark } from "../../packages/shared/brand";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  darkColors,
-  sizes as d,
-  type Appearance,
-} from "../../packages/shared/design";
-import { palette as c, updatePalette } from "./palette";
+import { sizes as d, type Appearance } from "../../packages/shared/design";
+import { palette as c, ThemeMode, updatePalette } from "./palette";
 export { palette } from "./palette";
 import type { Room } from "../../packages/shared";
 
@@ -39,36 +40,24 @@ export function applyTheme(
   s = createStyles();
 }
 
-const art = {
-  books: "Lessons",
-  laptop: "Materials",
-  exam: "Quizzes",
-  notebook: "Activities",
-  merit: "Achievements",
-  gift: "Rewards",
-  cap: "Grades",
-  school: "Classes",
-  empty: "Calendar",
-  students: "Students",
+type ArtName = Illustration | "empty" | "exam" | "merit" | "attendance";
+const aliases = {
+  empty: "folder",
+  exam: "quiz",
+  merit: "coin",
+  attendance: "calendar",
 } as const;
-export function BrandMark({ size = 32 }: { size?: number }) {
+export function Art({ name, size = 48 }: { name: ArtName; size?: number }) {
   return (
-    <SvgXml
-      xml={c.canvas === darkColors.canvas ? mark.dark : mark.light}
-      width={size}
-      height={size}
+    <Clay
+      name={
+        name in aliases
+          ? aliases[name as keyof typeof aliases]
+          : (name as Illustration)
+      }
+      size={size}
     />
   );
-}
-
-export function Art({
-  name,
-  size = 48,
-}: {
-  name: keyof typeof art;
-  size?: number;
-}) {
-  return <SvgXml xml={illustration(art[name])} width={size} height={size} />;
 }
 export function Skeleton({
   inline = false,
@@ -90,14 +79,17 @@ export function Skeleton({
   );
   if (inline)
     return (
-      <View accessibilityLabel="Loading" style={{ gap: 14, paddingVertical: 8 }}>
+      <View
+        accessibilityLabel="Loading"
+        style={{ gap: 14, paddingVertical: 8 }}
+      >
         {[0, 1, 2].map((x) => (
           <View key={x} style={[s.row, { gap: 12 }]}>
             <View
               style={{
                 height: 40,
                 width: 40,
-                borderRadius: d.controlRadius,
+                borderRadius: radius.field,
                 backgroundColor: c.line,
               }}
             />
@@ -129,10 +121,9 @@ export function Skeleton({
         }}
       >
         <View style={[s.row, { gap: 10, marginBottom: 8 }]}>
-          <BrandMark size={34} />
-          <Text style={s.heading}>AcadQuest</Text>
+          <Wordmark />
         </View>
-        <ActivityIndicator size="small" color={c.primary} />
+        <ActivityIndicator size="small" color={c.accent} />
         <Text accessibilityLiveRegion="polite" style={s.note}>
           {label}
         </Text>
@@ -154,64 +145,47 @@ function createStyles() {
     page: {
       ...pageFrame,
       paddingBottom: 24,
-      gap: 20,
+      gap: layout.inset,
     },
-    title: {
-      fontWeight: "700",
-      fontSize: d.title,
-      color: c.ink,
-      letterSpacing: -0.8,
-    },
-    heading: {
-      fontSize: d.section,
-      fontWeight: "600",
-      color: c.ink,
-      lineHeight: 28,
-      letterSpacing: -0.4,
-    },
-    body: { fontSize: d.body, color: c.ink, lineHeight: 24 },
-    label: {
-      fontSize: d.body,
-      lineHeight: 22,
-      fontWeight: "600",
-      color: c.ink,
-    },
-    note: { fontSize: d.detail, color: c.muted, lineHeight: 20 },
+    title: { ...typography.title, color: c.ink },
+    heading: { ...typography.heading, color: c.ink },
+    body: { ...typography.body, color: c.ink },
+    label: { ...typography.label, color: c.ink },
+    note: { fontSize: 14, lineHeight: 20, color: c.muted },
     row: { flexDirection: "row", alignItems: "center", gap: d.rowGap },
     group: {
-      borderColor: c.line,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderRadius: d.cardRadius,
+      borderRadius: radius.media,
       backgroundColor: c.paper,
-      overflow: "hidden",
     },
     focusedInput: {
-      borderColor: c.ink,
-      outlineColor: c.ink,
+      borderColor: c.accent,
+      outlineColor: c.accent,
       outlineWidth: 1,
       outlineOffset: -2,
     },
     input: {
       fontFamily: "Figtree_400Regular",
+      outlineStyle: "solid",
+      outlineWidth: 0,
       borderWidth: 1,
       borderColor: c.strong,
       backgroundColor: "transparent",
       color: c.ink,
       padding: d.rowGap,
-      borderRadius: d.controlRadius,
+      borderRadius: radius.field,
       fontSize: d.body,
-      minHeight: d.touch,
+      minHeight: layout.field,
     },
     button: {
-      minHeight: d.touch,
+      minHeight: layout.button,
       paddingHorizontal: d.buttonPadding,
       paddingVertical: 10,
-      backgroundColor: "transparent",
+      backgroundColor: c.paper,
       borderWidth: 1,
       borderColor: c.border,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: d.controlRadius,
+      borderRadius: radius.field,
     },
   });
 }
@@ -219,6 +193,8 @@ export let s = createStyles();
 export function Button({
   label,
   onPress,
+  pill = false,
+  secondary = false,
   primary = false,
   disabled = false,
   loading = false,
@@ -228,14 +204,22 @@ export function Button({
   label: string;
   onPress: () => void;
   primary?: boolean;
+  pill?: boolean;
+  secondary?: boolean;
   disabled?: boolean;
   loading?: boolean;
   destructive?: boolean;
   icon?: LucideIcon;
 }) {
+  useContext(ThemeMode);
   const [focused, focus] = useState(false);
   const inactive = disabled || loading;
-  const color = primary || destructive ? c.onPrimary : c.ink;
+  const color =
+    disabled && !loading
+      ? c.disabled
+      : primary || destructive
+        ? c.onPrimary
+        : c.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -245,26 +229,31 @@ export function Button({
       onBlur={() => focus(false)}
       onPress={onPress}
       style={({ pressed }) => {
-        const fill = primary
-          ? pressed
-            ? c.pressed
-            : c.primary
-          : destructive
-            ? pressed
-              ? c.dangerPressed
-              : c.danger
-            : undefined;
+        const fill =
+          disabled && !loading
+            ? c.disabledFill
+            : destructive
+              ? pressed
+                ? c.dangerPressed
+                : c.destructive
+              : primary
+                ? pressed
+                  ? c.pressed
+                  : c.primary
+                : pressed
+                  ? c.selected
+                  : secondary
+                    ? communityColors[c.mode].secondary
+                    : undefined;
         return [
           s.button,
-          fill
-            ? { backgroundColor: fill, borderColor: fill }
-            : pressed && { backgroundColor: c.selected },
+          pill && { borderRadius: radius.pill },
+          fill ? { backgroundColor: fill, borderColor: fill } : undefined,
           focused && {
             outlineWidth: 2,
-            outlineColor: c.primary,
+            outlineColor: c.accent,
             outlineOffset: 2,
           },
-          inactive && { opacity: 0.55 },
         ];
       }}
     >
@@ -281,7 +270,13 @@ export function Button({
             <ActivityIndicator size="small" color={color} />
           </View>
         ) : (
-          Icon && <Icon size={d.buttonIcon} strokeWidth={1.8} color={color} />
+          Icon && (
+            <Icon
+              size={symbols.control}
+              strokeWidth={symbols.stroke}
+              color={color}
+            />
+          )
         )}
         <Text
           style={[
@@ -289,7 +284,7 @@ export function Button({
             {
               color,
               flexShrink: 1,
-              fontSize: d.detail,
+              fontSize: d.body,
               lineHeight: 20,
               textAlign: "center",
             },
@@ -305,24 +300,32 @@ export function Button({
 export function Row({
   icon: Icon,
   art: category,
+  leading,
+  eyebrow,
   title,
   detail,
   description,
   open,
   selected = false,
   answer = false,
+  actions,
 }: {
   icon?: LucideIcon;
-  art?: keyof typeof art;
+  art?: ArtName;
+  leading?: React.ReactNode;
+  eyebrow?: string;
   title: string;
   detail?: string;
   description?: string;
   open?: () => void;
   selected?: boolean;
   answer?: boolean;
+  actions?: QuickAction[];
 }) {
+  const Target = answer ? Pressable : QuickPress;
   return (
-    <Pressable
+    <Target
+      {...(!answer && { actions })}
       disabled={!open}
       accessibilityRole={answer ? "radio" : open ? "button" : undefined}
       accessibilityState={answer ? { checked: selected } : undefined}
@@ -330,36 +333,48 @@ export function Row({
       style={({ pressed }) => [
         s.row,
         {
-          paddingHorizontal: d.rowGap,
+          paddingHorizontal: answer ? d.rowGap : 0,
           paddingVertical: d.gap,
           minHeight: 56,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,
-          backgroundColor: selected ? c.selected : "transparent",
-          opacity: pressed ? 0.78 : 1,
+          backgroundColor: selected
+            ? c.selected
+            : pressed
+              ? c.surface
+              : "transparent",
+          transform: [{ scale: pressed ? 0.98 : 1 }],
         },
         answer && {
           borderWidth: 1,
           borderBottomWidth: 1,
           borderRadius: 14,
-          borderColor: selected ? c.accent : c.line,
+          borderColor: selected ? c.accent : c.border,
         },
       ]}
     >
-      {category ? (
-        <Art name={category} size={28} />
-      ) : (
-        Icon && (
-          <Icon
-            color={
-              selected ? c.pressed : Icon === CircleCheck ? c.success : c.muted
-            }
-            size={d.icon}
-            strokeWidth={1.7}
-          />
-        )
-      )}
+      {leading ??
+        (category ? (
+          <Art name={category} size={40} />
+        ) : (
+          Icon && (
+            <Icon
+              color={
+                selected ? c.accent : Icon === CircleCheck ? c.success : c.muted
+              }
+              size={d.icon}
+              strokeWidth={symbols.stroke}
+            />
+          )
+        ))}
       <View style={s.fill}>
+        {!!eyebrow && (
+          <Text
+            style={[typography.caption, { color: c.accent, fontWeight: "600" }]}
+          >
+            {eyebrow}
+          </Text>
+        )}
         <Text style={s.label} numberOfLines={answer ? undefined : 2}>
           {title}
         </Text>
@@ -371,7 +386,7 @@ export function Row({
         )}
       </View>
       {open && !answer && <ChevronRight color={c.tertiary} size={17} />}
-    </Pressable>
+    </Target>
   );
 }
 export function Segments({
@@ -383,8 +398,25 @@ export function Segments({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const positions = useRef(new Map<string, { x: number; width: number }>());
+  const viewport = useRef(0);
+  function reveal(label: string) {
+    const item = positions.current.get(label);
+    if (item && viewport.current)
+      scroller.current?.scrollTo({
+        x: Math.max(0, item.x - (viewport.current - item.width) / 2),
+        animated: false,
+      });
+  }
+  useEffect(() => reveal(value), [value]);
   return (
     <ScrollView
+      ref={scroller}
+      onLayout={(event) => {
+        viewport.current = event.nativeEvent.layout.width;
+        reveal(value);
+      }}
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ flexGrow: 0 }}
@@ -393,6 +425,10 @@ export function Segments({
       {items.map((x) => (
         <Pressable
           key={x}
+          onLayout={(event) => {
+            positions.current.set(x, event.nativeEvent.layout);
+            if (x === value) reveal(x);
+          }}
           accessibilityRole="tab"
           accessibilityState={{ selected: value === x }}
           onPress={() => onChange(x)}
@@ -401,10 +437,10 @@ export function Segments({
             justifyContent: "center",
             paddingHorizontal: 16,
             borderWidth: 1,
-            borderRadius: 24,
-            borderColor: value === x ? c.primary : c.border,
-            backgroundColor: "transparent",
-            opacity: pressed ? 0.76 : 1,
+            borderRadius: radius.pill,
+            borderColor: value === x ? c.accent : c.border,
+            backgroundColor:
+              value === x || pressed ? c.selected : "transparent",
           })}
         >
           <Text
@@ -412,7 +448,7 @@ export function Segments({
               s.label,
               {
                 fontSize: 14,
-                color: value === x ? c.primary : c.ink,
+                color: value === x ? c.accent : c.ink,
               },
             ]}
           >
@@ -425,33 +461,7 @@ export function Segments({
 }
 
 export function Subject({ name, size = 46 }: { name: string; size?: number }) {
-  const Icon = /database|data management/i.test(name)
-    ? Database
-    : /development|web/i.test(name)
-      ? Code
-      : /program|computer/i.test(name)
-        ? Laptop
-        : /system/i.test(name)
-          ? Layers
-          : BookOpen;
-  return (
-    <View
-      style={{
-        alignItems: "center",
-        justifyContent: "center",
-        width: size,
-        height: size,
-        backgroundColor: size >= 40 ? c.selected : "transparent",
-        borderRadius: d.cardRadius,
-      }}
-    >
-      <Icon
-        strokeWidth={1.6}
-        size={size >= 40 ? size * 0.56 : 22}
-        color={size >= 40 ? c.primary : c.muted}
-      />
-    </View>
-  );
+  return <Clay name={subject(name)} size={size} />;
 }
 export function Progress({ value }: { value: number }) {
   return (
@@ -459,7 +469,7 @@ export function Progress({ value }: { value: number }) {
       <View
         style={{
           flex: 1,
-          height: 6,
+          height: 4,
           borderRadius: 6,
           overflow: "hidden",
           backgroundColor: c.line,
@@ -469,7 +479,7 @@ export function Progress({ value }: { value: number }) {
           style={{
             width: (value + "%") as `${number}%`,
             backgroundColor: c.accent,
-            height: 6,
+            height: 4,
             borderRadius: 6,
           }}
         />
@@ -483,7 +493,7 @@ export function GradeLine({ room, open }: { room: Room; open: () => void }) {
     room.attempts.filter((a) => a.score !== undefined).length +
     room.tasks.filter((t) => t.work[0]?.grade !== undefined).length;
   return (
-    <Pressable
+    <QuickPress
       accessibilityRole="button"
       onPress={open}
       style={[s.group, s.row, { padding: 16, gap: 16 }]}
@@ -502,7 +512,7 @@ export function GradeLine({ room, open }: { room: Room; open: () => void }) {
         )}
       </View>
       <ChevronRight size={18} color={c.muted} />
-    </Pressable>
+    </QuickPress>
   );
 }
 export function RewardLine({
@@ -517,17 +527,21 @@ export function RewardLine({
   open: () => void;
 }) {
   return (
-    <Pressable
+    <QuickPress
       accessibilityRole="button"
       onPress={open}
       style={({ pressed }) => [
         s.row,
-        { paddingVertical: 16, gap: d.gap, opacity: pressed ? 0.68 : 1 },
+        {
+          paddingVertical: 16,
+          gap: d.gap,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+        },
       ]}
     >
       <View
         style={{
-          backgroundColor: c.surface,
+          backgroundColor: tint("peach"),
           padding: d.rowGap,
           borderRadius: d.cardRadius,
         }}
@@ -546,7 +560,7 @@ export function RewardLine({
         </Text>
       </View>
       <ChevronRight color={c.muted} size={18} />
-    </Pressable>
+    </QuickPress>
   );
 }
 export function StatePanel({
@@ -572,7 +586,11 @@ export function StatePanel({
         justifyContent: "center",
       }}
     >
-      <Symbol color={error ? c.danger : c.muted} strokeWidth={1.4} size={48} />
+      {empty ? (
+        <Category name={title} size={76} />
+      ) : (
+        <Symbol color={c.danger} strokeWidth={1.4} size={48} />
+      )}
       <Text accessibilityRole={error ? "alert" : "header"} style={s.label}>
         {title}
       </Text>

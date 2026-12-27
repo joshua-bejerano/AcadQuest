@@ -1,3 +1,4 @@
+import { Avatar } from "../../components/Avatar";
 import { DataTable } from "../../components/DataTable";
 import React from "react";
 import type { Room } from "../../../../../packages/shared";
@@ -78,7 +79,7 @@ export function StudentsPage({
                     }
                   />
                 )}{" "}
-                <span className="avatar">{m.name[0]}</span> {m.name}
+                <Avatar name={m.name} photo={m.photo} /> {m.name}
               </th>
               <td>{r.name}</td>
               <td>

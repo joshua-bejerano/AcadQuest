@@ -13,12 +13,16 @@ export const privacySections = [
     "AcadQuest uses your name, email address, password hash, preferences and session identifiers to manage access. Classes store enrollment, attendance, lessons, assessments, submissions, uploaded files, grades and rewards. We use this information to deliver classes, show progress and manage academic records.",
   ],
   [
+    "Profiles and messages",
+    "Signed-in users can find your name, role, photo, biography and classes you have in common. Your birthday, gender, email, address and contact number are private unless you share them in Privacy. You can hide your profile from search. Signed-in users can send direct messages across roles. We store message history and read status for participants. You can disable read receipts, hide your online status, block people or report abuse. Deleting your account removes your photo and direct conversations for both participants.",
+  ],
+  [
     "Who can access it",
     "Your instructor can access your classroom records. Students see their own work and information shared with their classes. Ranking displays use anonymous labels for other students. School administrators and the service providers that host the application, database and files process data to operate the service.",
   ],
   [
     "Camera, files and device storage",
-    "The optional QR scanner reads a classroom invitation from your camera or a selected photo on your device. Only the classroom code is needed to join. Files you attach to lessons or work are uploaded separately. The app remembers your session and classroom preference on your device.",
+    "You can take or select a profile photo. The optional QR scanner reads a classroom invitation from your camera or a selected photo on your device. Only the classroom code is needed to join. Files you attach to lessons or work are uploaded separately. The app remembers your session and classroom preference on your device.",
   ],
   [
     "Retention and deletion",

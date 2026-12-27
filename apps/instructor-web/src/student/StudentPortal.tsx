@@ -1,3 +1,4 @@
+import { Avatar } from "../components/Avatar";
 import {
   useEffect,
   useMemo,
@@ -65,7 +66,7 @@ export default function StudentPortal({
   dirty: RefObject<boolean>;
   onLogout: () => void;
 }) {
-  const [profile] = useState(() => api.profile()!);
+  const [profile, setProfile] = useState(() => api.profile()!);
   const info = infoPages.includes(page);
   const { rooms, now, error, notice, run, busy } = useRooms(
     !info,
@@ -158,9 +159,7 @@ export default function StudentPortal({
   useEffect(() => {
     document.title = title + " · AcadQuest";
   }, [title]);
-  const avatar = (
-    <span className="avatar">{profile.name.slice(0, 1).toUpperCase()}</span>
-  );
+  const avatar = <Avatar name={profile.name} photo={profile.photo} />;
   const unavailable = (
     <p role="alert">
       This item is no longer available. <a href="/classes">View classes</a>
@@ -219,6 +218,7 @@ export default function StudentPortal({
       return (
         <SettingsPage
           student
+          onSaved={(name) => setProfile((p) => ({ ...p, name }))}
           account={account}
           profile={{ ...profile, appearance }}
           run={run}

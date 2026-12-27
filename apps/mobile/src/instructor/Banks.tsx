@@ -1,3 +1,4 @@
+import { useDockInset } from "../GlassDock";
 import { useNavigationGuard } from "../../navigation";
 import { useIsFocused } from "expo-router";
 import { SearchBar, SearchSurface } from "../Search";
@@ -16,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCircle2, Circle } from "lucide-react-native";
 import { PageHeader, StickyHeader } from "../Headers";
 import { Text } from "../../Type";
-import { s, palette as c, Skeleton } from "../../ui";
+import { Art, s, palette as c, Skeleton } from "../../ui";
 import { Button, Input, Card, Options } from "../controls";
 import { api } from "../session";
 import { chooseFile, shareTemplate } from "../upload";
@@ -53,6 +54,7 @@ export function Workspace({
   close,
   inline = false,
 }: Props & { close: () => void; inline?: boolean }) {
+  const dock = useDockInset();
   const [notify, prompt] = usePrompt();
   const insets = useSafeAreaInsets();
   const b = useBanks(
@@ -146,11 +148,7 @@ export function Workspace({
       style={[s.row, { minHeight: 44 }]}
       onPress={press}
     >
-      {checked ? (
-        <CheckCircle2 color={c.primary} />
-      ) : (
-        <Circle color={c.muted} />
-      )}
+      {checked ? <CheckCircle2 color={c.accent} /> : <Circle color={c.muted} />}
       <Text style={[s.body, s.fill]}>{label}</Text>
     </Pressable>
   );
@@ -271,14 +269,13 @@ export function Workspace({
               s.page,
               {
                 paddingTop: 16,
-                paddingBottom: inline ? 24 : insets.bottom + 24,
+                paddingBottom: inline ? dock + 24 : insets.bottom + 24,
                 gap: 16,
               },
             ]}
           >
             {!screen && bank && (
               <>
-                {" "}
                 {b.q && (
                   <Button
                     label="All questions"
@@ -294,7 +291,8 @@ export function Workspace({
                 />
                 <View style={row}>
                   <Text style={[s.note, s.fill]}>
-                    {b.total} questions · Page {b.page}
+                    {b.total} {b.total === 1 ? "question" : "questions"} · Page{" "}
+                    {b.page}
                   </Text>
                   <Button
                     label={"Question " + (b.dir === "asc" ? "↑" : "↓")}
@@ -430,6 +428,18 @@ export function Workspace({
               </Card>
             ) : (
               <>
+                {!banks.length && !b.loading && !b.error && (
+                  <View
+                    style={{
+                      alignItems: "center",
+                      gap: 12,
+                      paddingVertical: 20,
+                    }}
+                  >
+                    <Art name="books" size={96} />
+                    <Text style={s.heading}>No question banks yet</Text>
+                  </View>
+                )}
                 {banks.length > 0 && (
                   <View>
                     {banks.map((x) => (
@@ -444,8 +454,9 @@ export function Workspace({
                   </View>
                 )}
                 {!pick && (
-                  <View style={row}>
+                  <View style={banks.length ? row : undefined}>
                     <Button
+                      primary={!banks.length}
                       label="New bank"
                       onPress={() => start("New bank")}
                     />

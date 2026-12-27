@@ -1,3 +1,4 @@
+import { Avatar } from "../Headers";
 import { useNavigationGuard } from "../../navigation";
 import { useContext, useState } from "react";
 import { View, Platform, Pressable, useWindowDimensions } from "react-native";
@@ -29,7 +30,7 @@ import {
   weekdays,
 } from "../../../../packages/shared/attendance";
 import { useAttendance } from "../../../../packages/shared/useAttendance";
-import { darkColors, sizes } from "../../../../packages/shared/design";
+import { sizes } from "../../../../packages/shared/design";
 import { academicZone } from "../../../../packages/shared/access";
 import { api } from "../session";
 import { RequestState } from "./RecordSheet";
@@ -88,9 +89,13 @@ function Choices({
                 paddingHorizontal: 6,
                 paddingVertical: 6,
                 gap: 4,
-                opacity: disabled ? 0.48 : pressed ? 0.76 : 1,
+                borderStyle: disabled ? "dashed" : "solid",
                 borderColor: selected ? color : c.border,
-                backgroundColor: selected ? color + "18" : "transparent",
+                backgroundColor: selected
+                  ? color + "10"
+                  : pressed
+                    ? c.selected
+                    : "transparent",
               },
             ]}
           >
@@ -254,7 +259,7 @@ export function Attendance({
       mode="date"
       value={calendar}
       display={Platform.OS === "android" ? "default" : "spinner"}
-      themeVariant={c.canvas === darkColors.canvas ? "dark" : "light"}
+      themeVariant={c.mode}
       onDismiss={() => pick("")}
       onValueChange={(_, date) => {
         if (!date) return;
@@ -343,7 +348,7 @@ export function Attendance({
       )}
       {roll.records ? (
         <>
-          <View style={s.group}>
+          <View>
             <Row
               icon={CalendarDays}
               title={roll.historyDate || "All dates"}
@@ -500,7 +505,7 @@ export function Attendance({
                 </>
               ) : (
                 <>
-                  <View style={s.group}>
+                  <View>
                     <Row
                       title={weekdays[weekdayOf(roll.date)] + " · " + roll.date}
                       detail={
@@ -628,9 +633,16 @@ export function Attendance({
                             },
                           ]}
                         >
-                          <Text style={[s.label, roll.reviewing && s.fill]}>
-                            {name}
-                          </Text>
+                          <View style={[s.row, roll.reviewing && s.fill]}>
+                            <Avatar
+                              name={name}
+                              photo={
+                                room.members.find((m) => m.id === id)?.photo
+                              }
+                              size={36}
+                            />
+                            <Text style={s.label}>{name}</Text>
+                          </View>
                           {roll.reviewing ? (
                             <View style={[s.row, { gap: 6 }]}>
                               <Icon size={16} color={c[tone[status]]} />

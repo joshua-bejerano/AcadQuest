@@ -1,4 +1,4 @@
-import { client } from "../packages/shared/client.ts";
+import { client, MissingApiRoute } from "../packages/shared/client.ts";
 import assert from "node:assert/strict";
 let key = "",
   rotations = 0;
@@ -47,6 +47,26 @@ try {
   await assert.rejects(api.rooms(), /Check your connection/);
   globalThis.fetch = async () => new Response("{");
   await assert.rejects(api.rooms(), /response was interrupted/);
+  globalThis.fetch = async () =>
+    new Response("Cannot find route", { status: 404 });
+  for (const path of [
+    "conversations?since=abc",
+    "messages/abc",
+    "users?q=alex",
+    "settings/photo",
+    "photos/abc",
+  ]) {
+    await assert.rejects(
+      api.call(path),
+      (error: Error) =>
+        error instanceof MissingApiRoute &&
+        error.message.includes("http://localhost") &&
+        !error.message.includes("abc"),
+    );
+  }
+  globalThis.fetch = async () =>
+    new Response("Too many requests", { status: 429 });
+  await assert.rejects(api.rooms(), /Too many requests/);
   globalThis.fetch = async () =>
     new Response("Cannot find route", { status: 404 });
   await assert.rejects(

@@ -123,9 +123,11 @@ export async function verifyDocuments(
                 : undefined;
       const url = base + href(name, pub ? undefined : room.id, id);
       const ready = async (tab: Page) => {
-        await tab
-          .locator(name==="Verify email"?".verification":info ? ".publicInfo" : pub ? ".welcome" : ".workspace main")
-          .waitFor({ timeout: 7000 });
+        const container = name === "Verify email" ? ".verification"
+          : info ? ".publicInfo"
+          : name === "Landing" ? ".aq-site"
+          : pub ? ".welcome" : ".workspace main";
+        await tab.locator(container).waitFor({ timeout: 7000 });
         if (name === "Landing" || name === "Login") {
           for (const [label, url] of [
             ["Download for iOS", ios],
@@ -135,7 +137,7 @@ export async function verifyDocuments(
             assert.equal(await link.getAttribute("href"), url);
             assert.equal(
               await tab
-                .locator(".mobilePromo")
+                .locator(name === "Landing" ? "#download" : ".mobilePromo")
                 .getByRole("link", { name: label })
                 .count(),
               1,
@@ -193,6 +195,20 @@ export async function verifyDocuments(
             )
             .catch(() => assert.fail(name + " overflows at " + width + "px"));
         }
+        if (name === "Landing") {
+          const cards = p.locator(".aq-cell");
+          assert.equal(await cards.count(), 6);
+          await cards.first().focus();
+          await p.keyboard.press("Enter");
+          const preview = p.getByRole("dialog", { name: "Classes" });
+          await preview.waitFor();
+          await preview.getByRole("button", { name: "Next preview" }).click();
+          await p.getByRole("dialog", { name: "Lessons" }).waitFor();
+          await p.keyboard.press("Escape");
+          assert(await cards.first().evaluate((el) => document.activeElement === el));
+          await p.evaluate(() => window.scrollTo(0, 0));
+          return;
+        }
         const fills = await p
           .locator("a, button, input, select, textarea")
           .evaluateAll((controls) =>
@@ -248,7 +264,7 @@ export async function verifyDocuments(
               ? "/classes"
               : "/dashboard"),
       );
-      await p.locator(pub ? ".welcome" : ".workspace main").waitFor();
+      await p.locator(pub ? (name === "Landing" ? ".welcome" : ".aq-site") : ".workspace main").waitFor();
       await p.goBack();
       await ready(p);
       await p.goForward();

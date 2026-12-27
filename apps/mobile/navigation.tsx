@@ -1,16 +1,17 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo,
-  Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   type ScrollView,
   StyleSheet,
   View,
-  useColorScheme,
 } from "react-native";
-import { BlurTargetView, BlurView } from "expo-blur";
+import { glass } from "./src/design";
+import { Category } from "./src/Category";
+import { BlurTargetView } from "expo-blur";
+import { GlassDock, DockClearance, dockBottom } from "./src/GlassDock";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { navigationPage, navigationParent } from "./navigation-pages";
 import {
@@ -19,40 +20,21 @@ import {
   usePathname,
   useGlobalSearchParams,
 } from "expo-router";
-import { SvgXml } from "react-native-svg";
 import { Check } from "lucide-react-native";
-import { illustration } from "../../packages/shared/illustrations";
 import {
   groups,
   studentGroups,
-  icons,
   type Group,
 } from "../../packages/shared/navigation";
 import { Sheet } from "./src/Sheet";
 import { Text } from "./Type";
-import {
-  GlassView,
-  isGlassEffectAPIAvailable,
-  isLiquidGlassAvailable,
-} from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
-import { shadow, sizes } from "../../packages/shared/design";
-import { pageFrame, palette as c } from "./ui";
-
+import { palette as c } from "./ui";
 import { SessionContext } from "./src/session";
 
 const links = ["Learning", "Assessments", "Records"] as const;
 const student = ["Home", ...links, "Profile"] as const;
 const teaching = ["Dashboard", ...links, "Profile"] as const;
-function NavArt({
-  name,
-  size = sizes.tabIcon,
-}: {
-  name: string;
-  size?: number;
-}) {
-  return <SvgXml xml={illustration(icons[name])} width={size} height={size} />;
-}
 type ExitGuard = (proceed: () => void) => void;
 const NavigationGuard = React.createContext<React.RefObject<
   ExitGuard | undefined
@@ -97,10 +79,6 @@ export function usePageScroll(
   }, [focused, tab, destination, view]);
   return scroll;
 }
-const ios = Platform.OS === "ios";
-const nativeGlass =
-  ios && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
-
 export function NavigationFrame({
   children,
   instructor = false,
@@ -108,13 +86,8 @@ export function NavigationFrame({
   children: React.ReactNode;
   instructor?: boolean;
 }) {
-  const { user, say, appearance, selected, filter } =
-    useContext(SessionContext)!;
+  const { user, say, selected, filter } = useContext(SessionContext)!;
   const openTab = useOpenTab();
-  const systemScheme = useColorScheme();
-  const dark =
-    appearance === "dark" ||
-    (appearance === "system" && systemScheme === "dark");
   const guard = useRef<ExitGuard | undefined>(undefined);
   const path = usePathname();
   const items = instructor ? teaching : student;
@@ -181,162 +154,80 @@ export function NavigationFrame({
     openTab(`/tasks?view=${name === "All tasks" ? "" : name}`);
   }
   const insets = useSafeAreaInsets();
-  const [reduced, motion] = useState(true);
-  const [reduceTransparency, transparency] = useState(false);
-  const blurTarget = useRef<React.ComponentRef<typeof View>>(null);
-  const [width, measure] = useState(0);
-  const position = useRef(new Animated.Value(Math.max(index, 0))).current;
+  const [typing, setTyping] = useState(false);
   useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(motion);
-    if (ios)
-      void AccessibilityInfo.isReduceTransparencyEnabled().then(transparency);
-    const events = [
-      AccessibilityInfo.addEventListener("reduceMotionChanged", motion),
-      AccessibilityInfo.addEventListener(
-        "reduceTransparencyChanged",
-        transparency,
-      ),
-    ];
-    return () => events.forEach((event) => event.remove());
+    const on = Keyboard.addListener("keyboardDidShow", () => setTyping(true));
+    const off = Keyboard.addListener("keyboardDidHide", () => setTyping(false));
+    return () => {
+      on.remove();
+      off.remove();
+    };
   }, []);
-  React.useLayoutEffect(() => {
-    if (index < 0) return;
-    if (reduced) position.setValue(index);
-    else
-      Animated.spring(position, {
-        toValue: index,
-        stiffness: 550,
-        damping: 45,
-        mass: 0.85,
-        overshootClamping: true,
-        useNativeDriver: true,
-      }).start();
-  }, [index, reduced, position]);
-  const cell = width / items.length;
+  const target = useRef<React.ComponentRef<typeof View>>(null);
+  const hideTabs =
+    [
+      "/user",
+      "/account",
+      "/personal-information",
+      "/conversation",
+      "/messages",
+      "/edit-profile",
+      "/profile-photo",
+      "/classroom",
+      "/lesson",
+      "/teaching-lesson",
+      "/activity",
+      "/quiz",
+      "/reward-details",
+      "/join-a-class",
+    ].includes(path) ||
+    (path === "/teaching-class" && !params.section);
+  const showDock = !!user && !typing && !hideTabs;
+  const selection = menu ? items.findIndex((name) => name === menu) : index;
   return (
     <NavigationGuard.Provider value={guard}>
       <KeyboardAvoidingView
         enabled={!!user}
-        behavior={ios ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1, backgroundColor: c.canvas }}
       >
-        <BlurTargetView ref={blurTarget} style={{ flex: 1 }}>
-          <View style={{ flex: 1 }}>{children}</View>
-        </BlurTargetView>
-        {!!user && (
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              paddingLeft: insets.left,
-              paddingRight: insets.right,
-              paddingBottom: Math.max(8, insets.bottom),
-            }}
-          >
-            <View style={s.frame}>
-              <View style={s.shadow}>
-                <View
-                  style={[
-                    s.surface,
-                    {
-                      borderColor: dark
-                        ? "rgba(255, 255, 255, 0.24)"
-                        : "rgba(255, 255, 255, 0.72)",
-                    },
-                  ]}
+        <DockClearance.Provider
+          value={showDock ? dockBottom(insets.bottom) + glass.height : 0}
+        >
+          <BlurTargetView ref={target} style={{ flex: 1 }}>
+            {children}
+          </BlurTargetView>
+        </DockClearance.Provider>
+        {showDock && (
+          <GlassDock target={target} index={selection} count={items.length}>
+            {items.map((name, i) => {
+              const active = i === index;
+              const group =
+                name === "Home" || name === "Dashboard" || name === "Profile"
+                  ? undefined
+                  : name;
+              return (
+                <Pressable
+                  key={name}
+                  accessibilityRole={group ? "button" : "tab"}
+                  accessibilityState={{
+                    selected: active,
+                    expanded: group ? group === menu : undefined,
+                  }}
+                  accessibilityLabel={
+                    active && group ? name + ", " + page : name
+                  }
+                  accessibilityHint={
+                    group ? "Opens the " + group + " menu" : undefined
+                  }
+                  onPress={() => (group ? show(group) : choose(name))}
+                  style={s.item}
                 >
-                  {nativeGlass && !reduceTransparency ? (
-                    <GlassView
-                      glassEffectStyle="clear"
-                      colorScheme={dark ? "dark" : "light"}
-                      style={[StyleSheet.absoluteFill, { borderRadius: 32 }]}
-                    />
-                  ) : !reduceTransparency ? (
-                    <BlurView
-                      blurTarget={ios ? undefined : blurTarget}
-                      blurMethod={ios ? "none" : "dimezisBlurViewSdk31Plus"}
-                      intensity={30}
-                      tint="systemUltraThinMaterial"
-                      style={[StyleSheet.absoluteFill, { borderRadius: 32 }]}
-                    />
-                  ) : (
-                    <View
-                      style={[
-                        StyleSheet.absoluteFill,
-                        {
-                          backgroundColor: dark
-                            ? "rgba(14, 29, 39, 0.16)"
-                            : "rgba(246, 250, 253, 0.16)",
-                        },
-                      ]}
-                    />
-                  )}
-                  <View
-                    style={s.row}
-                    onLayout={(e) => measure(e.nativeEvent.layout.width)}
-                  >
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[
-                        s.indicator,
-                        {
-                          width: cell,
-                          opacity: index < 0 ? 0 : 1,
-                          backgroundColor: dark
-                            ? "rgba(137, 203, 255, 0.16)"
-                            : "rgba(0, 49, 83, 0.08)",
-                          borderColor: dark
-                            ? "rgba(255, 255, 255, 0.12)"
-                            : "rgba(255, 255, 255, 0.58)",
-                          transform: [
-                            { translateX: Animated.multiply(position, cell) },
-                          ],
-                        },
-                      ]}
-                    />
-                    {items.map((name, i) => {
-                      const active = i === index;
-                      const group =
-                        name === "Home" ||
-                        name === "Dashboard" ||
-                        name === "Profile"
-                          ? undefined
-                          : name;
-                      return (
-                        <Pressable
-                          key={name}
-                          accessibilityRole={group ? "button" : "tab"}
-                          accessibilityState={{
-                            selected: active,
-                            expanded: group ? group === menu : undefined,
-                          }}
-                          accessibilityLabel={
-                            active && group ? name + ", " + page : name
-                          }
-                          accessibilityHint={
-                            group ? "Opens the " + group + " menu" : undefined
-                          }
-                          onPress={() => (group ? show(group) : choose(name))}
-                          style={({ pressed }) => [
-                            s.item,
-                            group &&
-                              (pressed || menu === group) && {
-                                backgroundColor: c.selected,
-                              },
-                            pressed && { opacity: 0.62 },
-                          ]}
-                        >
-                          <NavArt name={name} />
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              </View>
-            </View>
-          </View>
+                  <Category name={name} size={32} />
+                </Pressable>
+              );
+            })}
+          </GlassDock>
         )}
       </KeyboardAvoidingView>
       {menu && !!user && (
@@ -362,18 +253,18 @@ export function NavigationFrame({
                       : "transparent",
               })}
             >
-              <NavArt name={name} size={sizes.navMenuIcon} />
+              <Category name={name} size={34} />
               <Text
                 style={{
                   flex: 1,
                   fontFamily: "Figtree_600SemiBold",
                   fontSize: 16,
-                  color: page === name ? c.primary : c.ink,
+                  color: page === name ? c.accent : c.ink,
                 }}
               >
                 {name}
               </Text>
-              {name === page && <Check size={18} color={c.primary} />}
+              {name === page && <Check size={18} color={c.accent} />}
             </Pressable>
           ))}
         </Sheet>
@@ -382,33 +273,13 @@ export function NavigationFrame({
   );
 }
 const s = StyleSheet.create({
-  frame: { ...pageFrame, paddingTop: 8 },
-  shadow: {
-    borderRadius: 32,
-    boxShadow: shadow,
-  },
-  surface: {
-    height: 64,
-    borderRadius: 32,
-    borderCurve: "continuous",
-    overflow: "hidden",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderWidth: 0.75,
-  },
-  row: { flex: 1, flexDirection: "row" },
-  indicator: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    borderRadius: 26,
-    borderWidth: 0.75,
-  },
   item: {
-    flex: 1,
-    minHeight: sizes.control,
-    borderRadius: 26,
+    width: glass.button,
+    height: glass.button,
     alignItems: "center",
     justifyContent: "center",
+    flexGrow: 0,
+    flexShrink: 0,
+    borderRadius: glass.button / 2,
   },
 });

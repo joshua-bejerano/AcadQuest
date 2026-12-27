@@ -1,4 +1,3 @@
-import { darkColors } from "../../../../packages/shared/design";
 import { useState } from "react";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Platform, Pressable, View, Keyboard } from "react-native";
@@ -50,7 +49,7 @@ export function ScheduleField({
         style={({ pressed }) => [
           s.input,
           s.row,
-          { borderColor: c.border, opacity: pressed ? 0.76 : 1 },
+          { borderColor: c.border, transform: [{ scale: pressed ? 0.98 : 1 }] },
           !!selection && s.focusedInput,
         ]}
         onPress={() => {
@@ -81,7 +80,7 @@ export function ScheduleField({
             timeZoneName={academicZone}
             display={android ? "default" : "spinner"}
             style={{ width: "100%" }}
-            themeVariant={c.canvas === darkColors.canvas ? "dark" : "light"}
+            themeVariant={c.mode}
             onDismiss={close}
             onValueChange={(_, date) => {
               if (android && mode === "time") return commit(date);

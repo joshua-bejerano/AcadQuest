@@ -1,3 +1,4 @@
+import { QuickPress } from "../QuickActions";
 import type { Destination } from "../../../../packages/shared/search";
 import { displayTime } from "../../../../packages/shared/access";
 import { ProgressCharts } from "./ProgressCharts";
@@ -8,7 +9,7 @@ import {
 import type { Room } from "../../../../packages/shared";
 import { Card, Options, Summary } from "../controls";
 import { Text } from "../../Type";
-import { View, Pressable } from "react-native";
+import { View } from "react-native";
 import { Row, s, palette as c } from "../../ui";
 export function Analytics({
   data: d,
@@ -58,13 +59,13 @@ export function Analytics({
             </Text>
             {x.average !== null && (
               <View
-                style={{ height: 9, backgroundColor: c.field, borderRadius: 6 }}
+                style={{ height: 9, backgroundColor: c.line, borderRadius: 6 }}
               >
                 <View
                   style={{
                     height: 9,
                     width: (x.average + "%") as `${number}%`,
-                    backgroundColor: c.primary,
+                    backgroundColor: c.accent,
                     borderRadius: 6,
                   }}
                 />
@@ -75,10 +76,13 @@ export function Analytics({
         <Text style={s.note}>Completed attempts over the past 366 days</Text>
       </Card>
       <Card title="Needs review">
-        <Pressable
+        <QuickPress
           accessibilityRole="button"
           onPress={review}
-          style={({ pressed }) => ({ gap: 8, opacity: pressed ? 0.72 : 1 })}
+          style={({ pressed }) => ({
+            gap: 8,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
+          })}
         >
           <Text style={s.body}>
             {d.claims} reward requests · {d.finalize} assessments to finalize
@@ -86,7 +90,7 @@ export function Analytics({
           <Text>
             {d.requests} enrollment requests · {d.pending} submissions
           </Text>
-        </Pressable>
+        </QuickPress>
       </Card>
       {[
         d.upcoming.map((x) => ({ ...x, section: "Assessments" as const })),

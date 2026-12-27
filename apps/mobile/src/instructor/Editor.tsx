@@ -1,14 +1,20 @@
+import {useDockInset} from "../GlassDock";
 import { useNavigationGuard } from "../../navigation";
 import { useDialog } from "../Sheet";
 import { PageHeader, StickyHeader } from "../Headers";
 import { Text } from "../../Type";
 import { useState, useEffect } from "react";
-import { View, BackHandler, ScrollView } from "react-native";
+import {
+  View,
+  BackHandler,
+  ScrollView,
+  useWindowDimensions,
+} from "react-native";
 import { terms, type Draft } from "../../../../packages/shared/teaching";
 import type { Question } from "../../../../packages/shared";
 import { fieldIssue } from "../../../../packages/shared/recordFields";
 import { api } from "../session";
-import { s, palette as c } from "../../ui";
+import { s, pageFrame, palette as c } from "../../ui";
 import { Button, Card, Input, Options, type Run } from "../controls";
 import { Banks } from "./Banks";
 import { MaterialPicker } from "../MaterialPicker";
@@ -42,7 +48,9 @@ export function Editor({
   close: () => void;
   reload: () => Promise<Draft[]>;
 }) {
+  const dock=useDockInset();
   const notify = useDialog();
+  const { width, height, fontScale } = useWindowDimensions();
   const [d, set] = useState(initial),
     [changed, mark] = useState(false),
     [step, go] = useState("Details"),
@@ -183,6 +191,55 @@ export function Editor({
           }
         : undefined,
     );
+  const steps = quiz
+    ? ["Details", "Questions", "Settings", "Preview"]
+    : ["Details", "Preview"];
+  const preview = step === "Preview";
+  const narrow = width / fontScale < 345;
+  const actions = (
+    <View
+      style={[
+        pageFrame,
+        {
+          paddingVertical: 12,
+          gap: 10,
+          flexDirection: narrow ? "column" : "row",
+        },
+      ]}
+    >
+      {!published && (
+        <View style={!narrow && s.fill}>
+          <Button
+            label={d.version && !changed ? "Draft saved" : "Save draft"}
+            disabled={!!fileIssue || busy || (!!d.version && !changed)}
+            onPress={() => save(false)}
+          />
+        </View>
+      )}
+      <View style={!narrow && { flex: 1.35 }}>
+        <Button
+          primary
+          pill
+          label={
+            busy
+              ? "Saving…"
+              : !preview
+                ? "Next"
+                : published
+                  ? "Save changes"
+                  : quiz
+                    ? "Publish assessment"
+                    : "Publish lesson"
+          }
+          disabled={busy || (preview && !!issue)}
+          onPress={() =>
+            preview ? save(true) : go(steps[steps.indexOf(step) + 1])
+          }
+        />
+      </View>
+    </View>
+  );
+  const pinActions = height / fontScale >= 560;
   return (
     <>
       <StickyHeader>
@@ -190,15 +247,7 @@ export function Editor({
           title={quiz ? "Assessment editor" : "Lesson editor"}
           back={cancel}
         />
-        <Options
-          items={
-            quiz
-              ? ["Details", "Questions", "Settings", "Preview"]
-              : ["Details", "Preview"]
-          }
-          value={step}
-          set={go}
-        />
+        <Options items={steps} value={step} set={go} />
       </StickyHeader>
       <ScrollView
         key={step}
@@ -422,31 +471,23 @@ export function Editor({
                 {issue}
               </Text>
             )}
-            <Button
-              primary
-              disabled={!!issue}
-              label={
-                busy
-                  ? "Saving…"
-                  : published
-                    ? "Save changes"
-                    : quiz
-                      ? "Publish assessment"
-                      : "Publish lesson"
-              }
-              onPress={() => save(true)}
-            />
           </Card>
         )}
         {progress > 0 && <Text>Uploading · {progress}%</Text>}
-        {!published && (
-          <Button
-            label={d.version && !changed ? "Draft saved" : "Save draft"}
-            disabled={!!fileIssue || busy || (!!d.version && !changed)}
-            onPress={() => save(false)}
-          />
-        )}
+        {!pinActions && actions}
       </ScrollView>
+      <View style={{paddingBottom:dock}}>
+      {pinActions && (
+        <View
+          style={{
+            backgroundColor: c.paper,
+            borderTopWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          {actions}
+        </View>
+      )}
       {!!message && (
         <Text
           accessibilityRole="alert"
@@ -455,6 +496,6 @@ export function Editor({
           {message}
         </Text>
       )}
-    </>
+    </View></>
   );
 }

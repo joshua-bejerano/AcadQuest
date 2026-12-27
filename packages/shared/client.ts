@@ -1,6 +1,19 @@
 import { send } from "./uploads.ts";
 import { setAcademicZone } from "./access.ts";
 import type { Room } from "./index.ts";
+export class MissingApiRoute extends Error {}
+const featureRoutes = new Map([
+  ["conversations", "Messages"],
+  ["messages", "Messages"],
+  ["users", "User profiles"],
+  ["profiles", "Profile sharing"],
+  ["preferences","Privacy settings"],
+  ["settings", "Profile settings"],
+  ["photos", "Profile photos"],
+  ["push", "Notifications"],
+  ["banks", "Question Banks"],
+  ["navigation", "navigation preferences"],
+]);
 export class VerificationRequired extends Error {
   constructor(
     message: string,
@@ -11,6 +24,7 @@ export class VerificationRequired extends Error {
 }
 type Session = {
   token: string;
+  photo?: string;
   refresh?: string;
   id: string;
   name: string;
@@ -85,18 +99,16 @@ export function client(
     )
       return new Uint8Array(await response.arrayBuffer());
     const value = await response.json().catch(() => null);
-    if (
-      response.status === 404 &&
-      !value?.error &&
-      (path === "banks" || path === "navigation")
-    ) {
-      const feature =
-        path === "banks" ? "Question Banks" : "navigation preferences";
-      throw Error(
-        "The API server is missing the route for " +
-          feature +
-          ". Restart the API with the latest code.",
-      );
+    if (response.status === 404 && !value?.error) {
+      const feature = featureRoutes.get(path.split(/[/?]/, 1)[0]);
+      if (feature)
+        throw new MissingApiRoute(
+          "The API server at " +
+            url +
+            " is missing the route for " +
+            feature +
+            ". Update the server or check the app’s API URL.",
+        );
     }
     if (
       !response.ok &&
@@ -126,8 +138,14 @@ export function client(
       throw Error(
         "Authentication endpoint unavailable. Check the API URL and deploy the latest server.",
       );
-    if (!response.ok)
-      throw Error(value?.error || "Unable to connect. Try again.");
+    if (!response.ok) {
+      if (value?.error) throw Error(value.error);
+      if (response.status === 401)
+        throw Error("Session expired. Sign in again.");
+      if (response.status === 429)
+        throw Error("Too many requests. Please wait a minute and try again.");
+      throw Error("The API returned HTTP " + response.status + ". Try again.");
+    }
     if (value === null)
       throw Error(
         "The response was interrupted. Refresh to check your changes.",
@@ -209,9 +227,11 @@ export function client(
       session && {
         id: session.id,
         name: session.name,
+        photo: session.photo,
         appearance: session.appearance ?? "system",
       },
     canSetup: () => instructorSetup,
+    socketToken: () => session?.token,
     isAuthenticated: () => !!session,
     isTeacher: () => !!session?.teacher,
     rooms: (): Promise<Room[]> => call("rooms"),

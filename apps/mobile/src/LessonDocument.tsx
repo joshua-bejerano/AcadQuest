@@ -1,3 +1,4 @@
+import { DetailAction, DetailCover } from "./Details";
 import { Sheet, usePrompt } from "./Sheet";
 import { WebView } from "react-native-webview";
 import { useContext, useEffect, useState } from "react";
@@ -109,6 +110,7 @@ export function LessonDocument({
       : router.replace(complete ? "/classes" : "/instructor/classes");
 
   const focused = useIsFocused();
+  const [raised, raise] = useState(false);
   const reading = current !== undefined && !!docs[current];
   useEffect(() => {
     if (!focused || !reading) return;
@@ -121,38 +123,43 @@ export function LessonDocument({
   return (
     <>
       <SafeAreaView
-        edges={["top", "left", "right"]}
+        edges={["left", "right"]}
         style={[
           s.fill,
           { backgroundColor: c.canvas },
           reading && { display: "none" },
         ]}
       >
-        <StickyHeader>
-          <PageHeader title="Lesson" back={back} />
+        <StickyHeader overlay raised={raised}>
+          <PageHeader title={raised ? "Lesson" : ""} back={back}>
+            {!!docs.length && (
+              <HeaderButton
+                label={"Download " + docs[0].fileName}
+                icon={Download}
+                action={() => void share(docs[0])}
+              />
+            )}
+          </PageHeader>
         </StickyHeader>
         <ScrollView
-          contentContainerStyle={[s.page, { paddingTop: 24, gap: 24 }]}
+          onScroll={(e) => raise(e.nativeEvent.contentOffset.y > 24)}
+          scrollEventThrottle={32}
+          contentContainerStyle={[
+            s.page,
+            { paddingTop: 0, gap: 24, paddingBottom: 40 },
+          ]}
         >
-          <View style={{ gap: 12 }}>
-            <Text style={[s.label, { color: c.primary }]}>{room.name}</Text>
-            <Text
-              selectable
-              accessibilityRole="header"
-              style={[s.title, { lineHeight: 34 }]}
-            >
-              {lesson.title}
-            </Text>
-            <Text style={s.note}>
-              {[
-                lesson.term,
-                windowLabel(lesson),
-                complete && lesson.done.length ? "Completed" : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          </View>
+          <DetailCover
+            title={lesson.title}
+            subtitle={[
+              room.name,
+              lesson.term,
+              windowLabel(lesson),
+              complete && lesson.done.length ? "Completed" : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
           {!!lesson.body.trim() && (
             <View style={{ gap: 12 }}>
               {lesson.body.split(/```/).map((part, i) =>
@@ -250,24 +257,43 @@ export function LessonDocument({
                 </View>
               );
             })}
-            {refresh && (
-              <Button
-                label="Add PDF or DOCX"
-                disabled={saving}
-                onPress={() => void manage()}
-              />
-            )}
-            {saving && <ActivityIndicator color={c.primary} />}
+            {saving && <ActivityIndicator color={c.accent} />}
           </View>
           {!!message && (
             <Text accessibilityRole="alert" style={{ color: c.danger }}>
               {message}
             </Text>
           )}
-          {complete && !lesson.done.length && (
-            <Button label="Mark complete" disabled={busy} onPress={complete} />
-          )}
         </ScrollView>
+        {complete && !lesson.done.length ? (
+          <DetailAction
+            summary={
+              room.lessons.filter((x) => x.done.length).length +
+              " of " +
+              room.lessons.length +
+              " complete"
+            }
+            detail="Lesson progress"
+            label="Mark complete"
+            disabled={busy}
+            onPress={complete}
+          />
+        ) : refresh ? (
+          <DetailAction
+            summary="Materials"
+            detail={docs.length + " attached"}
+            label="Add PDF or DOCX"
+            disabled={saving}
+            onPress={() => void manage()}
+          />
+        ) : docs.length > 0 ? (
+          <DetailAction
+            summary="Completed"
+            detail={docs[0].fileName}
+            label="Preview"
+            onPress={() => select(0)}
+          />
+        ) : null}
       </SafeAreaView>
       {reading && (
         <Reader
@@ -371,7 +397,7 @@ function Reader({
             { alignItems: "center", justifyContent: "center", gap: 12 },
           ]}
         >
-          <ActivityIndicator color={c.primary} />
+          <ActivityIndicator color={c.accent} />
           <Text style={s.note}>Loading lesson document…</Text>
         </View>
       ) : (
@@ -392,7 +418,7 @@ function Reader({
                   gap: 12,
                 }}
               >
-                <ActivityIndicator color={c.primary} />
+                <ActivityIndicator color={c.accent} />
                 <Text style={s.note}>Opening document…</Text>
               </View>
             )}

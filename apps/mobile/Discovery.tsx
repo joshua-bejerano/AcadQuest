@@ -1,92 +1,103 @@
+import { openProfile, openConversation } from "./src/Directory";
+import { QuickPress, type QuickAction } from "./src/QuickActions";
 import { Sheet } from "./src/Sheet";
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  View,
-  useWindowDimensions,
-} from "react-native";
-import {
-  cover,
-  sectionLabel,
-  sizes,
-  subjectAbbreviation,
-} from "../../packages/shared/design";
+import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { sectionLabel } from "../../packages/shared/design";
 import type { Room } from "../../packages/shared";
 import { Text } from "./Type";
 import { Button, Segments, palette as c, s, Progress } from "./ui";
 import { useState } from "react";
-import { SlidersHorizontal } from "lucide-react-native";
-const photos = {
-  art: require("../../packages/shared/assets/photos/art.jpg"),
-  books: require("../../packages/shared/assets/photos/books.jpg"),
-  campus: require("../../packages/shared/assets/photos/campus.jpg"),
-  coding: require("../../packages/shared/assets/photos/coding.jpg"),
-  learning: require("../../packages/shared/assets/photos/learning.jpg"),
-  lecture: require("../../packages/shared/assets/photos/lecture.jpg"),
-  library: require("../../packages/shared/assets/photos/library.jpg"),
-  notes: require("../../packages/shared/assets/photos/notes.jpg"),
-  science: require("../../packages/shared/assets/photos/science.jpg"),
-};
-export function Photo({
-  name,
-  ratio = 1.52,
-}: {
-  name: string;
-  ratio?: number;
-}) {
+
+import {
+  layout,
+  ratio as ratios,
+  radius,
+  typography as t,
+  elevation,
+  symbols,
+} from "./src/design";
+import { ChevronRight, SlidersHorizontal } from "lucide-react-native";
+import {
+  IllustrationCover,
+  subject,
+  tint,
+  type CoverKind,
+} from "./src/Illustrations";
+import { Clay } from "./src/Category";
+export function Thumbnail({ name, kind }: { name: string; kind?: CoverKind }) {
   return (
-    <View
-      style={{
-        width: "100%",
-        aspectRatio: ratio,
-        borderRadius: 16,
-        overflow: "hidden",
-        backgroundColor: c.field,
-      }}
-    >
-      <Image
-        source={photos[cover(name)]}
-        resizeMode="cover"
-        style={{ position: "absolute", width: "100%", height: "100%" }}
-      />
+    <View style={{ width: layout.thumbnail }}>
+      <IllustrationCover name={name} kind={kind} ratio={1} small />
     </View>
   );
 }
-export function SubjectCover({ name, ratio }: { name: string; ratio: number }) {
+export function SectionHeading({
+  title,
+  open,
+}: {
+  title: string;
+  open?: () => void;
+}) {
   return (
-    <View
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{
-        width: "100%",
-        aspectRatio: ratio,
-        borderRadius: sizes.cardRadius,
-        backgroundColor: c.selected,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+    <Pressable
+      accessibilityRole={open ? "button" : "header"}
+      accessibilityLabel={open ? "View all " + title : title}
+      disabled={!open}
+      onPress={open}
+      style={({ pressed }) => [
+        s.row,
+        { gap: 4, minHeight: 44, transform: [{ scale: pressed ? 0.98 : 1 }] },
+      ]}
     >
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        allowFontScaling={false}
-        style={{
-          fontSize: 52,
-          fontWeight: "700",
-          letterSpacing: -2,
-          color: c.primary,
-          maxWidth: "86%",
-        }}
-      >
-        {subjectAbbreviation(name)}
-      </Text>
-    </View>
+      <Text style={s.heading}>{title}</Text>
+      {!!open && <ChevronRight size={symbols.small} color={c.ink} />}
+    </Pressable>
+  );
+}
+export function Resume({
+  title,
+  detail,
+  name,
+  progress,
+  open,
+}: {
+  title: string;
+  detail: string;
+  name: string;
+  progress: number;
+  open: () => void;
+}) {
+  return (
+    <QuickPress
+      accessibilityRole="button"
+      onPress={open}
+      style={({ pressed }) => [
+        s.row,
+        elevation(c),
+        {
+          gap: 16,
+          padding: 16,
+          backgroundColor: tint("sky"),
+          borderRadius: radius.feature,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+        },
+      ]}
+    >
+      <View style={[s.fill, { gap: 4 }]}>
+        <Text style={[t.caption, { color: c.accent, fontWeight: "600" }]}>
+          Continue learning
+        </Text>
+        <Text style={s.label}>{title}</Text>
+        <Text style={s.note}>{detail}</Text>
+        <Progress value={progress} />
+      </View>
+      <View style={{ transform: [{ rotate: "9deg" }] }}>
+        <Clay name={subject(name, "lesson")} size={80} />
+      </View>
+    </QuickPress>
   );
 }
 export type Listing = {
-  subject?: boolean;
   id: string;
   name: string;
   title: string;
@@ -94,15 +105,12 @@ export type Listing = {
   open?: () => void;
   progress?: number;
   status?: string;
+  actions?: QuickAction[];
+  kind?: CoverKind;
 };
-export function classroom(
-  room: Room,
-  open?: () => void,
-  simple = false,
-): Listing {
+export function classroom(room: Room, open?: () => void): Listing {
   const done = room.lessons?.filter((l) => l.done.length).length || 0;
   return {
-    subject: true,
     id: room.id,
     name: room.name,
     title: room.name,
@@ -115,18 +123,31 @@ export function classroom(
       .filter(Boolean)
       .join(" · "),
     status: open
-      ? simple
-        ? undefined
-        : done +
-          " of " +
-          room.lessons.length +
-          (room.lessons.length === 1 ? " lesson" : " lessons")
+      ? done +
+        " of " +
+        room.lessons.length +
+        (room.lessons.length === 1 ? " lesson" : " lessons")
       : "Awaiting approval",
     progress:
-      !simple && open && room.lessons.length
+      open && room.lessons.length
         ? Math.round((100 * done) / room.lessons.length)
         : undefined,
     open,
+    actions:
+      open && room.instructor
+        ? [
+            {
+              label: "View instructor",
+              icon: "person",
+              run: () => openProfile(room.owner),
+            },
+            {
+              label: "Message instructor",
+              icon: "message",
+              run: () => openConversation(room.owner),
+            },
+          ]
+        : [],
   };
 }
 export function Listings({
@@ -138,64 +159,118 @@ export function Listings({
   vertical?: boolean;
   empty?: string;
 }) {
-  const width = useWindowDimensions().width;
-  const cards = items.map((item) => (
-    <Pressable
-      key={item.id}
-      disabled={!item.open}
-      accessibilityRole="button"
-      onPress={item.open}
-      style={({ pressed }) => [
-        { gap: 4, opacity: pressed ? 0.72 : 1 },
-        !vertical && { width: Math.min(255, width * 0.66) },
-      ]}
-    >
-      <View style={{ marginBottom: 4 }}>
-        {item.subject ? (
-          <SubjectCover name={item.name} ratio={vertical ? 1.84 : 1.47} />
-        ) : (
-          <Photo name={item.name} ratio={vertical ? 1.84 : 1.47} />
-        )}
-        {!item.subject && item.status && (
-          <Text
-            style={[
-              s.label,
-              {
-                position: "absolute",
-                left: 12,
-                top: 12,
-                backgroundColor: c.paper,
-                borderRadius: 18,
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                fontSize: 12,
-              },
-            ]}
-          >
-            {item.status}
-          </Text>
-        )}
-      </View>
-      <Text style={s.label}>{item.title}</Text>
-      {!!item.detail && <Text style={s.note}>{item.detail}</Text>}
-      {item.subject && !!item.status && (
-        <Text style={s.note}>{item.status}</Text>
-      )}
-      {item.progress !== undefined && <Progress value={item.progress} />}
-    </Pressable>
-  ));
+  const { width, fontScale } = useWindowDimensions();
   if (!items.length) return <Text style={s.note}>{empty}</Text>;
-  return vertical ? (
-    <View style={{ gap: 24 }}>{cards}</View>
-  ) : (
+  const available = Math.min(width, layout.nativePageWidth) - 2 * layout.gutter;
+  const compact = items.length > 1 && (!vertical || width / fontScale >= 340);
+  const cardWidth = vertical
+    ? "48%"
+    : Math.min(246, available * (fontScale > 1.18 ? 0.75 : 0.475));
+  const cards = items.map((item) => {
+    const badge = item.status && item.status.length < 19 ? item.status : null;
+    return (
+      <QuickPress
+        key={item.id}
+        disabled={!item.open}
+        accessibilityRole={item.open ? "button" : undefined}
+        actions={item.actions}
+        onPress={item.open}
+        style={({ pressed }) => ({
+          gap: 4,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+          width: compact ? cardWidth : "100%",
+        })}
+      >
+        <View style={{ marginBottom: 4 }}>
+          <IllustrationCover
+            badge={!!badge}
+            kind={item.kind}
+            name={item.name}
+            ratio={compact ? ratios.tile : ratios.wide}
+          />
+          {badge && (
+            <View
+              style={{
+                position: "absolute",
+                left: 10,
+                top: 10,
+                maxWidth: "88%",
+                backgroundColor: c.paper,
+                borderRadius: radius.pill,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+              }}
+            >
+              <Text style={[t.caption, { fontWeight: "600", fontSize: 12 }]}>
+                {badge}
+              </Text>
+            </View>
+          )}
+        </View>
+        <Text style={compact ? t.card : s.label}>{item.title}</Text>
+        {!!item.detail && (
+          <Text style={[t.caption, { color: c.muted }]}>{item.detail}</Text>
+        )}
+        {!!item.status && !badge && <Text style={s.note}>{item.status}</Text>}
+        {item.progress !== undefined && <Progress value={item.progress} />}
+      </QuickPress>
+    );
+  });
+  if (vertical || !compact)
+    return (
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          rowGap: 24,
+          justifyContent: "space-between",
+        }}
+      >
+        {cards}
+      </View>
+    );
+  return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: sizes.gap }}
-      style={{ flexGrow: 0 }}
+      contentContainerStyle={{
+        gap: layout.gap,
+        paddingHorizontal: layout.gutter,
+      }}
+      style={{ flexGrow: 0, marginHorizontal: -layout.gutter }}
     >
       {cards}
     </ScrollView>
+  );
+}
+export function LessonRail({
+  rooms,
+  visit,
+  all,
+}: {
+  rooms: Room[];
+  visit: (room: Room, id: string) => void;
+  all?: () => void;
+}) {
+  const items = rooms.flatMap((room) =>
+    room.lessons.map((l) => ({
+      id: room.id + "/" + l.id,
+      title: l.title,
+      detail: room.name,
+      name: l.title,
+      kind: "lesson" as const,
+      open: () => visit(room, l.id),
+    })),
+  );
+  if (!items.length) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      <SectionHeading
+        title={all ? "Lessons" : "Teaching materials"}
+        open={all}
+      />
+      <Listings items={all ? items.slice(0, 8) : items} />
+    </View>
   );
 }
 export function ClassFilters({

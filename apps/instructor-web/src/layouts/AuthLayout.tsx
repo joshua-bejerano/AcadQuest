@@ -1,3 +1,4 @@
+import { ProfileFields, detailIssue } from "../components/ProfileFields";
 import { credentialIssue } from "../../../../packages/shared/recordFields";
 import { Dialog } from "../components/Controls";
 import { Art } from "../components/Art";
@@ -7,6 +8,8 @@ import { Footer } from "./Footer";
 import React, { useState } from "react";
 import { applyAppearance, useDarkMode } from "../theme";
 import { Sun, Moon, Users, Mail, LockKeyhole, Eye, EyeOff } from "lucide-react";
+
+const Landing = React.lazy(() => import("./Landing"));
 
 const platforms = downloads(
   import.meta.env.VITE_IOS_DOWNLOAD_URL,
@@ -74,7 +77,7 @@ export function Credentials({
   const dark = useDarkMode();
   const nextTheme = dark ? "light" : "dark";
   const [mode, toggle] = useState<"login" | "register" | "instructor-setup">(
-    "login",
+    location.hash === "#register" ? "register" : "login",
   );
   const setup = mode !== "login";
   const instructor = mode === "instructor-setup";
@@ -104,6 +107,12 @@ export function Credentials({
       )
     );
   }
+  if (landing && location.hash !== "#sign-in")
+    return (
+      <React.Suspense fallback={<div role="status">Opening AcadQuest…</div>}>
+        <Landing downloads={<DownloadButtons />} />
+      </React.Suspense>
+    );
   return (
     <div className="welcome">
       <div className="publicBar">
@@ -120,7 +129,7 @@ export function Credentials({
       <div className="showcaseTrack">
         <div className="authViewport">
           <div className="authBackdrop" aria-hidden="true">
-            <ProductShowcase mode={landing ? "hero" : "login"} />
+            <ProductShowcase mode="login" />
           </div>
           <div className="entry">
             <article id="sign-in">
@@ -156,7 +165,7 @@ export function Credentials({
                   const errors = Object.fromEntries(
                     Object.entries(data).map(([k, v]) => [
                       k,
-                      credentialIssue(k, v),
+                      credentialIssue(k, v) || detailIssue(k, v),
                     ]),
                   );
                   showIssues(errors);
@@ -226,6 +235,7 @@ export function Credentials({
                   </label>
                   {feedback("password")}
                 </div>
+                {setup && <ProfileFields errors={issues} />}
                 {setup ? (
                   <small>
                     Use at least 10 characters and no more than 72 bytes.

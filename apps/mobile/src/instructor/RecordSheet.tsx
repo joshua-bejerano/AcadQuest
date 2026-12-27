@@ -52,6 +52,7 @@ const validate = (key: Key, value: string) =>
   fieldIssue(key, value, labels[key]);
 export function RecordSheet({
   trigger,
+  primary = false,
   title,
   fields,
   requireEnd = false,
@@ -59,7 +60,8 @@ export function RecordSheet({
   submit,
   save,
 }: {
-  trigger?: { label: string; icon: LucideIcon; primary?: boolean };
+  trigger?: { label: string; icon: LucideIcon };
+  primary?: boolean;
   title: string;
   fields: Key[];
   requireEnd?: boolean;
@@ -102,7 +104,7 @@ export function RecordSheet({
       <Button
         label={trigger?.label || title}
         icon={trigger?.icon}
-        primary={trigger?.primary}
+        primary={primary}
         disabled={busy}
         onPress={() => {
           set({ ...initial });

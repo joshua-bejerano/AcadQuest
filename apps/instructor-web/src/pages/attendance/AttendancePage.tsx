@@ -1,3 +1,4 @@
+import { Avatar } from "../../components/Avatar";
 import { useEffect, useState, type FormEvent, type RefObject } from "react";
 import {
   CalendarDays,
@@ -529,9 +530,12 @@ export function AttendancePage({
                         return (
                           <div key={id} className="line">
                             <span className="inline">
-                              <span aria-hidden className="avatar">
-                                {name[0]}
-                              </span>
+                              <Avatar
+                                name={name}
+                                photo={
+                                  room.members.find((m) => m.id === id)?.photo
+                                }
+                              />
                               {name}
                             </span>
                             {roll.reviewing ? (

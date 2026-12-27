@@ -13,6 +13,12 @@ import * as Clipboard from "expo-clipboard";
 import * as Sharing from "expo-sharing";
 import QRCode from "react-native-qrcode-svg";
 import { File, Paths } from "expo-file-system";
+export function shareInvitation(r: Room) {
+  return NativeShare.share({
+    title: r.name,
+    message: r.name + " · Join using " + r.code,
+  });
+}
 export function Invitation({ r, run }: { r: Room; run: Run }) {
   const [notify, prompt] = usePrompt();
   const { width } = useWindowDimensions();
@@ -63,8 +69,9 @@ export function Invitation({ r, run }: { r: Room; run: Run }) {
       >
         <View style={{ alignItems: "center", gap: 16 }}>
           <QRCode
+            quietZone={16}
             value={r.code}
-            size={Math.min(256, width - 64)}
+            size={Math.min(256, width - 86)}
             ecl="H"
             getRef={(node) => {
               qr.current = node;
@@ -97,10 +104,7 @@ export function Invitation({ r, run }: { r: Room; run: Run }) {
           icon={Share2}
           label="Share invitation"
           onPress={() =>
-            void NativeShare.share({
-              title: r.name,
-              message: r.name + " · Join using " + r.code,
-            }).catch((error) =>
+            void shareInvitation(r).catch((error) =>
               notify("Could not share classroom", error.message),
             )
           }

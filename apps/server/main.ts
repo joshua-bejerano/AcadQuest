@@ -1,4 +1,5 @@
-import { app, register, sweep } from "./api.ts";
+import { createServer } from "node:http";
+import { attachMessaging, app, register, sweep } from "./api.ts";
 if (process.argv.includes("--review")) {
   const { provisionReviewAccounts } = await import("./review.ts");
   try {
@@ -36,4 +37,6 @@ setInterval(
   () => sweep().catch(() => console.warn("Maintenance will retry.")),
   5000,
 );
-app.listen(Number(process.env.PORT || 4000), "0.0.0.0");
+const server = createServer(app);
+attachMessaging(server);
+server.listen(Number(process.env.PORT || 4000), "0.0.0.0");

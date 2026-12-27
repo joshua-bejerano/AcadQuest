@@ -6,6 +6,7 @@ import { retireMaterial } from "./material.ts";
 type Account = {
   id: string;
   password: string;
+  photo?: string;
   teacher: boolean;
   admin?: boolean;
   deletionRequestedAt?: Date;
@@ -109,6 +110,24 @@ export async function deleteAccount(
       ])
         await db.collection(name).deleteMany({ owner: id }, { session });
     }
+    if (account.photo) await retireMaterial(account.photo, session);
+    for await (const row of db
+      .collection<{ _id: string; participants: string[] }>("conversations")
+      .find({ participants: id }, { session })) {
+      await db
+        .collection("messages")
+        .deleteMany({ thread: row._id }, { session });
+      await db
+        .collection<{ _id: string }>("conversations")
+        .deleteOne({ _id: row._id }, { session });
+    }
+    await db
+      .collection<{ blocked: string[] }>("users")
+      .updateMany(
+        { blocked: account.id },
+        { $pull: { blocked: account.id } },
+        { session },
+      );
     const removed = await users.deleteOne(target, { session });
     check(removed.deletedCount === 1);
     return { pending: false };

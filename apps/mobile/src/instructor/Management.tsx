@@ -1,6 +1,16 @@
+import { openProfile, openConversation } from "../Directory";
+import { api } from "../session";
+import type { QuickAction } from "../QuickActions";
+import {
+  visibilityActions,
+  type Resource,
+} from "../../../../packages/shared/visibility";
 import { Plus, ClipboardList } from "lucide-react-native";
 import { useDialog } from "../Sheet";
 import { router } from "expo-router";
+import { Thumbnail } from "../../Discovery";
+import { Avatar } from "../Headers";
+import { Category } from "../Category";
 import { Disclosure } from "../Classroom";
 import { VisibilityControls, availability } from "./Visibility";
 import type { EditorItem } from "./Editor";
@@ -18,6 +28,34 @@ import { MaterialLink } from "../MaterialPicker";
 import { s } from "../../ui";
 import { Button, type Run } from "../controls";
 export type Action = (op: string, body: object, after?: () => void) => void;
+function ownerActions(room: Room, actions: QuickAction[]) {
+  return api.isTeacher() && room.owner === api.profile()?.id ? actions : [];
+}
+function resourceActions(
+  room: Room,
+  item: Resource,
+  noun: string,
+  op: string,
+  confirmation: string,
+  act: Action,
+  edit?: () => void,
+) {
+  const actions: QuickAction[] = visibilityActions(item, noun).map(
+    ({ label, payload }) => ({
+      label,
+      icon: payload.hidden ? "eye.slash" : "eye",
+      run: () => act("visibility", payload),
+    }),
+  );
+  if (edit) actions.unshift({ label: "Edit", icon: "pencil", run: edit });
+  actions.push({
+    label: "Delete " + noun,
+    icon: "trash",
+    confirmation,
+    run: () => act(op, { id: item.id }),
+  });
+  return ownerActions(room, actions);
+}
 export function ClassroomForm({
   shortcut,
   room,
@@ -29,11 +67,8 @@ export function ClassroomForm({
 }) {
   return (
     <RecordSheet
-      trigger={
-        shortcut
-          ? { label: "Create Class", icon: Plus, primary: true }
-          : undefined
-      }
+      trigger={shortcut ? { label: "Create Class", icon: Plus } : undefined}
+      primary={!room}
       title={room ? "Edit classroom" : "New classroom"}
       fields={["name", "section", "year", "semester"]}
       initial={{
@@ -63,6 +98,17 @@ export function People({
       {!r.members.length && <Text>No students yet.</Text>}
       {r.members.map((m) => (
         <Disclosure
+          leading={<Avatar name={m.name} photo={m.photo} />}
+          actions={ownerActions(r, [
+            {
+              label: "View profile",
+              icon: "person",
+              run: () => openProfile(m.id),
+            },
+            ...(m.active
+              ? [{ label: "Message", run: () => openConversation(m.id) }]
+              : []),
+          ])}
           key={m.id}
           title={m.name}
           detail={
@@ -74,6 +120,7 @@ export function People({
           }
           initial={m.id === target}
         >
+          <Button label="View profile" onPress={() => openProfile(m.id)} />
           {m.active ? (
             <>
               <Text style={s.note}>
@@ -200,6 +247,7 @@ export function ActivityForm({
       trigger={
         shortcut ? { label: "Create Activity", icon: ClipboardList } : undefined
       }
+      primary={!task && !shortcut}
       title={task ? "Edit activity" : "New activity"}
       fields={[
         "title",
@@ -261,6 +309,15 @@ export function Activities({
       {!r.tasks.length && <Text style={s.note}>No activities yet.</Text>}
       {r.tasks.map((t) => (
         <Disclosure
+          actions={resourceActions(
+            r,
+            t,
+            "activity",
+            "deleteActivity",
+            "All submissions and attached files will be removed.",
+            act,
+          )}
+          leading={<Category name="Activities" />}
           title={t.title}
           key={t.id}
           detail={availability(t, windowLabel(t))}
@@ -397,6 +454,7 @@ export function Rewards({
   return (
     <>
       <RecordSheet
+        primary
         title="New reward"
         fields={["title", "cost"]}
         submit="Offer reward"
@@ -405,6 +463,15 @@ export function Rewards({
       {reviewing && claims}
       {r.rewards.map((x) => (
         <Disclosure
+          actions={ownerActions(r, [
+            {
+              label: "Retire reward",
+              icon: "archivebox",
+              confirmation: x.title,
+              run: () => act("retireReward", { id: x.id }),
+            },
+          ])}
+          leading={<Category name="Reward" />}
           key={x.id}
           title={x.title}
           detail={x.cost + " pts"}
@@ -470,11 +537,56 @@ export function Published({
   edit: (item: EditorItem) => void;
 }) {
   const notify = useDialog();
+  const editAssessment = (q: Room["quizzes"][number]) =>
+    edit({
+      id: q.id,
+      room: r.id,
+      kind: "quiz",
+      version: 0,
+      title: q.title,
+      questions: q.questions,
+      type: q.type || "Quiz",
+      term: q.term,
+      start: q.start,
+      end: q.end,
+      fileName: q.fileName,
+      seconds: String(q.seconds),
+      minutes: String(
+        Math.max(1, Math.ceil((q.end - (q.start ?? Date.now())) / 60000)),
+      ),
+      pass: String(q.pass),
+      original: JSON.stringify(q),
+    });
+  const editLesson = (l: Room["lessons"][number]) =>
+    edit({
+      id: l.id,
+      title: l.title,
+      hidden: l.hidden,
+      body: l.body,
+      start: l.start,
+      end: l.end,
+      fileName: l.fileName || (l.file ? "PDF" : undefined),
+      kind: "lesson",
+      room: r.id,
+      version: 0,
+      term: l.term,
+      original: JSON.stringify(l),
+    });
   if (!quiz)
     return (
       <>
         {r.lessons.map((l) => (
           <Disclosure
+            actions={resourceActions(
+              r,
+              l,
+              "lesson",
+              "deleteLesson",
+              "The lesson and attached files will be removed.",
+              act,
+              () => editLesson(l),
+            )}
+            leading={<Thumbnail kind="lesson" name={l.title} />}
             key={l.id}
             title={l.title}
             detail={availability(l, windowLabel(l))}
@@ -487,25 +599,7 @@ export function Published({
                 .join(" · ")}
             </Text>
             <Text style={s.body}>{l.body}</Text>
-            <Button
-              label="Edit lesson"
-              onPress={() =>
-                edit({
-                  id: l.id,
-                  title: l.title,
-                  hidden: l.hidden,
-                  body: l.body,
-                  start: l.start,
-                  end: l.end,
-                  fileName: l.fileName || (l.file ? "PDF" : undefined),
-                  kind: "lesson",
-                  room: r.id,
-                  version: 0,
-                  term: l.term,
-                  original: JSON.stringify(l),
-                })
-              }
-            />
+            <Button label="Edit lesson" onPress={() => editLesson(l)} />
             <Button
               label="Delete lesson"
               destructive
@@ -543,6 +637,20 @@ export function Published({
     <>
       {r.quizzes.map((q) => (
         <Disclosure
+          actions={resourceActions(
+            r,
+            q,
+            "assessment",
+            q.type === "Exam" ? "deleteExam" : "deleteQuiz",
+            "All attempts and merit awards for this assessment will be removed.",
+            act,
+            !q.final &&
+              q.end > Date.now() &&
+              !r.attempts.some((a) => a.quiz === q.id)
+              ? () => editAssessment(q)
+              : undefined,
+          )}
+          leading={<Category name="Exam" />}
           key={q.id}
           title={q.title}
           detail={availability(q, q.final ? "Finalized" : windowLabel(q))}
@@ -550,7 +658,14 @@ export function Published({
         >
           <VisibilityControls item={q} noun="assessment" act={act} />
           <Text>
-            {q.type || "Quiz"} · {q.term} · {q.questions.length} questions
+            {[
+              q.type || "Quiz",
+              q.term,
+              q.questions.length +
+                (q.questions.length === 1 ? " question" : " questions"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
           <Text style={s.note}>{q.seconds} seconds per attempt</Text>
           {q.file && <MaterialLink room={r.id} item={q} run={run} />}
@@ -571,30 +686,7 @@ export function Published({
             !r.attempts.some((a) => a.quiz === q.id) && (
               <Button
                 label="Edit assessment"
-                onPress={() =>
-                  edit({
-                    id: q.id,
-                    room: r.id,
-                    kind: "quiz",
-                    version: 0,
-                    title: q.title,
-                    questions: q.questions,
-                    type: q.type || "Quiz",
-                    term: q.term,
-                    start: q.start,
-                    end: q.end,
-                    fileName: q.fileName,
-                    seconds: String(q.seconds),
-                    minutes: String(
-                      Math.max(
-                        1,
-                        Math.ceil((q.end - (q.start ?? Date.now())) / 60000),
-                      ),
-                    ),
-                    pass: String(q.pass),
-                    original: JSON.stringify(q),
-                  })
-                }
+                onPress={() => editAssessment(q)}
               />
             )}
           <Button

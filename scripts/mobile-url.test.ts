@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { apiUrl } from "../apps/mobile/api-url.ts";
+import { redirectSystemPath } from "../apps/mobile/src/app/+native-intent.ts";
+for (const path of [
+  "/search",
+  "acadquest://search?q=test",
+  "acadquest:///search",
+  "exp://localhost/--/search",
+]) {
+  assert.equal(redirectSystemPath({ path, initial: true }), "/");
+  assert.equal(redirectSystemPath({ path, initial: false }), path);
+}
+assert.equal(
+  redirectSystemPath({ path: "/classroom?roomId=a", initial: true }),
+  "/classroom?roomId=a",
+);
+
 for (const platform of ["ios", "android"]) {
+  assert.equal(
+    apiUrl("metro", "192.168.1.2:8081", platform),
+    "http://192.168.1.2:4000",
+  );
+  assert.throws(() => apiUrl("metro", undefined, platform, false));
   assert.equal(
     apiUrl(undefined, "192.168.1.2:8081", platform),
     "http://192.168.1.2:4000",

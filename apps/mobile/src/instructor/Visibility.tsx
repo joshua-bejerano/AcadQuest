@@ -36,7 +36,7 @@ export function VisibilityControls({
                 gap: 6,
                 minHeight: 44,
                 paddingHorizontal: 4,
-                opacity: pressed ? 0.55 : 1,
+                transform: [{ scale: pressed ? 0.98 : 1 }],
               },
             ]}
           >
