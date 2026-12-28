@@ -44,16 +44,25 @@ function notify(id: string) {
   events.emit(id);
   io?.to(room(id)).emit("sync");
 }
+function relay(body:object){
+ if(!process.env.COGNI_SERVICE||process.env.COGNI_SERVICE==="messaging")return;
+ void fetch(new URL("/internal/events",process.env.MESSAGING_URL||"http://127.0.0.1:4105"),{
+ method:"POST",redirect:"error",signal:AbortSignal.timeout(2500),headers:{"Content-Type":"application/json","x-cogni-service":process.env.SERVICE_SECRET!},body:JSON.stringify(body)
+ }).then(r=>{if(!r.ok)throw Error();return r.body?.cancel()}).catch(()=>console.warn("Messaging event unavailable"))
+}
 export function revoke(sid: string) {
+  relay({type:"session",sid});
   io?.in("session:" + sid).disconnectSockets(true);
 }
 export function revokeAccount(id: string, except?: string) {
+ relay({type:"account",id,except});
   const target = io?.in(room(id));
   (except ? target?.except("session:" + except) : target)?.disconnectSockets(
     true,
   );
 }
 export function changed(id: string, peer?: string, visible?: boolean) {
+ relay({type:"profile",id,peer,visible});
   if (visible !== undefined && io) {
     for (const socket of io.sockets.sockets.values())
       if (socket.data.id === id) socket.data.visible = visible;
@@ -242,6 +251,7 @@ export function attach(
     maxHttpBufferSize: 32768,
     cors: { origin: [...origins] },
     allowRequest: (req, done) => {
+      if (process.env.COGNI_SERVICE && req.headers["x-cogni-service"]!==process.env.SERVICE_SECRET) return done("Forbidden",false);
       const origin = req.headers.origin;
       done(
         null,

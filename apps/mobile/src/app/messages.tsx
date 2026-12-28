@@ -1,8 +1,8 @@
 import { useContext, useState } from "react";
 import { FlatList, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeft, Search, SquarePen, X } from "lucide-react-native";
-import { Avatar, HeaderButton } from "../Headers";
+import { Search, SquarePen, X } from "lucide-react-native";
+import { Avatar, HeaderButton, BackButton } from "../Headers";
 import { useBack } from "../CommunityScreen";
 import { QuickPress } from "../QuickActions";
 import { Directory, openConversation, openProfile } from "../Directory";
@@ -59,11 +59,7 @@ export default function Messages() {
             { justifyContent: "space-between", marginHorizontal: -10 },
           ]}
         >
-          <HeaderButton
-            label="Back"
-            icon={ArrowLeft}
-            action={compose ? toggle : back}
-          />
+          <BackButton action={compose ? toggle : back}/>
           {!compose && (
             <HeaderButton
               label="New message"

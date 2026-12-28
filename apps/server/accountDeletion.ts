@@ -129,6 +129,7 @@ export async function deleteAccount(
         { $pull: { blocked: account.id } },
         { session },
       );
+    await db.collection("instructorReviews").deleteMany({$or:[{student:id},{instructor:id}]},{session});
     const removed = await users.deleteOne(target, { session });
     check(removed.deletedCount === 1);
     return { pending: false };

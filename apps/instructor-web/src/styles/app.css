@@ -698,9 +698,7 @@ body {
   .appHeader .explore {
     transition: padding 0.2s;
   }
-  .appHeader:not(.wide) .explore.expanded .searchBox {
-    display: block;
-  }
+
   .track .cancelSearch {
     display: none;
   }
@@ -1007,4 +1005,49 @@ body {
     transform: translateY(32px);
     opacity: 0;
   }
+}
+
+/* Shared page and overlay clearances. Landing has its own stylesheet. */
+html { scroll-padding-top: calc(var(--header-space,0px) + 12px); scrollbar-gutter:stable }
+.headStart{display:flex;align-items:center;gap:12px;grid-column:1;grid-row:1}
+.headRow .routeBack{width:44px;justify-self:start}
+.headRow .routeBack svg,.portal .avatar,.threadTitle>button,.threadTitle>a.round,.composer button{flex-shrink:0}
+.portal :is(.pageHeading,.studyTitle,.threadTitle,.spread) > :is(h1,h2,h3,strong,div),
+.dialogTitle,.profileInfo,.entry,.bubble p,.processPrompt p{overflow-wrap:anywhere}
+:is(.portal,dialog) :is(button,.chip){white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.portal :is(.topTabs,.headActions) :is(button,a){white-space:nowrap}
+.threadTitle>a:has(strong){flex:1}
+.threadTitle small,.threadTitle strong,.portal .personCard strong,.headActions strong{text-overflow:ellipsis;overflow:hidden;white-space:nowrap;display:block}
+.threadTitle,.thread .composer{flex:none}
+.inbox>section,.inbox>.context{min-height:0;scroll-padding-bottom:16px}
+.dialogTitle,dialog>.spread:first-child h2{overflow-wrap:anywhere}
+dialog:not(.processingStage){scroll-padding-block:80px 98px;overscroll-behavior:contain;max-height:calc(var(--visible-height,100dvh) - 32px)}
+dialog:not(.anchored,.processingStage){max-height:min(88dvh,calc(var(--visible-height,100dvh) - 24px))}
+dialog>.spread:first-child{z-index:4}
+dialog .formActions,.confirmActions{z-index:3;flex-wrap:wrap}
+dialog .formActions button,.confirmActions button{min-height:44px}
+:is(.choiceTrigger,.calendarTrigger) svg{flex-shrink:0}
+@media (max-width:1080px){.headStart:has(.routeBack) .homeBrand{display:none}}
+@media (max-width:760px){
+ html{scroll-padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+ .dashboardHead:has(.mobileUser) .headStart{display:none}
+ .workspace>main{padding-inline:max(0px,calc(max(env(safe-area-inset-left),env(safe-area-inset-right)) - var(--pad)))}
+ .portal:has(.glassDock) .workspace>main{margin-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .portal:has(:is(.checkout,.lessonLayout .summaryPanel)) .glassDock{display:none}
+ .portal:has(:is(.checkout,.lessonLayout .summaryPanel)) .workspace>main{margin-bottom:calc(132px + env(safe-area-inset-bottom))}
+ .portal .lessonLayout .summaryPanel,.portal .checkout{padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right))}
+ .portal .inbox .threadTitle{gap:8px}
+ .portal .inbox .threadTitle .avatar{width:40px;height:40px}
+ .thread .composer{gap:6px}
+ .portal .inbox .conversations{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+ dialog:not(.anchored,.processingStage){max-height:calc(var(--visible-height,100dvh) - env(safe-area-inset-top) - 14px)}
+ .explore.expanded .searchBox{padding-bottom:0}
+ .explore.expanded .track{position:relative}
+ .mobileSubmit{z-index:2}
+}
+@media(max-height:520px){
+ .portal:not([data-page=Messages]) .appHeader:not(.searching),.portal .lessonLayout .summaryPanel,.portal .checkout,.portal .studyAttempt>aside,.portal .summaryPanel{position:static}
+ .portal .checkout{padding-inline:0}
+ dialog:not(.processingStage)>.spread:first-child{position:relative}
+ dialog .formActions,.confirmActions{position:relative}
 }

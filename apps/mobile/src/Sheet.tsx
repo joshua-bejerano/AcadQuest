@@ -31,6 +31,7 @@ import { HeaderButton } from "./Headers";
 import { Button } from "./controls";
 
 type Panel = {
+  footer?:ReactNode;
   title: string;
   close: () => void;
   children: ReactNode;
@@ -38,7 +39,7 @@ type Panel = {
   closeLabel?: string;
 };
 
-function SheetPanel({ title, close, children, busy, closeLabel }: Panel) {
+function SheetPanel({ footer,title, close, children, busy, closeLabel }: Panel) {
   const insets = useSafeAreaInsets();
   const reduce = useContext(ReduceMotion);
   const [drag] = useState(() => new Animated.Value(0));
@@ -108,7 +109,7 @@ function SheetPanel({ title, close, children, busy, closeLabel }: Panel) {
           ]}
         >
           <Text
-            accessibilityRole="header"
+            accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail"
             style={[s.label, s.fill, { textAlign: "center" }]}
           >
             {title}
@@ -123,15 +124,18 @@ function SheetPanel({ title, close, children, busy, closeLabel }: Panel) {
         </View>
       </View>
       <ScrollView
+        style={{flexShrink:1,flexGrow:0}}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           padding: sizes.gutter,
-          paddingBottom: Math.max(insets.bottom + 12, 24),
+          paddingBottom: footer?sizes.gap:Math.max(insets.bottom + 12, 24),
           gap: sizes.gap,
         }}
       >
         {children}
       </ScrollView>
+      {footer&&<View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:Math.max(insets.bottom,14),borderTopWidth:1,borderColor:c.line}}>{footer}</View>}
     </Animated.View>
   );
 }

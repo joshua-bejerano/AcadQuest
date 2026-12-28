@@ -10,7 +10,7 @@ export type EditorProps = {
     type?: string;
     start?: number;
     title: string;
-    body?: string;
+    format?:"Video"|"File"|"Text";videoUrl?:string;body?: string;
     questions?: Question[];
     seconds?: number | string;
     minutes?: string;

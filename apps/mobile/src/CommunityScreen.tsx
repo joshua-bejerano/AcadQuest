@@ -2,9 +2,10 @@ import { useContext, type ReactNode } from "react";
 import { View, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ArrowLeft, X } from "lucide-react-native";
-import { HeaderButton } from "./Headers";
+import { X } from "lucide-react-native";
+import { HeaderButton, BackButton } from "./Headers";
 import { communityColors, contentInset } from "./design";
+import {useDockInset} from "./GlassDock";
 import { SessionContext } from "./session";
 import { s, palette as c, pageFrame } from "../ui";
 export function useBack() {
@@ -28,6 +29,7 @@ export function CommunityScreen({
   footer?: ReactNode;
 }) {
   const safe = useSafeAreaInsets();
+  const bottom=Math.max(useDockInset(),safe.bottom);
   const back = useBack();
   const frame = fullWidth ? { width: "100%" as const } : pageFrame;
   const inset = {
@@ -53,12 +55,7 @@ export function CommunityScreen({
             backgroundColor: communityColors[c.mode].secondary,
           }}
         >
-          <HeaderButton
-            subtle
-            label={close ? "Close" : "Back"}
-            icon={close ? X : ArrowLeft}
-            action={back}
-          />
+          {close?<HeaderButton subtle icon={X} label="Close" action={back}/>:<BackButton action={back}/>}
         </View>
         {actions}
       </View>
@@ -72,7 +69,7 @@ export function CommunityScreen({
             flexGrow: 1,
             ...inset,
             paddingTop: 14,
-            paddingBottom: footer ? 32 : safe.bottom + 32,
+            paddingBottom: footer ? 24 : bottom + 24,
             gap: 24,
           },
         ]}
@@ -88,7 +85,7 @@ export function CommunityScreen({
               paddingTop: 16,
               borderTopWidth: 1,
               borderColor: communityColors[c.mode].divider,
-              paddingBottom: Math.max(safe.bottom, 14),
+              paddingBottom: Math.max(bottom, 14),
             },
           ]}
         >

@@ -551,3 +551,28 @@ a.tile,
     overflow: hidden;
   }
 }
+.mobileCategories,.mobileSubmit,.findGlyph,.findHeading{display:none}
+.categoryTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.categoryTiles button,.mobileCategories button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;font-size:13px;overflow-wrap:anywhere;padding:10px}
+.categoryTiles button{border:var(--rule);border-radius:16px;min-height:104px}
+.categoryTiles button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor;background:var(--surface)}
+.categoryTiles img,.mobileCategories img{width:44px;height:44px;object-fit:contain}
+@media(max-width:760px){
+body:has(.explore.expanded){overflow:hidden}
+.explore.expanded .searchBox{height:var(--visible-height,100dvh);display:flex;flex-direction:column;gap:14px;background:color-mix(in srgb,var(--canvas) 90%,transparent);backdrop-filter:blur(22px)}
+.mobileCategories,.mobileSubmit{display:flex;flex-shrink:0;align-items:center}
+.mobileCategories{gap:4px;overflow:auto;scrollbar-width:none}
+.mobileCategories button{flex:none;background:transparent;border-radius:0;border-bottom:3px solid transparent}
+.mobileCategories button[aria-pressed=true]{border-bottom-color:currentColor}
+.mobileSubmit{position:sticky;bottom:0;justify-content:space-between;margin-top:auto;padding:12px 6px calc(12px + env(safe-area-inset-bottom));background:var(--canvas)}
+.mobileSubmit .solid{display:flex;gap:8px;align-items:center;min-height:48px;padding-inline:26px;border-radius:14px}
+.explore.expanded .searchBox .track{flex:none;border-radius:14px;margin-inline:14px;box-shadow:none;border:1px solid var(--muted);padding-left:14px}
+.findGlyph{display:block;position:absolute;left:0;top:calc(50% - 10px);width:20px;height:20px}
+.findHeading{display:block;background:var(--paper);font-size:23px;letter-spacing:-.6px;font-weight:650;border-radius:26px 26px 0 0;padding:18px 18px 82px;margin-bottom:-82px}
+.explore.expanded .track .segment:first-child{min-width:0;padding-left:30px}
+.explore.expanded .track .cancelSearch{position:absolute;right:0;top:-63px}
+.explore.expanded .track .segment input{width:100%}
+.explore.expanded .goSearch,.suggestPanel .searchShortcut{display:none}
+.explore.expanded .suggestPanel{flex:none;width:100%;padding:18px 14px;border-radius:0 0 26px 26px;background:var(--paper);box-shadow:0 14px 18px -12px #0003;margin:-14px 0 0}
+.explore .searchEnd .chip{width:100%;min-height:50px;border-radius:16px}
+}

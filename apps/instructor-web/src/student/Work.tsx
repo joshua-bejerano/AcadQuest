@@ -7,7 +7,8 @@ import {
 } from "../../../../packages/shared/access";
 import { withFile, type Change } from "../../../../packages/shared/uploads";
 import { api } from "../services/api";
-import { confirmAction, confirmDiscard } from "../components/Controls";
+import {confirmTask} from "../../../../packages/shared/processing";
+import { confirmDiscard } from "../components/Controls";
 import { UploadField } from "../components/UploadField";
 import {Media,Clay} from "../components/Discovery";
 import { LessonViewer } from "../features/lessons/LessonViewer";
@@ -351,7 +352,7 @@ export function Attempt({
               disabled={busy}
               onClick={async () => {
                 if (
-                  await confirmAction(
+                  await confirmTask("submit",
                     "Submit answers?",
                     "Submit",
                     answered + " of " + total + " answered",

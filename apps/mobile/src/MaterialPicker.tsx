@@ -48,10 +48,10 @@ export function MaterialPicker({
   return (
     <View style={{ gap: 12 }}>
       <Text style={s.label}>
-        {accept === lessonAccept ? "Lesson document" :product?"Reward photo (optional)": "Attachment (optional)"}
+        {accept===".mp4"?"MP4 video":accept === lessonAccept ? "Lesson document" :product?"Reward photo (optional)": "Attachment (optional)"}
       </Text>
       <Text style={s.note}>
-        {accept === lessonAccept ? "PDF or DOCX" :product?"PNG or JPEG": "PDF, PNG or JPEG"} · Up to 8
+        {accept===".mp4"?"MP4 video":accept === lessonAccept ? "PDF or DOCX" :product?"PNG or JPEG": "PDF, PNG or JPEG"} · Up to 8
         MB
       </Text>
       {value?.type.startsWith("image/") && (

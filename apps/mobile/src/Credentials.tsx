@@ -1,7 +1,7 @@
+import {Loader} from "./Loader";
 import { useIsFocused } from "expo-router";
 import { useContext, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -474,7 +474,7 @@ function AuthSheet({ close }: { close: () => void }) {
                 })}
               >
                 {busy ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <Loader color="#FFFFFF" />
                 ) : (
                   <Text
                     style={{

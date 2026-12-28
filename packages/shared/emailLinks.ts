@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { client } from "./client";
 import { credentialIssue } from "./recordFields";
 import { deletionResult } from "./privacy";
@@ -11,6 +11,14 @@ export const actions = {
   delete: "Confirm deletion",
 };
 export function parseLink(path: string, hash: string) {
+  path = path.replace(/\/$/, "");
+  try {
+    hash = decodeURIComponent(hash.trim())
+      .replace(/^#%23/i, "#")
+      .replace(/^##/, "#");
+  } catch {
+    return;
+  }
   const match = /^#(?:(login|reset|password|email)\.)?([a-f0-9]{64})$/.exec(
     hash,
   );
@@ -46,11 +54,13 @@ export function useConfirmation(
       });
     return () => controller.abort();
   }, [link, attempt]);
+  const submitting = useRef(false);
   async function confirm() {
-    if (!link || busy || !email || result) return;
+    if (submitting.current || !link || busy || !email || result) return;
     const { purpose } = link;
     if (purpose === "reset" && credentialIssue("password", password))
       return warn(credentialIssue("password", password));
+    submitting.current = true;
     wait(true);
     warn("");
     try {
@@ -81,6 +91,7 @@ export function useConfirmation(
       set("");
       finish(false);
     } catch (e) {
+      submitting.current = false;
       warn((e as Error).message);
     } finally {
       wait(false);

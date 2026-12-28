@@ -1,5 +1,6 @@
+import {Loader} from "./Loader";
 import { useContext, type ReactNode } from "react";
-import { Animated, Pressable, View, ActivityIndicator } from "react-native";
+import { Animated, Pressable, View } from "react-native";
 import { ChevronRight, Check, type LucideIcon } from "lucide-react-native";
 import { Text } from "../Type";
 import { s, palette as c } from "../ui";
@@ -69,6 +70,7 @@ export function Action({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}
@@ -76,7 +78,7 @@ export function Action({
         s.row,
         {
           backgroundColor: secondary ? colors.secondary : c.ink,
-          minHeight: secondary ? 48 : 54,
+          minHeight: secondary ? 48 : 54,flexShrink:1,paddingVertical:10,
           borderRadius: 12,
           paddingHorizontal: 24,
           justifyContent: "center",
@@ -84,9 +86,9 @@ export function Action({
         },
       ]}
     >
-      {loading && <ActivityIndicator color={color} />}
+      {loading && <Loader color={color} />}
       <Text
-        style={{ color, fontWeight: "600", fontSize: 17, textAlign: "center" }}
+        numberOfLines={2} ellipsizeMode="tail" style={{ flexShrink:1,color, fontWeight: "600", fontSize: 17, textAlign: "center" }}
       >
         {label}
       </Text>

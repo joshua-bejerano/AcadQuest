@@ -5,7 +5,8 @@ import React from "react";
 import { credentialIssue } from "../../../../../packages/shared/recordFields";
 import { api } from "../../services/api";
 import {Avatar} from "../../components/Avatar";
-import {UserRound,LockKeyhole,Shield,Bell,Settings,ContactRound,Monitor,Camera,ChevronRight,ArrowLeft} from "lucide-react";
+import {Back} from "../../components/Back";
+import {UserRound,LockKeyhole,Shield,Bell,Settings,ContactRound,Monitor,Camera,ChevronRight} from "lucide-react";
 import {withFile} from "../../../../../packages/shared/uploads";
 import {confirmAction,confirmDiscard, Segments } from "../../components/Controls";
 export function SettingsPage({
@@ -100,7 +101,7 @@ export function SettingsPage({
  if(name!==section&&!await discard())return;
  choose(name);show(false);if(details)warn("");history.replaceState(null,"","/settings?section="+encodeURIComponent(name))
  }}><Icon/>{name}<ChevronRight/></button>)}</nav>
- <section className="settingsContent"><button className="round returnSettings" aria-label="Back to settings" onClick={async()=>{if(await discard()){show(true);history.replaceState(null,"","/settings")}}}><ArrowLeft/></button>
+ <section className="settingsContent"><Back fallback="/settings" className="returnSettings" label="Back to settings" action={async()=>{if(await discard()){show(true);history.replaceState(null,"","/settings")}}}/>
  <h2>{section}</h2>
  {issue&&!editing&&<p role="alert">{issue} <button onClick={()=>refresh(retry+1)}>Retry</button></p>}
  {!details&&!issue&&<div className="skeleton"/>}

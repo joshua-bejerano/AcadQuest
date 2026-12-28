@@ -29,6 +29,7 @@ import {
   title,
 } from "./CommunityControls";
 import { ShareProfile, useProfile } from "./Profile";
+import {Faculty,Reviews} from "./Faculty";
 import { ProfileIdentity } from "./Details";
 import { Directory } from "./Directory";
 import { useInbox } from "./Inbox";
@@ -218,6 +219,7 @@ export function ProfileSettings() {
       {person ? (
         <View style={{ gap: 20 }}>
           <ProfileIdentity person={person} summary />
+{person.admin&&<Faculty/>}{person.teacher&&<Reviews id={person.id}/>}
           <Action
             secondary
             label="Edit profile"

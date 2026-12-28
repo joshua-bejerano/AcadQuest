@@ -1,6 +1,6 @@
 import { wallet, type Room } from "../../../../packages/shared";
 import { displayTime } from "../../../../packages/shared/access";
-import { confirmAction } from "../components/Controls";
+import {confirmTask} from "../../../../packages/shared/processing";
 import {Media,Tile} from "../components/Discovery";
 import {DataTable} from "../components/DataTable";
 import { api } from "../services/api";
@@ -96,7 +96,7 @@ export function Rewards({
                 disabled={busy || balance.available < reward.cost}
                 onClick={async () => {
                   if (
-                    await confirmAction(
+                    await confirmTask("request",
                       "Request reward?",
                       "Request",
                       reward.title + " · " + reward.cost + " merit points",

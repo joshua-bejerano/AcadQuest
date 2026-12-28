@@ -1,3 +1,4 @@
+import {Processing} from "../Processing";
 import { InboxProvider } from "../Inbox";
 import { DialogProvider, ReduceMotion } from "../Sheet";
 import { TabDestination, NavigationFrame } from "../../navigation";
@@ -235,6 +236,7 @@ export default function Layout() {
     <SessionProvider>
       <DialogProvider>
         <Navigation fontsReady={ready || !!error} />
+        <Processing/>
       </DialogProvider>
     </SessionProvider>
   );

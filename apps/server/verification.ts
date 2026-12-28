@@ -8,13 +8,13 @@ export function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function issueVerification() {
+export function issueVerification(site:string) {
   const token = randomBytes(32).toString("hex");
   const now = Date.now();
   return {
     token,
     verification: {
-      hash: digest(token),
+      site,hash: digest(token),
       expires: new Date(now + lifetimeMinutes * 60_000),
       resendAt: new Date(now + cooldown * 1000),
     },

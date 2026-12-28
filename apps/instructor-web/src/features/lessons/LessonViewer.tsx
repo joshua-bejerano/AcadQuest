@@ -9,6 +9,7 @@ import {href} from "../../routes/routes";
 import { currentAppearance } from "../../theme";
 export function LessonViewer({ room, id }: { room: Room; id: string }) {
   const lesson = room.lessons.find((l) => l.id === id);
+  const video=lesson?.format==="Video";
   const [more,setMore]=useState(false);
   const [selected, select] = useState("");
   const extra = lesson?.supplements?.find((x) => x.file === selected);
@@ -18,7 +19,7 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
     api.call,
     room.id,
     id,
-    lesson?.file,
+    video?undefined:lesson?.file,
     appearance,
     extra?.file,
   );
@@ -56,7 +57,8 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
     );
   return (
     <section className="lessonViewer">
-      {!lesson.file&&<Media name={lesson.title} kind="Lessons"/>}
+      {video&&<Player path={"files/"+room.id+"/"+id} file={lesson.file} url={lesson.videoUrl}/>}
+      {!video&&!lesson.file&&<Media name={lesson.title} kind="Lessons"/>}
       <small>{[room.name, lesson.term].filter(Boolean).join(" · ")}</small>
       {lesson.body && <div><p className="lessonDescriptionFull">{!more&&lesson.body.length>450?lesson.body.slice(0,450)+"…":lesson.body}</p>{lesson.body.length>450&&<button aria-expanded={more} onClick={()=>setMore(!more)}>{more?"Show less":"Show more"}</button>}</div>}
       {!!lesson.supplements?.length && (
@@ -73,7 +75,7 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
           ))}
         </Select>
       )}
-      {lesson.file && (
+      {!video&&lesson.file && (
         <div className="materialHeading">
           {name?.toLowerCase().endsWith(".docx") ? <FileType2 /> : <FileText />}
           <div>
@@ -87,7 +89,7 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
         </div>
       )}
       {notice && <small role="alert">{notice}</small>}
-      {!lesson.file ? null : error ? (
+      {video||!lesson.file ? null : error ? (
         <div className="documentState" role="alert">
           {error}
           <button onClick={reload}>Retry document</button>
@@ -108,4 +110,10 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
       {room.lessons.length>1&&<Collection title="More lessons" url={href("Lessons",room.id)}>{room.lessons.filter(l=>l.id!==id).map(l=><Tile key={l.id} kind="Lessons" name={l.title} detail={l.term||room.name} url={href("Lesson viewer",room.id,l.id)}/>)}</Collection>}
     </section>
   );
+}
+function Player({url,file,path}:{url?:string;file?:string;path:string}){
+ const [src,set]=useState(""),[error,warn]=useState("");
+ if(url?.startsWith("https://www.youtube.com/"))return <a className="primary" target="_blank" rel="noopener noreferrer" href={url}>Watch on YouTube</a>;
+ if(!file&&!url)return <p>Video unavailable</p>;
+ return <>{(src||url)?<video controls autoPlay={!!src} playsInline style={{width:"100%",maxHeight:"65vh",borderRadius:18}} src={url||src} onError={()=>{set("");warn("Video unavailable. Try again.")}}/>:<button onClick={async()=>{try{warn("");set((await api.call(path,{})).url+"?inline=1")}catch(e){warn((e as Error).message)}}}>Play video</button>}{error&&<p role="alert">{error}</p>}</>
 }

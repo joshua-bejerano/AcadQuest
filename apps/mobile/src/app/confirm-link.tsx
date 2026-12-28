@@ -63,7 +63,7 @@ function Review({ link }: { link: ReturnType<typeof parseLink> }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.canvas }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
+        automaticallyAdjustKeyboardInsets={!account}
         contentContainerStyle={{
           flexGrow: 1,
           justifyContent: "center",

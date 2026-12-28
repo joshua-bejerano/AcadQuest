@@ -15,7 +15,7 @@ export function useAccessFields(
   initial: (WindowDates & Material) | undefined,
   dirty: React.MutableRefObject<boolean>,
   busy: boolean,
-  lesson = false,
+  lesson = false,video=false,
 ) {
   const [dates, change] = useState(() => scheduleFields(initial));
   const [attachment, attach] = useState<Change>(),
@@ -47,8 +47,8 @@ export function useAccessFields(
     <UploadField
       onIssue={warnFile}
       disabled={busy}
-      label={lesson ? "Lesson document" : "Reference material (optional)"}
-      accept={lesson ? lessonAccept : undefined}
+      label={video?"MP4 video":lesson ? "Lesson document" : "Reference material (optional)"}
+      accept={video?".mp4":lesson ? lessonAccept : undefined}
       limit={lesson ? 8 : undefined}
       existing={
         initial?.fileName || (initial?.file ? "Attached PDF" : undefined)
@@ -62,7 +62,7 @@ export function useAccessFields(
     />
   );
   return {
-    fields,
+    clear:()=>{attach(null);warnFile("");dirty.current=true},fields,
     upload,
     progress,
     error,

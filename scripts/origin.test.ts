@@ -4,13 +4,14 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 import request from "supertest";
 import mongoose from "mongoose";
 
-const webOrigin = "https://acadquest.dpdns.org";
+const webOrigin = "https://cogni-learning.online";
 const renderOrigin = "https://acadquest-fq5h.onrender.com";
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 try {
   process.env.NODE_ENV = "production";
   process.env.MONGO_URI = mongo.getUri();
   process.env.JWT_SECRET = randomUUID();
+  process.env.APP_URL=webOrigin;process.env.API_URL=renderOrigin;
   process.env.WEB_ORIGIN = `${webOrigin},${renderOrigin}`;
   delete process.env.ADMIN_EMAIL;
   delete process.env.ADMIN_PASSWORD;

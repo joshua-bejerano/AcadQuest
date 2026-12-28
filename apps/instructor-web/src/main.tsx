@@ -26,6 +26,10 @@ const styles = landing
 void styles
   .then(() => import("./styles/records.css"))
   .then(async () => {
+    if(!landing){
+      const { Processing }=await import("./components/Processing");
+      createRoot(document.body.appendChild(document.createElement("div"))).render(<Processing/>);
+    }
     const root = createRoot(document.getElementById("root")!);
     if (!workspace) {
       root.render(<VerifyEmail />);

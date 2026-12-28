@@ -110,6 +110,7 @@ export function Avatar({
       style={{
         alignItems: "center",
         justifyContent: "center",
+        flexShrink:0,
         width: size,
         height: size,
         borderRadius: radius.pill,
@@ -126,7 +127,7 @@ export function Avatar({
         />
       ) : (
         <Text
-          adjustsFontSizeToFit
+          ellipsizeMode="tail" adjustsFontSizeToFit
           numberOfLines={1}
           style={{
             fontSize: size * (large ? 0.5 : 0.36),
@@ -211,7 +212,7 @@ export function PageHeader({
   return (
     <View style={[s.row, { minHeight: 48, gap: 8 }]}>
       {back ? (
-        <HeaderButton label="Back" icon={ArrowLeft} action={back} />
+        <BackButton action={back}/>
       ) : (
         <BrandMark />
       )}
@@ -276,3 +277,5 @@ export function StickyHeader({
     </View>
   );
 }
+
+export function BackButton({action}:{action:()=>void}){return <HeaderButton label="Back" icon={ArrowLeft} action={action}/> }

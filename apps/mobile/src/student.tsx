@@ -1,3 +1,4 @@
+import {confirmTask} from "../../../packages/shared/processing";
 import {RewardImage} from "./RewardImage";
 import { ClassSelector } from "./Selection";
 import { QuickPress } from "./QuickActions";
@@ -1204,19 +1205,10 @@ export function StudentScreen({ page }: { page: Screen }) {
           detail={balance.available + " available"}
           label="Request reward"
           disabled={busy || reward.cost > balance.available}
-          onPress={() =>
-            notify("Reserve " + reward.cost + " points?", reward.title, [
-              { text: "Cancel" },
-              {
-                text: "Request",
-                onPress: () =>
-                  act("request", item, {}, () => {
-                    switchMarket("History");
-                    back();
-                  }),
-              },
-            ])
-          }
+          onPress={async()=>{
+            if(await confirmTask("request","Request reward?","Request",reward.title+" · "+reward.cost+" merit points"))
+              act("request",item,{},()=>{switchMarket("History");back()})
+          }}
         />
       );
     if (quiz && !attempt)

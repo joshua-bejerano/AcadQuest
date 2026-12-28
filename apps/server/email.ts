@@ -39,17 +39,22 @@ export async function verifyEmailTransport() {
     });
     if (!r.ok) throw Error();
     const domains = (await r.json()) as {
-      data: { name: string; status: string }[];
+      data: { id:string;name: string; status: string }[];
     };
-    const verified = domains.data.some(
+    const domain = domains.data.find(
       (d) =>
         d.status === "verified" &&
         d.name === config.from.split("@")[1].toLowerCase(),
     );
+    if(!domain)return false;
+    const details=await fetch("https://api.resend.com/domains/"+encodeURIComponent(domain.id),{headers:{Authorization:"Bearer "+config.key},signal:AbortSignal.timeout(10000)});
+    if(!details.ok)throw Error();
+    const tracking=await details.json() as {click_tracking?:boolean;open_tracking?:boolean};
+    const verified=tracking.click_tracking===false&&tracking.open_tracking===false;
     console.info(
       verified
-        ? "Sender domain verified."
-        : "Sender domain verification unavailable.",
+        ? "Sender domain verified. Click and open tracking disabled."
+        : "Check domain tracking settings. Disable click and open tracking.",
     );
     return verified;
   } catch {

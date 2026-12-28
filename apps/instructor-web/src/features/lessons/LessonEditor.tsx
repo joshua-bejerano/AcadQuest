@@ -1,3 +1,5 @@
+import {formats,videoLink,type Format} from "../../../../../packages/shared/lessonContent";
+import {Segments} from "../../components/Controls";
 import {Select} from "./../../components/Fields";
 import { useAccessFields } from "../../components/AccessFields";
 import { EditorField } from "../../components/EditorField";
@@ -13,7 +15,10 @@ export function LessonEditor({
   cancel,
   dirty,
 }: EditorProps) {
-  const access = useAccessFields(initial, dirty, busy, true);
+  const [format,mode]=useState<Format>(initial?.format||(initial&&!initial.file?"Text":"File")),[url,link]=useState(initial?.videoUrl||"");
+ const access=useAccessFields(initial,dirty,busy,true,format==="Video");
+ const ready=format==="Text"||(format==="Video"&&url?!!videoLink(url):access.hasFile);
+ const media={format,videoUrl:format==="Video"?url:undefined};
   const [term, choose] = useState(initial?.term || "");
   const [hidden, toggleHidden] = useState(!!initial?.hidden);
   const [title, name] = useState(initial?.title || ""),
@@ -23,11 +28,11 @@ export function LessonEditor({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!access.error && title.trim() && body.trim() && access.hasFile)
+        if (!access.error && title.trim() && body.trim() && ready)
           save(
             {
               title,
-              body,
+              body,...media,
               term: term || undefined,
               hidden,
               ...access.values,
@@ -72,9 +77,12 @@ export function LessonEditor({
               ))}
             </Select>
           </label>
+          <label>Content type</label>
+          <Segments options={[...formats]} current={format} set={v=>{if(v===format)return;mode(v as Format);access.clear();link("")}}/>
+          {format==="Video"&&<label>HTTPS MP4 or YouTube URL, or upload below<input type="url" value={url} onChange={e=>{link(e.target.value);access.clear()}}/></label>}
           <EditorField
             field="body"
-            label="Lesson description"
+            label={format==="Text"?"Lesson text":"Lesson description"}
             value={body}
             multiline
             change={(v) => {
@@ -96,9 +104,9 @@ export function LessonEditor({
         </>
       )}
       {access.fields}
-      {access.upload}
-      {!access.hasFile && (
-        <small role="alert">Attach a PDF or DOCX lesson document to publish.</small>
+      {(format==="File"||format==="Video"&&!url)&&access.upload}
+      {!ready && (
+        <small role="alert">{format==="Video"?"Choose a valid MP4 upload or link.":"Attach a PDF or DOCX lesson document to publish."}</small>
       )}
       <div className="editorActions">
         <button type="button" className="link" disabled={busy} onClick={cancel}>
@@ -110,12 +118,12 @@ export function LessonEditor({
         {!locked && (
           <button
             type="button"
-            disabled={busy || !!access.error || !access.hasFile}
+            disabled={busy || !!access.error || !ready}
             onClick={() =>
               save(
                 {
                   title,
-                  body,
+                  body,...media,
                   term: term || undefined,
                   hidden,
                   ...access.values,
@@ -133,7 +141,7 @@ export function LessonEditor({
           disabled={
             busy ||
             !!access.error ||
-            !access.hasFile ||
+            !ready ||
             !title.trim() ||
             !body.trim()
           }

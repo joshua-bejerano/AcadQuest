@@ -47,7 +47,7 @@ export async function chooseFile(
     );
     if (invalid) throw Error(invalid);
   }
-  const type = /\.pdf$/i.test(name)
+  const type = /\.mp4$/i.test(name)?"video/mp4":/\.pdf$/i.test(name)
     ? "application/pdf"
     : /\.docx$/i.test(name)
       ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

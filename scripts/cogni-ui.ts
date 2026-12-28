@@ -43,8 +43,9 @@ try {
     password: randomUUID(),
   };
   await register(teacher, true);
-  const token = (await api.post("/api/v1/login").send(teacher).expect(200)).body
-    .token;
+  const { token, id: teacherId } = (
+    await api.post("/api/v1/login").send(teacher).expect(200)
+  ).body;
   let classroom: { id: string; code: string } | undefined;
   for (const name of [
     "Applied mathematics",
@@ -81,7 +82,33 @@ try {
     await page.locator("input[name=birthday]").inputValue(),
     /^\d{4}-\d\d-01$/,
   );
+  let release!: () => void;
+  const requestGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/v1/register",
+    async (route) => {
+      await requestGate;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await click("Create account");
+  try {
+    const surface = page.locator("dialog.processingStage[data-phase=pending]");
+    await surface.waitFor();
+    assert.equal(
+      await surface.getAttribute("aria-label"),
+      "Creating your account",
+    );
+    await surface.locator(".processPiece").evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+    });
+    await page.screenshot({ path: resolve(tmpdir(), "cogni-processing.png") });
+  } finally {
+    release();
+  }
   await page.getByText("Check your email", { exact: true }).waitFor();
   await page.goto(mail.link(learner).href);
   await click("Verify email and sign in");
@@ -105,6 +132,34 @@ try {
     .send({ id: student.id })
     .expect(200);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/users/" + teacherId);
+  await click("Review instructor");
+  for (const label of [
+    "Teaching quality",
+    "Communication",
+    "Clarity",
+    "Engagement",
+    "Helpfulness",
+  ])
+    await click(label + " 5");
+  await page
+    .locator("textarea")
+    .fill("Helpful walkthroughs and clear examples.");
+  await click("Save review");
+  await page.locator(".score").waitFor();
+  await page.reload();
+  await page.locator(".score").waitFor();
+  assert.equal((await page.locator(".score").innerText()).trim(), "5.00");
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.locator(".score").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(tmpdir(), "cogni-reviews.png") });
+  await click("Show all 1 review");
+  await page.getByRole("dialog", { name: "All reviews" }).waitFor();
+  await page.keyboard.press("Escape");
   for (const route of [
     "/student/dashboard",
     "/classes",
@@ -170,6 +225,12 @@ try {
   await page.locator(".miniSearch").click();
   await page.getByRole("combobox").fill("Math");
   await page.locator("#suggestions a").first().waitFor();
+  await page
+    .locator("#suggestions")
+    .evaluate(async (panel) =>
+      Promise.all(panel.getAnimations().map((a) => a.finished)).then(() => {}),
+    );
+  await page.screenshot({ path: resolve(tmpdir(), "cogni-search.png") });
   await click("Filters");
   await page
     .getByRole("dialog")

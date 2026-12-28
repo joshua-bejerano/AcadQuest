@@ -158,7 +158,7 @@ dialog:has(form input[type="datetime-local"]) {
   gap: 12px;
 }
 .table {
-  max-height: min(66vh, 650px);
+  max-height: min(66dvh, 650px);
   scroll-padding-top: 54px;
 }
 .table table {

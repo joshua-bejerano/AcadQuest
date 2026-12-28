@@ -1,3 +1,5 @@
+import {faculty} from "./faculty.ts";
+import {guard,worker} from "./services.ts";
 import { validPhone } from "../../packages/shared/community.ts";
 import { normalizePhoto, activeAccount, community, detailsSchema, populateMembers, type Member } from "./community.ts";
 import { messaging, attach, changed, revoke, revokeAccount } from "./messages.ts";
@@ -65,6 +67,7 @@ if (production) {
 }
 
 type User = Member & {
+  suspended?:boolean;
   email: string;
   password: string;
   links?: Partial<Record<Intent, ReturnType<typeof issueVerification>["verification"] & {address?:string;password?:string}>>;
@@ -74,7 +77,7 @@ type User = Member & {
 // Legacy instructors may predate verification. Students must explicitly verify.
 function verified(user: User) {
   return (
-    typeof user.teacher === "boolean" &&
+    !user.suspended && typeof user.teacher === "boolean" &&
     (!user.admin || user.teacher) &&
     (user.emailVerified === true ||
       (user.teacher && user.emailVerified === undefined))
@@ -192,7 +195,7 @@ export async function initializeAdmin() {
       "Administrator configuration conflicts with the reserved account.",
     );
 }
-await initializeAdmin();
+if(!worker||worker==="identity")await initializeAdmin();
 
 // A fixed Mongo key makes competing first-account inserts mutually exclusive.
 const setupId = new mongoose.Types.ObjectId("acade0000000000000000001");
@@ -249,7 +252,7 @@ const mailUnavailable = {
 };
 async function enroll(input: unknown, teacher: boolean, res: express.Response) {
   const account = await prepareAccount(input, teacher);
-  const { token, verification } = issueVerification();
+  const { token, verification } = issueVerification(origin);
   let existing = await users().findOne({ email: account.email });
   const deliver = verificationMailer(origin);
   if (!deliver) return res.status(503).json(mailUnavailable);
@@ -290,8 +293,20 @@ export const app = express(),
 const pdfjsRoot = dirname(
   dirname(createRequire(import.meta.url).resolve("pdfjs-dist")),
 );
-if (process.env.RENDER === "true") app.set("trust proxy", 1);
-app.use(helmet({contentSecurityPolicy:{directives:{"connect-src":["'self'",apiOrigin,apiOrigin.replace(/^http/,"ws")]}}}));
+app.use(guard);
+if(worker==="messaging")app.post("/internal/events",express.json({limit:"2kb"}),(req,res)=>{
+ const event=z.discriminatedUnion("type",[
+ z.object({type:z.literal("profile"),id:z.uuid(),peer:z.uuid().optional(),visible:z.boolean().optional()}),
+ z.object({type:z.literal("session"),sid:z.uuid()}),
+ z.object({type:z.literal("account"),id:z.uuid(),except:z.uuid().optional()})
+ ]).parse(req.body);
+ if(event.type==="profile")changed(event.id,event.peer,event.visible);
+ else if(event.type==="session")revoke(event.sid);
+ else revokeAccount(event.id,event.except);
+ res.sendStatus(204);
+});
+if (worker||process.env.RENDER === "true") app.set("trust proxy", 1);
+app.use(helmet({contentSecurityPolicy:{directives:{"media-src":["'self'","https:"],"connect-src":["'self'",apiOrigin,apiOrigin.replace(/^http/,"ws")]}}}));
 // Only the invitation scanner needs to compile the bundled QR reader.
 app.get(
   /^\/classes\/?$/,
@@ -446,7 +461,7 @@ api.post("/verification/resend", mailLimit, async (req, res) => {
   const { email } = credentials.pick({ email: true }).parse(req.body);
   const deliver = verificationMailer(origin);
   if (!deliver) return res.status(503).json(mailUnavailable);
-  const { token, verification } = issueVerification();
+  const { token, verification } = issueVerification(origin);
   const pending = {
     email,
     deletionRequestedAt: { $exists: false },
@@ -491,7 +506,7 @@ api.post(
       return res.json({ status: "invalid" });
     const filter = {
       emailVerified: false,
-      "verification.hash": digest(token),
+      "verification.hash": digest(token), "verification.site":origin,
       deletionRequestedAt: { $exists: false },
     };
     const now = new Date();
@@ -589,6 +604,14 @@ api.get("/material/:ticket", async (req, res) => {
       .set("Content-Disposition", "inline")
       .send(preview);
   }
+  if(data.type==="video/mp4"&&req.query.inline==="1"){
+ const bytes=Buffer.from(data.data);
+ res.type("video/mp4").set("Content-Disposition","inline").set("Accept-Ranges","bytes");
+ const range=req.range(bytes.length);
+ if(range===-1||range===-2)return res.set("Content-Range","bytes */"+bytes.length).sendStatus(416);
+ if(range){const {start,end}=range[0];return res.status(206).set("Content-Range","bytes "+start+"-"+end+"/"+bytes.length).send(bytes.subarray(start,end+1))}
+ return res.send(bytes)
+ }
   const inlinePdf = req.query.inline === "1" && data.type === "application/pdf";
   res.type(data.type);
   if (inlinePdf)
@@ -608,14 +631,14 @@ const deletion = credentials.extend({ confirm: z.literal(true) });
 const validToken=z.string().regex(/^[a-f0-9]{64}$/);
 const unavailable="This link is invalid, expired or already used. Request a new link.";
 type Intent=Exclude<Purpose,"verify">;
-const active={deletionRequestedAt:{$exists:false}} as const;
+const active={deletionRequestedAt:{$exists:false},suspended:{$ne:true}} as const;
 function matchLink(purpose:Purpose,token:string){
  const key=purpose==="verify"?"verification":"links."+purpose;
- return {...active,[key+".hash"]:digest(token),[key+".expires"]:{$gt:new Date()}};
+ return {...active,[key+".site"]:origin,[key+".hash"]:digest(token),[key+".expires"]:{$gt:new Date()}};
 }
 async function reserve(account:User,purpose:Intent,extra:{address?:string;password?:string}={}){
  const key="links."+purpose;
- const {token,verification}=issueVerification();
+ const {token,verification}=issueVerification(origin);
  const saved=await users().updateOne({
   id:account.id,password:account.password,email:account.email,...active,
   $or:[{[key]:{$exists:false}},{[key+".resendAt"]:{$lte:new Date()}}]
@@ -909,12 +932,15 @@ api.post(
     res.status(202).json({ pending: true });
   },
 );
-await portal(api, changed);
-await community(api, changed);
-await messaging(api);
-await imports(api);
-await banks(api);
-await analytics(api);
+if (!worker || worker==="people" || worker==="reviews") await faculty(api,worker);
+if (!worker || worker==="learning" || worker==="people") await portal(api, changed);
+if (!worker || worker==="people" || worker==="media") await community(api, changed);
+if (!worker || worker==="messaging") await messaging(api);
+if (!worker || worker==="learning") {
+ await imports(api);
+ await banks(api);
+ await analytics(api);
+}
 api.post("/push/register", async (req, res) => {
   await registerPush(res.locals.user.id, res.locals.sid, req.body);
   res.json({ ok: true });
@@ -1142,7 +1168,7 @@ api.post("/files/:room/:target", multipart, payload, async (req, res) => {
         { session },
       );
       const lesson = row?.data.lessons.find((l) => l.id === target);
-      check(row && lesson?.file);
+      check(row && lesson?.file && lesson.format!=="Video");
       const files = (lesson.supplements ||= []);
       if (req.body.removeDocument) {
         const index = files.findIndex(

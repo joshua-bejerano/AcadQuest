@@ -154,7 +154,7 @@ export function Classroom({
             <progress value={done} max={room.lessons.length} />
           </label>
         )}
-        <a className="primary" href={href("Lessons",room.id)}>View lessons</a>
+        <a className="chip" href={"/users/"+room.owner}>Meet your instructor</a><a className="primary" href={href("Lessons",room.id)}>View lessons</a>
       </div></div>
       <div className="studyGrid">
         {(

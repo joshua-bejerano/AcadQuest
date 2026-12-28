@@ -9,8 +9,8 @@ export function redirectSystemPath({
   initial: boolean;
 }) {
   try {
-    const url = new URL(path, "acadquest:///");
-    if (["/verify-email", "/delete-account"].includes(url.pathname)) {
+    const url = new URL(path, path.startsWith("/") && process.env.EXPO_PUBLIC_APP_URL || "acadquest:///");
+    if (["/verify-email", "/delete-account"].includes(url.pathname.replace(/\/$/,""))) {
       const site =
         process.env.EXPO_PUBLIC_APP_URL || process.env.EXPO_PUBLIC_API_URL;
       if (

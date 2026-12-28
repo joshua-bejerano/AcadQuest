@@ -14,7 +14,7 @@ const port = socket.address().port;
 socket.close();
 await once(socket, "close");
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-const origin = "https://cogni.example.org";
+const origin = "https://cogni-learning.online";
 const proc = spawn(process.execPath, ["apps/server/dist/apps/server/main.js"], {
   env: {
     PATH: process.env.PATH,

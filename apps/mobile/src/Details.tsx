@@ -1,3 +1,4 @@
+import {ShieldCheck} from "lucide-react-native";
 import {RewardImage} from "./RewardImage";
 import { useState } from "react";
 import { roleOf, type PublicProfile } from "../../../packages/shared/community";
@@ -107,7 +108,7 @@ export function ProfileIdentity({
   const { width, fontScale } = useWindowDimensions();
   const [expanded, expand] = useState(false);
   const colors = communityColors[c.mode];
-  const side = summary && width / fontScale >= 355;
+  const side = width / fontScale >= 345;
   const size = side ? 112 : Math.min(156, Math.max(112, width * 0.39));
   const photo = (
     <View
@@ -121,14 +122,14 @@ export function ProfileIdentity({
         },
       ]}
     >
-      <Avatar name={person.name} photo={person.photo} size={size} />
+      <Avatar name={person.name} photo={person.photo} size={size} />{person.verified&&<View accessibilityLabel="Email verified" style={{position:"absolute",bottom:0,right:0,padding:7,borderRadius:24,backgroundColor:c.accent}}><ShieldCheck color="white" size={21}/></View>}
     </View>
   );
   const stack = width / fontScale < 330;
   return (
     <View
       style={[
-        summary && [
+        [
           elevation(c),
           { backgroundColor: c.paper, padding: 20, borderRadius: 26 },
         ],

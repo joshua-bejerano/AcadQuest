@@ -1,3 +1,4 @@
+import {Back} from "../components/Back";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useViewport } from "../hooks/useViewport";
 import {
@@ -9,7 +10,7 @@ import {
   Users,
   LifeBuoy,
   Search,
-  ArrowLeft,
+
   PanelTop,
   UserRound,
 } from "lucide-react";
@@ -81,6 +82,15 @@ export function AppHeader({
         : room;
     return href(section, id) + (type ? (id ? "&" : "?") + "type=" + type : "");
   };
+  useEffect(()=>{
+    const header=root.current;
+    if(!header)return;
+    const observer=new ResizeObserver(()=>{
+      document.documentElement.style.setProperty("--header-space", header.offsetHeight+"px");
+    });
+    observer.observe(header);
+    return ()=>{observer.disconnect();document.documentElement.style.removeProperty("--header-space")};
+  },[]);
   useEffect(() => {
     const onScroll = () =>
       scroll((prev) => (prev ? scrollY > 28 : scrollY > 128));
@@ -245,30 +255,18 @@ export function AppHeader({
       }}
     >
       <div className={"headRow" + (dashboard ? " dashboardHead" : "")}>
-        {dashboard && (
+        {dashboard && !nested && (
           <a className="mobileUser" href="/profile">
             {avatar}
             <strong>{user}</strong>
           </a>
         )}
-        {nested && (
-          <a
-            className="round mobileBack"
-            aria-label="Go back"
-            href={home}
-            onClick={(e) => {
-              if (document.referrer.startsWith(location.origin + "/")) {
-                e.preventDefault();
-                history.back();
-              }
-            }}
-          >
-            <ArrowLeft />
-          </a>
-        )}
+        <div className="headStart">
+        {nested && <Back fallback={room&&student ? href("Classroom",room) : ["Person","Shared profile","Dashboard"].includes(parent)?home:link(parent)}/> }
         <a href={home} className="homeBrand" aria-label="Cogni">
           <Brand />
         </a>
+        </div>
         {!minimal && (
           <nav
             aria-label={student ? "Student pages" : "Instructor pages"}

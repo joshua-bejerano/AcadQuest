@@ -16,11 +16,11 @@ services:
       - key: RESEND_REPLY_TO
         sync: false
       - key: APP_URL
-        sync: false
+        value: https://cogni-learning.online
       - key: API_URL
-        sync: false
+        value: https://acadquest-fq5h.onrender.com
       - key: WEB_ORIGIN
-        sync: false
+        value: https://cogni-learning.online,https://acadquest-fq5h.onrender.com
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

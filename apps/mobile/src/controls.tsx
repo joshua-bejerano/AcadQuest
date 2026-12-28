@@ -78,6 +78,7 @@ export function Input({
   label,
   value,
   set,
+  kind,placeholder,
   accountField = false,
   multi = false,
   issue,
@@ -91,6 +92,8 @@ export function Input({
   label: string;
   value?: string;
   set: (v: string) => void;
+  kind?:"email"|"url";
+  placeholder?:string;
   accountField?: boolean;
   multi?: boolean;
   issue?: string;
@@ -111,9 +114,11 @@ export function Input({
         selectionColor={c.accent}
         editable={editable}
         secureTextEntry={!!password}
-        autoComplete={phone ? "tel" : password}
-        autoCapitalize={password ? "none" : undefined}
-        autoCorrect={password ? false : undefined}
+        placeholder={placeholder}
+        placeholderTextColor={c.muted}
+        autoComplete={kind==="email"?"email":phone ? "tel" : password}
+        autoCapitalize={password||kind ? "none" : undefined}
+        autoCorrect={password||kind ? false : undefined}
         accessibilityLabel={label}
         value={value || ""}
         onChangeText={set}
@@ -122,7 +127,7 @@ export function Input({
           focus(false);
           touch(true);
         }}
-        keyboardType={phone ? "phone-pad" : numeric ? "decimal-pad" : "default"}
+        keyboardType={kind==="email"?"email-address":kind==="url"?"url":phone ? "phone-pad" : numeric ? "decimal-pad" : "default"}
         multiline={multi}
         maxLength={maxLength}
         style={[

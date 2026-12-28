@@ -1,10 +1,10 @@
+import {Loader} from "./src/Loader";
 import { QuickPress, type QuickAction } from "./src/QuickActions";
 import { useContext, useState } from "react";
 import { Text } from "./Type";
 import { Wordmark } from "./src/Brand";
 export { BrandMark, Wordmark } from "./src/Brand";
 import {
-  ActivityIndicator,
   View,
   Pressable,
   StyleSheet,
@@ -122,7 +122,7 @@ export function Skeleton({
         <View style={[s.row, { gap: 10, marginBottom: 8 }]}>
           <Wordmark />
         </View>
-        <ActivityIndicator size="small" color={c.accent} />
+        <Loader color={c.accent} />
         <Text accessibilityLiveRegion="polite" style={s.note}>
           {label}
         </Text>
@@ -222,6 +222,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       onFocus={() => focus(true)}
@@ -266,7 +267,7 @@ export function Button({
               justifyContent: "center",
             }}
           >
-            <ActivityIndicator size="small" color={color} />
+            <Loader color={color} />
           </View>
         ) : (
           Icon && (
@@ -277,7 +278,7 @@ export function Button({
             />
           )
         )}
-        <Text
+        <Text numberOfLines={2} ellipsizeMode="tail"
           style={[
             s.label,
             {

@@ -9,7 +9,7 @@ export type Draft = import("./access").Material &
     version: number;
     kind: "lesson" | "quiz";
     title: string;
-    body?: string;
+    format?:"Video"|"File"|"Text";videoUrl?:string;body?: string;
     questions?: Question[];
     seconds?: string;
     minutes?: string;

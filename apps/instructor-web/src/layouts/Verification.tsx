@@ -56,16 +56,22 @@ export function PendingVerification({
   );
 }
 
+// Retain a scrubbed fragment only within this document across React remounts.
+let pending: ReturnType<typeof parseLink>;
+function incoming(){
+ if(location.hash) pending=parseLink(location.pathname,location.hash);
+ return pending;
+}
 export function VerifyEmail() {
   const [{ link, revision }, open] = useState(() => ({
-    link: parseLink(location.pathname, location.hash),
+    link: incoming(),
     revision: 0,
   }));
   useEffect(() => {
     const clean = () => history.replaceState(null, "", location.pathname);
     clean();
     const changed = () => {
-      const next = parseLink(location.pathname, location.hash);
+      const next = pending = parseLink(location.pathname, location.hash);
       open((previous) => ({ link: next, revision: previous.revision + 1 }));
       clean();
     };
@@ -84,6 +90,7 @@ function Confirmation({ link }: { link: ReturnType<typeof parseLink> }) {
         throw Error("Enable cookies and request a fresh sign-in link.");
     },
     (signedIn) => {
+      pending=undefined;
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel("aq-account");
         channel.postMessage(signedIn ? "login" : "logout");

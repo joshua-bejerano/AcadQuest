@@ -74,7 +74,7 @@ export type Room = {
       title: string;
       file?: string;
       supplements?: { file: string; fileName: string }[];
-      body: string;
+      format?:"Video"|"File"|"Text";videoUrl?:string;body: string;
       term?: string;
       done: string[];
     })[];

@@ -1,5 +1,6 @@
+import {Loader} from "./Loader";
 import { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import {  View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { Pills, Action } from "./CommunityControls";
@@ -187,7 +188,7 @@ function DirectoryResults({
         ))}
       </View>
       {loading ? (
-        <ActivityIndicator color={c.accent} />
+        <Loader color={c.accent} />
       ) : error ? (
         <>
           <Text style={s.note}>{error}</Text>

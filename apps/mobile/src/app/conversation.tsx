@@ -1,6 +1,6 @@
+import {Loader} from "../Loader";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   TextInput,
@@ -9,14 +9,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, router, useIsFocused } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { ArrowLeft, ArrowUp } from "lucide-react-native";
+import { ArrowUp } from "lucide-react-native";
 import {
   roleOf,
   type HistoryPage,
   type Person,
 } from "../../../../packages/shared/community";
 import { useInbox } from "../Inbox";
-import { Avatar, HeaderButton } from "../Headers";
+import { Avatar, BackButton } from "../Headers";
 import { MessageBubble, type LocalMessage } from "../MessageBubble";
 import { useBack } from "../CommunityScreen";
 import { communityColors, contentInset, typography as t } from "../design";
@@ -246,7 +246,7 @@ function Conversation({ id }: { id: string }) {
           ]}
         >
           <View style={{ width: 78, marginLeft: -8 }}>
-            <HeaderButton icon={ArrowLeft} label="Back" action={back} />
+            <BackButton action={back}/>
           </View>
           <View style={[s.fill, { alignItems: "center", gap: 6 }]}>
             {peer && (
@@ -355,7 +355,7 @@ function Conversation({ id }: { id: string }) {
         />
       ) : (
         <View style={[s.fill, { justifyContent: "center" }]}>
-          {!error && <ActivityIndicator color={c.accent} />}
+          {!error && <Loader color={c.accent} />}
         </View>
       )}
       <View

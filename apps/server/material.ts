@@ -44,7 +44,55 @@ export const payload: RequestHandler = (req, _res, next) => {
   }
   next();
 };
-async function validated(f: Express.Multer.File, allowDocx: boolean) {
+// Walk ISO BMFF boxes within their declared boundaries. Never decode untrusted media.
+function validVideo(bytes: Buffer) {
+  function boxes(data: Buffer, visit: (name: string, body: Buffer) => void) {
+    for (let pos = 0; pos < data.length;) {
+      if (pos + 8 > data.length) return false;
+      const size = data.readUInt32BE(pos);
+      const header = size === 1 ? 16 : 8;
+      if (pos + header > data.length) return false;
+      const length =
+        size === 1
+          ? Number(data.readBigUInt64BE(pos + 8))
+          : size || data.length - pos;
+      if (length < header || length > data.length - pos) return false;
+      visit(
+        data.toString("latin1", pos + 4, pos + 8),
+        data.subarray(pos + header, pos + length),
+      );
+      pos += length;
+    }
+    return true;
+  }
+  let video = false,
+    media = false;
+  if (bytes.toString("latin1", 4, 8) !== "ftyp" || bytes.readUInt32BE(0) < 16)
+    return false;
+  const valid = boxes(bytes, (name, body) => {
+    if (name === "mdat" && body.length) media = true;
+    if (name === "moov")
+      boxes(body, (track, trak) => {
+        if (track === "trak")
+          boxes(trak, (stream, mdia) => {
+            if (stream === "mdia")
+              boxes(mdia, (type, hdlr) => {
+                if (
+                  type === "hdlr" &&
+                  hdlr.toString("latin1", 8, 12) === "vide"
+                )
+                  video = true;
+              });
+          });
+      });
+  });
+  return valid && video && media;
+}
+async function validated(
+  f: Express.Multer.File,
+  allowDocx: boolean,
+  video = false,
+) {
   const b = f.buffer;
   const name = f.originalname
     .split(/[\\/]/)
@@ -52,7 +100,13 @@ async function validated(f: Express.Multer.File, allowDocx: boolean) {
     .replace(/[\u0000-\u001f]/g, "")
     .slice(-180);
   let type = "";
-  if (
+  if (video) {
+    check(
+      /\.mp4$/i.test(name) && validVideo(b),
+      "Choose a valid MP4 video up to 8 MB.",
+    );
+    type = "video/mp4";
+  } else if (
     /\.pdf$/i.test(name) &&
     (await documentContentsIssue(name, Uint8Array.from(b))) === ""
   )
@@ -87,9 +141,11 @@ async function validated(f: Express.Multer.File, allowDocx: boolean) {
     type = "image/jpeg";
   check(
     type && (f.mimetype === type || f.mimetype === "application/octet-stream"),
-    allowDocx
-      ? "Choose a valid PDF or DOCX lesson document up to 8 MB."
-      : "Choose a valid PDF, JPEG or PNG up to 8 MB.",
+    video
+      ? "Choose an MP4 video."
+      : allowDocx
+        ? "Choose a valid PDF or DOCX lesson document up to 8 MB."
+        : "Choose a valid PDF, JPEG or PNG up to 8 MB.",
   );
   return {
     type,
@@ -110,7 +166,14 @@ export async function saveMaterial(
   check(!remove || !req.file, "Choose either replacement or removal.");
   const original = record.file;
   if (req.file) {
-    const value = await validated(req.file, allowDocx);
+    const value = await validated(
+      req.file,
+      allowDocx,
+      allowDocx &&
+        req.body.format === "Video" &&
+        req.body.kind === "lesson" &&
+        req.path === "/editor",
+    );
     if (
       original &&
       (await files().findOne(

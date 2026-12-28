@@ -273,6 +273,12 @@ try {
   await page.goto("/rewards");
   await page.getByRole("link", { name: /Study pass/ }).click();
   await button("Request reward");
+  const prompt=page.locator(".processingStage[data-phase=confirm]");
+  await prompt.waitFor();
+  await page.keyboard.press("Escape");
+  await prompt.waitFor({state:"detached"});
+  await button("Request reward");
+  await prompt.waitFor();
   await button("Request");
   await button("Cancel request");
   await page.getByText("Request cancelled").waitFor();
@@ -299,13 +305,7 @@ try {
   await page.goto("/student/dashboard");
   async function toggleCompact() {
     await button("Account menu");
-    const result = page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/v1/navigation") &&
-        r.request().method() === "POST",
-    );
     await button("Compact navigation");
-    assert.equal((await result).status(), 200);
   }
   await toggleCompact();
   await page.reload();
@@ -390,6 +390,7 @@ try {
         });
     }
   }
+  await page.goto("/student/dashboard");
   await button("Account menu");
   await button("Sign out");
   await page

@@ -7,6 +7,20 @@ import { z } from "zod";
 import { act, check, accessWindow, setVisibility } from "./domain.ts";
 import type { Room } from "../../packages/shared/index.ts";
 
+import {formats,videoLink} from "../../packages/shared/lessonContent.ts";
+function content(d:DraftInput,file?:string,publish=true){
+ const format=d.format||"File";
+ if(format==="Video"){
+ const videoUrl=videoLink(d.videoUrl);
+ check(!d.videoUrl||videoUrl,"Provide an HTTPS MP4 or YouTube URL.");
+ check(videoUrl?!file:(!publish&&!file)||/\.mp4$/i.test(file||""),"Choose an MP4 or a video link.");
+ return {format,videoUrl:videoUrl||undefined}
+ }
+ if(format==="Text")check(!file,"Remove the attachment to publish text.");
+ else if(publish||file)check(file&&/\.(pdf|docx)$/i.test(file),"Attach a PDF or DOCX lesson document.");
+ return {format,videoUrl:undefined}
+}
+type DraftInput=z.infer<typeof draftSchema>;
 const text = z.string().max(5000);
 const draftSchema = z.object({
   id: z.uuid(),
@@ -18,7 +32,7 @@ const draftSchema = z.object({
   type: z.enum(["Quiz", "Exam"]).optional(),
   start: z.number().int().positive().max(8640000000000000).optional(),
   end: z.number().int().positive().max(8640000000000000).optional(),
-  body: text.optional(),
+  format:z.enum(formats).optional(),videoUrl:z.string().trim().max(2048).optional(),body: text.optional(),
   hidden: z.boolean().optional(),
   questions: z
     .array(
@@ -160,6 +174,9 @@ export async function portal(api: Router, changed: (id: string) => void) {
     const d = draftSchema.parse(req.body),
       publish = req.body.publish === true;
     accessWindow(d);
+    if(d.kind==="lesson"&&(d.format==="Text"||d.format==="Video"&&d.videoUrl)){
+      check(!req.file); req.body.removeFile=true;
+    }
     const key = { id: d.id, owner: u.id, room: d.room, kind: d.kind };
     await mongoose.connection.transaction(async (session) => {
       const row = await rooms().findOne(
@@ -188,7 +205,7 @@ export async function portal(api: Router, changed: (id: string) => void) {
         );
         await saveMaterial(req, existing, session, d.kind === "lesson");
         if ("body" in existing) {
-          check(existing.file, "Attach a PDF or DOCX lesson document.");
+          check(!existing.supplements?.length||!d.format||d.format==="File","Remove extra documents before changing type.");Object.assign(existing,content(d,existing.fileName));
           Object.assign(existing, accessWindow(d));
           existing.term = d.term;
           existing.title = text.trim().min(1).parse(d.title);
@@ -233,6 +250,7 @@ export async function portal(api: Router, changed: (id: string) => void) {
         };
         material.hidden = d.hidden ?? material.hidden;
         await saveMaterial(req, material, session, d.kind === "lesson");
+        if(d.kind==="lesson")Object.assign(material,content(d,material.fileName,publish));
         if (!publish) {
           const saved = {
             ...d,
@@ -245,14 +263,13 @@ export async function portal(api: Router, changed: (id: string) => void) {
           else await drafts().insertOne(saved, { session });
           return;
         }
-        if (d.kind === "lesson")
-          check(material.file, "Attach a PDF or DOCX lesson document.");
+
         act(r, u, d.kind, d);
         const created =
           d.kind === "lesson" ? r.lessons.at(-1)! : r.quizzes.at(-1)!;
         created.id = d.id;
         if (material.hidden) created.hidden = true;
-        if (material.file) Object.assign(created, material);
+        if (material.file||d.kind==="lesson") Object.assign(created, material);
         if (prior) await drafts().deleteOne({ _id: prior._id }, { session });
       }
       await rooms().updateOne(

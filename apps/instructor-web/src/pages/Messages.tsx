@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,useLayoutEffect,Fragment} from "react";
 import {useViewport} from "../hooks/useViewport";
-import {Search,SquarePen,X,ArrowUp,ArrowLeft,PanelRight,Settings,Link2} from "lucide-react";
+import {Back} from "../components/Back";
+import {Search,SquarePen,X,ArrowUp,PanelRight,Settings,Link2} from "lucide-react";
 import {roleOf,type HistoryPage,type DirectMessage} from "../../../../packages/shared/community";
 import {api} from "../services/api";
 import {Clay} from "../components/Discovery";
@@ -72,12 +73,12 @@ function Thread({peer,details,toggle}:{peer:string;details:boolean;toggle:()=>vo
  saving(true);fail("");
  try{const item=await send(peer,pending.current);scroll.current=true;set(prev=>({...prev!,items:merge(prev!.items,[item])}));write("");pending.current=null;refresh()}catch(e){fail((e as Error).message)}finally{saving(false)}
  }
- if(!history)return <section className="empty"><a href="/messages">Back to messages</a>{error?<p role="alert">{error}</p>:<div className="skeleton"/>}</section>
+ if(!history)return <section className="empty"><Back label="Back to messages" fallback="/messages"/>{error?<p role="alert">{error}</p>:<div className="skeleton"/>}</section>
  const p=history.peer;
  const links=[...new Set(history.items.flatMap(x=>x.text.match(urls)||[]))];
  const profile=<Profile preview path={"users/"+encodeURIComponent(peer)}><section><h3>Shared links</h3>{links.length?links.map(url=><a className="line" key={url} href={url} target="_blank" rel="noreferrer">{url}</a>):<small>No shared links in these messages</small>}</section></Profile>;
  return <><section className="thread">
- <div className="threadTitle"><a href="/messages" className="round chip" aria-label="Back to messages"><ArrowLeft/></a><Avatar {...p}/><a href={"/users/"+peer}><strong>{p.name}</strong><small>{typing===peer?"Typing…":roleOf(p)}</small></a><button className="round" aria-label="Conversation details" aria-expanded={details} onClick={toggle}><PanelRight/></button></div>
+ <div className="threadTitle"><Back label="Back to messages" fallback="/messages"/><Avatar {...p}/><a href={"/users/"+peer}><strong>{p.name}</strong><small>{typing===peer?"Typing…":roleOf(p)}</small></a><button className="round" aria-label="Conversation details" aria-expanded={details} onClick={toggle}><PanelRight/></button></div>
  <div className="bubbles" role="log" aria-label="Messages" ref={box} onScroll={e=>{const el=e.currentTarget;scroll.current=el.scrollHeight-el.scrollTop-el.clientHeight<80}}>
  {history.more&&<button disabled={older} onClick={more}>Earlier messages</button>}
  {history.items.map((x,i)=>{

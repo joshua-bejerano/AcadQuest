@@ -1,7 +1,7 @@
 .portal:is([data-page="Lesson viewer"],[data-page=Classroom],[data-detail]) main{max-width:1120px}
 .detailHero,.lessonLayout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);align-items:start;gap:clamp(24px,5vw,80px)}
 .detailHero>.subjectCover,.detailHero>.media,.lessonViewer>.media,.studyCard>.media{aspect-ratio:1.85;height:auto}
-.summaryPanel,.studyAttempt>aside,.portal[data-page=Activities] .studyColumns>.studyCard:last-child{box-shadow:var(--float);border-radius:var(--curve);padding:24px;background:var(--paper);position:sticky;top:110px;display:grid;gap:16px;align-content:start;align-self:start}
+.summaryPanel,.studyAttempt>aside,.portal[data-page=Activities] .studyColumns>.studyCard:last-child{box-shadow:var(--float);border-radius:var(--curve);padding:24px;background:var(--paper);position:sticky;top:calc(var(--header-space,96px) + 14px);display:grid;gap:16px;align-content:start;align-self:start}
 .classroomMeta strong{font-size:22px}
 .classroomNav,.studyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:16px}
 .classroomNavItem,.studyTile{display:flex;gap:10px;align-items:center;padding:16px 0;border-radius:0;background:none;border-bottom:var(--rule);justify-content:flex-start;text-decoration:none}

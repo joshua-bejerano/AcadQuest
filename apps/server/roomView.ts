@@ -49,6 +49,7 @@ export function roomView(
     l.done = l.done.filter((x) => x === user);
     const locked = statusOf(l, now) !== "Available";
     if (locked) l.body = "";
+    if(locked||l.fileHidden)delete l.videoUrl;
     if (locked || l.fileHidden) delete l.supplements;
     redactFile(l, locked);
   }

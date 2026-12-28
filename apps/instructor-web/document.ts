@@ -1,3 +1,4 @@
+import {publicOrigin} from "../../packages/shared/deployment.ts";
 import { markUrl } from "../../packages/shared/brand.ts";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -67,12 +68,7 @@ const descriptions: Record<Page, string> = {
   "Delete account": "Manage deletion of your Cogni account.",
 };
 export function siteOrigin() {
-  const value =
-    process.env.APP_URL?.trim() ||
-    process.env.PUBLIC_SITE_URL?.trim() ||
-    process.env.CLIENT_URL?.trim() ||
-    "https://acadquest.dpdns.org";
-  return new URL(value).origin;
+  return new URL(process.env.APP_URL?.trim() || publicOrigin).origin;
 }
 export function sitemapXml() {
   const origin = siteOrigin();

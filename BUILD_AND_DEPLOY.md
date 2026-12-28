@@ -40,9 +40,9 @@ The existing custom hostname serves the combined application. These are the exis
 
 ```dotenv
 RESEND_FROM_EMAIL=accounts@cogni-learning.online
-APP_URL=https://acadquest.dpdns.org
+APP_URL=https://cogni-learning.online
 API_URL=https://acadquest-fq5h.onrender.com
-WEB_ORIGIN=https://acadquest.dpdns.org,https://acadquest-fq5h.onrender.com
+WEB_ORIGIN=https://cogni-learning.online,https://acadquest-fq5h.onrender.com
 ACADEMIC_TIME_ZONE=Asia/Manila
 ```
 
@@ -95,12 +95,12 @@ docker run --rm --env-file .env.production -e PORT=4000 -p 4000:4000 cogni
 After deployment, check the combined origin and API. Use only the document paths when probing mail routes.
 
 ```sh
-curl -fsS https://acadquest.dpdns.org/healthz
+curl -fsS https://cogni-learning.online/healthz
 curl -fsS https://acadquest-fq5h.onrender.com/healthz
-curl -fsSI https://acadquest.dpdns.org/verify-email
-curl -fsSI https://acadquest.dpdns.org/student/dashboard
-curl -fsS https://acadquest.dpdns.org/.well-known/assetlinks.json
-curl -fsS https://acadquest.dpdns.org/.well-known/apple-app-site-association
+curl -fsSI https://cogni-learning.online/verify-email
+curl -fsSI https://cogni-learning.online/student/dashboard
+curl -fsS https://cogni-learning.online/.well-known/assetlinks.json
+curl -fsS https://cogni-learning.online/.well-known/apple-app-site-association
 ```
 
 Use controlled test accounts to check actual inbox delivery, replay rejection, account changes, role routing, two-device messaging and deletion on staging. Verify document upload and restart persistence before opening access to students.
@@ -112,7 +112,7 @@ Put the following public origins in `apps/mobile/.env` and EAS preview and produ
 ```sh
 cd apps/mobile
 export EXPO_PUBLIC_API_URL=https://acadquest-fq5h.onrender.com
-export EXPO_PUBLIC_APP_URL=https://acadquest.dpdns.org
+export EXPO_PUBLIC_APP_URL=https://cogni-learning.online
 NODE_ENV=production npx expo config --type public
 npx expo install --check
 npx --yes expo-doctor
@@ -179,3 +179,62 @@ unset COGNI_UNSIGNED_IOS NODE_ENV
 1. Install [Sideloadly](https://sideloadly.io/) on the Mac. Connect the unlocked device, trust the Mac and select the device in Sideloadly.
 2. Drag `apps/mobile/build/sideload/Cogni-unsigned.ipa` into the app. Select Apple ID signing, enter the account in Sideloadly, start the installation and complete Apple's prompts. Sideloadly signs the app for the device. A personal installation may receive a different application identifier and separate local storage.
 3. Enable Developer Mode and trust the developer profile in iOS Settings if prompted. Launch Cogni and verify password login, offline restart, browser email fallback and messaging. Renew signing before the personal provisioning profile expires. Remote push and Universal Links require an appropriately provisioned build.
+
+## Domain services
+
+From the repository root, install and build once. The smoke test uses temporary MongoDB, local ports 32400–32407 and no live mail.
+
+```sh
+npm ci
+npm run build
+npm run test:services
+```
+
+For a single host with a private root .env containing development settings and a replica set, use the launcher. It starts seven loopback workers and one public gateway, serves apps/instructor-web/dist, and generates a random shared process secret if omitted. PORT controls the gateway and SERVICE_BASE_PORT sets the first private port. Stop all processes with Ctrl+C.
+
+```sh
+node --env-file=.env scripts/services.mjs
+```
+
+For independent production deployments, inject the production variables above into the runtime. Generate SERVICE_SECRET once with `openssl rand -hex 32` and store the same value in each service's secret manager. Keep JWT_SECRET unchanged. Set NODE_ENV=production. Run each line as a separate process from the root after building. The defaults below share a private loopback network.
+
+```sh
+COGNI_SERVICE=identity PORT=4101 npm start
+COGNI_SERVICE=people PORT=4102 npm start
+COGNI_SERVICE=learning PORT=4103 npm start
+COGNI_SERVICE=reviews PORT=4104 npm start
+COGNI_SERVICE=messaging PORT=4105 npm start
+COGNI_SERVICE=rewards PORT=4106 npm start
+COGNI_SERVICE=media PORT=4107 npm start
+COGNI_SERVICE=gateway PORT=4000 WEB_DIST="$PWD/apps/instructor-web/dist" npm start
+```
+
+To deploy the same image to separate hosts, build once with `docker build -t cogni .`. On a private Docker network, configure the gateway with the internal origins IDENTITY_URL, PEOPLE_URL, LEARNING_URL, REVIEWS_URL, MESSAGING_URL, REWARDS_URL and MEDIA_URL. All workers also need MESSAGING_URL for profile and revocation events. For this example set each to http:// followed by its container name and port 4100 in the private environment file. Use TLS between hosts. Keep the file outside version control.
+
+```sh
+docker network create cogni-net
+for name in identity people learning reviews messaging rewards media; do
+  docker run -d --name "$name" --network cogni-net --env-file .env.production -e COGNI_SERVICE="$name" -e SERVICE_BIND=0.0.0.0 -e PORT=4100 cogni
+done
+docker run -d --name gateway --network cogni-net --env-file .env.production -e COGNI_SERVICE=gateway -e PORT=4000 -p 127.0.0.1:4000:4000 cogni
+curl --fail http://127.0.0.1:4000/healthz
+```
+
+Expose only the gateway behind HTTPS and forward WebSocket upgrades for /socket.io/. The gateway checks worker health at /healthz. Keep one messaging replica for in-memory presence and one learning scheduler. Clients continue to use /api/v1. The gateway overwrites the internal service header and forwards the existing session credentials for validation by shared authorization middleware. Private POST /internal/events forwards revocations and profile changes to messaging. Event delivery is best effort. Session validation also runs on authenticated socket actions.
+
+This incremental migration keeps one replica set, the current route implementations and existing IDs. Identity manages credentials and sessions, people manages profiles and instructor access, learning manages classrooms and drafts, reviews manages instructorReviews, messaging manages conversations and push delivery, rewards handles room reward operations and media handles uploads and file tickets. Cross-domain transactions still use shared collections, including embedded classroom data. Start with a backup. Startup creates a unique instructorReviews index on instructor and student. Existing lessons need no backfill. New formats are Text, File and Video. The current 8 MB upload cap applies to MP4 as well as documents. Verified administrators can invite instructors from Profile. Each class retains one owner and assignment transfers ownership. Reviews require active enrollment. A mention counts a score of four or five. For rollback, run the same build with COGNI_SERVICE unset and the original combined start command.
+
+### Web origin cutover and mail checks
+
+Sync the Render blueprint or update the existing service's APP_URL, API_URL and WEB_ORIGIN to the production values above. Remove CLIENT_URL and PUBLIC_SITE_URL overrides. Deploy the API and web together and rebuild mobile releases with the updated EXPO_PUBLIC_APP_URL. Existing sessions are preserved. Link lookup requires the origin saved at issue time, so links from previous deployments without this field must be requested again. The usual 60-second resend cooldown still applies. No bulk database change is needed.
+
+After building the web app, use these checks from the repository root.
+
+```sh
+npm run ui:layout
+npx playwright install firefox
+npm run mail:check
+npm run mail:browser -- --dry
+```
+
+To test actual Resend delivery to the delivery simulator, run `npm run mail:browser -- --send-test` using a private .env with the production origins and a key permitted to send and read test messages and inspect domains. The command sends one message to a unique delivered+ address at resend.dev. Firefox loads the public site with normal certificate validation. The browser test directs API calls to a disposable local replica set, so it cannot verify the hosted database or deployed API's private environment. The dry option captures the message before sending. Both modes check the verified sender and tracking configuration.

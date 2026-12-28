@@ -54,7 +54,7 @@ export type PublicProfile = DirectoryUser &
   PersonalDetails & {
     email?: string;
     joined?: string;
-    profileKey: string;
+    verified?:boolean;profileKey: string;
     stats: { label: string; value: number }[];
     classes: string[];
     lessons: number;

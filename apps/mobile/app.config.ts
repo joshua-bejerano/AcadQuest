@@ -1,4 +1,5 @@
 import "tsx/cjs";
+import {checkDeployment} from "../../packages/shared/deployment";
 import { existsSync } from "node:fs";
 import type { ConfigContext } from "expo/config";
 import { apiOrigin } from "./api-url";
@@ -6,7 +7,7 @@ import { apiOrigin } from "./api-url";
 // Catch a missing release origin before generating an unusable native bundle.
 export default function appConfig({ config }: ConfigContext) {
   if (process.env.NODE_ENV === "production" || process.env.EAS_BUILD === "true")
-    apiOrigin(process.env.EXPO_PUBLIC_API_URL);
+    checkDeployment(apiOrigin(process.env.EXPO_PUBLIC_APP_URL),apiOrigin(process.env.EXPO_PUBLIC_API_URL));
   const unsignedIOS = process.env.COGNI_UNSIGNED_IOS === "1";
   const host = process.env.EXPO_PUBLIC_APP_URL
     ? new URL(apiOrigin(process.env.EXPO_PUBLIC_APP_URL)).hostname

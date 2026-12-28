@@ -298,7 +298,7 @@ export default function StudentPortal({
   }
   return (
     <InboxProvider><div className="portal student" data-page={page} data-detail={detail||undefined}>
- <AppHeader user={profile.name} student parent={parent} rooms={active} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>collapse(!collapsed)} refresh={()=>run(async()=>{})} alerts={()=>location.assign(alertsUrl)} pending={summary.count>0} nested={detail||joining||page==="Classroom"||page==="Person"||page==="Shared profile"}/>
+ <AppHeader user={profile.name} student room={detail?room?.id:undefined} parent={parent} rooms={active} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>collapse(!collapsed)} refresh={()=>run(async()=>{})} alerts={()=>location.assign(alertsUrl)} pending={summary.count>0} nested={alerts||detail||joining||page==="Classroom"||page==="Person"||page==="Shared profile"}/>
       <div className="workspace">
         <main>
           {!info&&!communityPage(page)&&!["Search","Settings"].includes(page)&&(page!=="Student dashboard"||alerts)&&(

@@ -187,13 +187,7 @@ export function Explore({
           {(modal || part === "category") && (
             <>
               <h3>Content type</h3>
-              <Segments
-                options={["All", ...categories]}
-                current={draft.category || "All"}
-                set={(category) =>
-                  change({ category: category === "All" ? "" : category })
-                }
-              />
+              <div className="categoryTiles">{["All",...categories].map(category=><button type="button" key={category} aria-pressed={(draft.category||"All")===category} onClick={()=>change({category:category==="All"?"":category})}><Clay name={category}/>{category}</button>)}</div>
             </>
           )}
           {(modal || part === "room") && (
@@ -225,6 +219,8 @@ export function Explore({
       </button>
       {search && <div className="shade" onClick={close} />}
       <div className="searchBox">
+        {search&&!users&&<div className="mobileCategories">{categories.map(category=><button type="button" key={category} aria-pressed={draft.category===category} onClick={()=>{change({category:draft.category===category?"":category});show("query")}}><Clay name={category}/>{category}</button>)}</div>}
+        {search&&<div className="findHeading">{users?"Who?":"What?"}</div>}
         <div className="track">
           <div
             className="segment"
@@ -235,6 +231,7 @@ export function Explore({
               input.current?.focus();
             }}
           >
+            {search&&<Search className="findGlyph" aria-hidden/>}
             <b>{users ? "Who" : "What"}</b>
             <input
               autoComplete="off"
@@ -389,6 +386,7 @@ export function Explore({
             </div>
           </div>
         )}
+        {search&&<div className="mobileSubmit"><button className="link" onClick={()=>{change({role:"All",q:"",room:"",category:""});show("query")}}>Clear all</button><button className="solid" onClick={()=>submit()}><Search/>Search</button></div>}
       </div>
       {modal && (
         <Dialog title="Filters" close={cancelFilters}>

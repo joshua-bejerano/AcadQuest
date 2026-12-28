@@ -1,11 +1,20 @@
-import { Action, Pills, Segmented } from "./CommunityControls";
-import { Clay } from "./Category";
+import { Loader } from "./Loader";
+import { Action, Segmented } from "./CommunityControls";
+import { Sheet, ReduceMotion } from "./Sheet";
+
+import { Category, Clay } from "./Category";
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Keyboard, ScrollView, View } from "react-native";
+import {
+  LayoutAnimation,
+  Pressable,
+  Keyboard,
+  ScrollView,
+  View,
+} from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
+
 import { SearchField, SuggestionRow } from "./Search";
-import { HeaderButton } from "./Headers";
+import { BackButton } from "./Headers";
 import { useBack } from "./CommunityScreen";
 import { Directory } from "./Directory";
 import { workspaceResults } from "./workspaceResults";
@@ -18,7 +27,7 @@ import { api, SessionContext } from "./session";
 import { Text } from "../Type";
 import { palette as c, s, pageFrame } from "../ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { contentInset } from "./design";
+import { contentInset, elevation } from "./design";
 
 function openResult(record: Destination, teacher: boolean, type?: string) {
   const base = { roomId: record.room, item: record.id, ...(type && { type }) };
@@ -62,7 +71,7 @@ export function SearchResultsScreen() {
     page?: string;
   }>();
   const [text, change] = useState(typeof params.q === "string" ? params.q : "");
-  const [mode, switchMode] = useState("Cogni");
+  const [mode, switchMode] = useState("Learning");
   const [role, filter] = useState("All");
   const [category, choose] = useState(
     params.category === "Classes" ? "Classes" : "All",
@@ -107,6 +116,84 @@ export function SearchResultsScreen() {
     extend(searchPageSize);
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
+  const reduced = React.useContext(ReduceMotion);
+  const [expanded, expand] = useState(true),
+    [draft, setDraft] = useState<string>();
+  function toggle(show: boolean) {
+    if (!reduced)
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    if (!show) Keyboard.dismiss();
+    expand(show);
+  }
+  function search() {
+    if (query)
+      recentSearches.current = [
+        query,
+        ...recentSearches.current.filter((v) => v !== query),
+      ].slice(0, 3);
+    toggle(false);
+    reset();
+  }
+  function clear() {
+    change("");
+    choose("All");
+    filter("All");
+    reset();
+    toggle(true);
+  }
+  const tiles = (sheet: boolean) => (
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: sheet ? "wrap" : "nowrap",
+        gap: 10,
+      }}
+    >
+      {index.categories.map((name) => {
+        const selected = (sheet ? draft : category) === name;
+        return (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            key={name}
+            onPress={() => {
+              if (sheet) setDraft(name);
+              else {
+                choose(name);
+                reset();
+              }
+            }}
+            style={{ width: sheet ? "30%" : 90, alignItems: "center", gap: 7 }}
+          >
+            <View
+              style={{
+                width: "100%",
+                aspectRatio: sheet ? 1 : 1.6,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 16,
+                backgroundColor: selected ? c.selected : c.paper,
+                borderWidth: selected ? 2 : 1,
+                borderColor: selected ? c.ink : c.line,
+              }}
+            >
+              <Category name={name} size={sheet ? 48 : 36} />
+            </View>
+            <Text
+              numberOfLines={2}
+              style={{
+                fontSize: 12,
+                textAlign: "center",
+                fontWeight: selected ? "700" : "400",
+              }}
+            >
+              {name}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
   function open(item: Destination) {
     Keyboard.dismiss();
     if (query)
@@ -143,22 +230,15 @@ export function SearchResultsScreen() {
           { paddingHorizontal: contentInset, paddingVertical: 10 },
         ]}
       >
-        <HeaderButton label="Back" icon={ArrowLeft} action={back} />
+        <BackButton action={back} />
         <View style={s.fill}>
-          <SearchField
-            value={text}
-            change={(value) => {
-              change(value);
+          <Segmented
+            items={["Learning", "Users"]}
+            value={mode}
+            onChange={(value) => {
+              switchMode(value);
               reset();
             }}
-            placeholder={
-              people
-                ? "Search users by name"
-                : category === "All"
-                  ? "Search Cogni"
-                  : "Search " + category.toLowerCase()
-            }
-            escape={back}
           />
         </View>
       </View>
@@ -176,22 +256,81 @@ export function SearchResultsScreen() {
           },
         ]}
       >
-        <Segmented
-          items={["Cogni", "Users"]}
-          value={mode}
-          onChange={(value) => {
-            switchMode(value);
-            reset();
+        {!people && expanded && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {tiles(false)}
+          </ScrollView>
+        )}
+        <View
+          style={[
+            elevation(c),
+            {
+              padding: 18,
+              borderRadius: 24,
+              backgroundColor: c.paper,
+              gap: 14,
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => toggle(!expanded)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            style={s.row}
+          >
+            <Text style={s.heading}>{people ? "Who?" : "What?"}</Text>
+            {!expanded && (
+              <Text style={s.fill} numberOfLines={1}>
+                {query || "Search"}
+              </Text>
+            )}
+          </Pressable>
+          {expanded && (
+            <SearchField
+              submit={search}
+              value={text}
+              change={(value) => {
+                change(value);
+                reset();
+              }}
+              placeholder={
+                people
+                  ? "Search users by name"
+                  : "Search " +
+                    (category === "All" ? "Cogni" : category.toLowerCase())
+              }
+              escape={back}
+            />
+          )}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            Keyboard.dismiss();
+            setDraft(people ? role : category);
           }}
-        />
+          style={[
+            s.row,
+            elevation(c),
+            {
+              padding: 18,
+              borderRadius: 18,
+              backgroundColor: c.paper,
+              justifyContent: "space-between",
+            },
+          ]}
+        >
+          <Text style={s.note}>Filters</Text>
+          <Text style={s.label}>{people ? role : category}</Text>
+        </Pressable>
         {people ? (
           <Directory
             query={query}
-            selectedRole={role}
-            onRole={(value) => {
-              filter(value);
-              reset();
-            }}
+            initialRole={role}
             close={(go) => {
               Keyboard.dismiss();
               go();
@@ -199,44 +338,50 @@ export function SearchResultsScreen() {
           />
         ) : (
           <>
-            <Pills
-              items={index.categories}
-              value={category}
-              onChange={(value) => {
-                choose(value);
-                reset();
-              }}
-            />
             {error ? (
               <>
                 <Text style={s.note}>{error}</Text>
                 <Action label="Retry" onPress={() => retry((n) => n + 1)} />
               </>
             ) : teacher && !summary ? (
-              <ActivityIndicator color={c.accent} />
+              <Loader color={c.accent} />
             ) : !query && category === "All" ? (
-              recentSearches.current.length ? (
-                <View>
-                  <Text style={s.heading}>Recent searches</Text>
-                  {recentSearches.current.map((term) => (
+              <>
+                {recentSearches.current.length ? (
+                  <View>
+                    <Text style={s.heading}>Recent searches</Text>
+                    {recentSearches.current.map((term) => (
+                      <SuggestionRow
+                        key={term}
+                        recent
+                        title={term}
+                        category="Search"
+                        open={() => {
+                          change(term);
+                          reset();
+                        }}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={s.note}>
+                    Search by name or choose a category to browse your classes
+                    and coursework.
+                  </Text>
+                )}
+                {index
+                  .find("", "Classes")
+                  .slice(0, 3)
+                  .map(({ title, value }) => (
                     <SuggestionRow
-                      key={term}
-                      recent
-                      title={term}
-                      category="Search"
-                      open={() => {
-                        change(term);
-                        reset();
-                      }}
+                      key={value.room}
+                      category="Classes"
+                      title={title}
+                      subtitle="Suggested class"
+                      open={() => open(value)}
                     />
                   ))}
-                </View>
-              ) : (
-                <Text style={s.note}>
-                  Search by name or choose a category to browse your classes and
-                  coursework.
-                </Text>
-              )
+              </>
             ) : !results.length ? (
               <View style={{ alignItems: "center", gap: 10 }}>
                 <Clay name="folder" size={72} />
@@ -269,6 +414,60 @@ export function SearchResultsScreen() {
           </>
         )}
       </ScrollView>
+      <View
+        style={[
+          s.row,
+          pageFrame,
+          {
+            paddingHorizontal: contentInset,
+            paddingVertical: 12,
+            paddingBottom: Math.max(12, safe.bottom),
+            justifyContent: "space-between",
+            backgroundColor: c.paper,
+          },
+        ]}
+      >
+        <Action label="Clear all" secondary onPress={clear} />
+        <Action
+          label={expanded ? "Search" : "Edit search"}
+          onPress={expanded ? search : () => toggle(true)}
+        />
+      </View>
+      {draft !== undefined && (
+        <Sheet
+          title="Filters"
+          close={() => setDraft(undefined)}
+          footer={
+            <View style={[s.row, { justifyContent: "space-between" }]}>
+              <Action
+                label="Clear all"
+                secondary
+                onPress={() => setDraft("All")}
+              />
+              <Action
+                label="Show results"
+                onPress={() => {
+                  if (people) filter(draft);
+                  else choose(draft);
+                  setDraft(undefined);
+                  search();
+                }}
+              />
+            </View>
+          }
+        >
+          <Text style={s.heading}>{people ? "Role" : "Content type"}</Text>
+          {people ? (
+            <Segmented
+              items={["All", "Students", "Instructors", "Administrators"]}
+              value={draft}
+              onChange={setDraft}
+            />
+          ) : (
+            tiles(true)
+          )}
+        </Sheet>
+      )}
     </View>
   );
 }

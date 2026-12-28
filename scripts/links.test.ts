@@ -10,7 +10,7 @@ import { redirectSystemPath } from "../apps/mobile/src/app/+native-intent.ts";
 import { snapshot } from "../apps/mobile/src/linkInbox.ts";
 const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 const mail = captureMail();
-const origin = "https://school.example.org";
+const origin = "https://cogni-learning.online";
 Object.assign(process.env, {
   JWT_SECRET: randomUUID(),
   MONGO_URI: db.getUri(),
@@ -65,8 +65,16 @@ try {
       "/confirm-link",
     );
     assert.equal(snapshot()?.hash, mail.link(email).hash);
+    const encoded="/verify-email/#"+encodeURIComponent(mail.link(email).hash);
+    assert.equal(redirectSystemPath({path:encoded,initial}),"/confirm-link");
+    assert.deepEqual(parseLink(snapshot()!.path,snapshot()!.hash),link);
+    assert.equal(redirectSystemPath({path:"https://invalid.example"+encoded,initial}),"/");
   }
   await post("login", first).expect(400);
+  await users.updateOne({email},{$unset:{"links.login.site":""}});
+  await post("auth/inspect",link).expect(400);
+  await post("login",link).expect(400);
+  await users.updateOne({email},{$set:{"links.login.site":origin}});
   await post("auth/confirm", { ...link, purpose: "email" }).expect(400);
   await post("auth/inspect", link).expect(200);
   const pair = await Promise.all([

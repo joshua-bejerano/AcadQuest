@@ -60,6 +60,7 @@ export const members = () =>
 export const classes = () =>
   mongoose.connection.db!.collection<{ data: Room }>("rooms");
 export const activeAccount = {
+  suspended:{$ne:true},
   deletionRequestedAt: { $exists: false },
   $or: [
     { emailVerified: true },
@@ -334,7 +335,7 @@ export async function community(
         projection: {
           ...publicFields,
           _id: 1,
-          profileKey: 1,
+          emailVerified:1,profileKey: 1,
           privacy: 1,
           createdAt: 1,
           email: 1,
@@ -401,12 +402,19 @@ export async function community(
         ).length;
       }
     }
+    const [summary] = target.teacher ? await mongoose.connection.db!.collection("instructorReviews").aggregate([
+      {$match:{instructor:id,student:{$nin:user.blocked||[]}}},
+      {$lookup:{from:"users",localField:"student",foreignField:"id",pipeline:[{$match:{...activeAccount,blocked:{$ne:user.id}}},{$project:{_id:1}}],as:"author"}},
+      {$match:{"author.0":{$exists:true}}},
+      {$group:{_id:null,count:{$sum:1},rating:{$avg:{$avg:"$scores"}}}}
+    ]).toArray():[];
     const stats = target.teacher
       ? [
           {
             label: target.admin ? "Classes managed" : "Classes taught",
             value: rooms.length,
           },
+          ...(summary?[{label:"Reviews",value:summary.count},{label:"Rating ★",value:Number(summary.rating.toFixed(2))}]:[]),
           { label: "Students", value: students.size },
           { label: "Published lessons", value: lessons },
         ]
@@ -423,7 +431,7 @@ export async function community(
     const joined = target.createdAt ?? target._id.getTimestamp?.();
     res.set("Cache-Control", "private, no-store").json({
       ...person(target),
-      profileKey: target.profileKey,
+      verified:target.emailVerified===true,profileKey: target.profileKey,
       bio: target.bio,
       department: target.department,
       program: target.program,

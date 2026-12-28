@@ -1,3 +1,4 @@
+import {processRequest} from "./processing.ts";
 import { send } from "./uploads.ts";
 import { setAcademicZone } from "./access.ts";
 import type { Room } from "./index.ts";
@@ -54,7 +55,10 @@ export function client(
       );
   }
   let refreshing: Promise<Session> | undefined;
-  async function call(
+  function call(path:string,data?:object,retry=true,signal?:AbortSignal):Promise<any>{
+    return processRequest(path,data,()=>request(path,data,retry,signal))
+  }
+  async function request(
     path: string,
     data?: object,
     retry = true,
@@ -90,7 +94,7 @@ export function client(
           await refreshing;
         }
       } else if (!(await restore())) throw Error("Sign in again");
-      return call(path, data, false, signal);
+      return request(path, data, false, signal);
     }
     if (
       response.ok &&
@@ -180,8 +184,9 @@ export function client(
     session = result;
     return true;
   }
-  async function login(data?: object) {
-    const next: Session = await call(
+  function login(data?:object){return processRequest("login",data,()=>establish(data))}
+  async function establish(data?: object) {
+    const next: Session = await request(
       data ? "login" : "refresh",
       {
         ...data,

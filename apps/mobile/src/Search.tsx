@@ -112,6 +112,7 @@ export function SearchBar({ classes = false }: { classes?: boolean }) {
 }
 
 export function SearchField({
+  submit,
   value,
   change,
   placeholder,
@@ -120,6 +121,7 @@ export function SearchField({
   value: string;
   change: (value: string) => void;
   placeholder: string;
+  submit?:()=>void;
   escape: () => void;
 }) {
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -161,7 +163,7 @@ export function SearchField({
           },
         ]}
         returnKeyType="search"
-        onSubmitEditing={Keyboard.dismiss}
+        onSubmitEditing={submit||Keyboard.dismiss}
         onKeyPress={(e) => {
           if (e.nativeEvent.key === "Escape") escape();
         }}

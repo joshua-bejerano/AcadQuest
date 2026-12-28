@@ -1,5 +1,5 @@
 import { DetailCover } from "./Details";
-import { useDialog } from "./Sheet";
+import {confirmTask} from "../../../packages/shared/processing";
 import { View } from "react-native";
 import { CircleCheck, Circle, Clock } from "lucide-react-native";
 import { useContext } from "react";
@@ -28,7 +28,7 @@ export function QuizAttempt({
   move: (next: number) => void;
   now: number;
 }) {
-  const notify = useDialog();
+
   const { busy, run } = useContext(SessionContext)!;
   const item = q.id,
     a = r.attempts.find((x) => x.quiz === item);
@@ -160,23 +160,10 @@ export function QuizAttempt({
         <View style={s.fill}>
           {step + 1 < a.order.length
             ? button("Next", () => move(step + 1))
-            : button("Submit answers", () =>
-                notify(
-                  "Submit quiz?",
-                  Object.keys(a.answers).length +
-                    " of " +
-                    a.order.length +
-                    " answered",
-                  [
-                    { text: "Cancel" },
-                    {
-                      text: "Submit",
-                      onPress: () =>
-                        act("submit", item, { version: a.version }),
-                    },
-                  ],
-                ),
-              )}
+            : button("Submit answers",async()=>{
+                if(await confirmTask("submit","Submit quiz?","Submit",Object.keys(a.answers).length+" of "+a.order.length+" answered"))
+                act("submit",item,{version:a.version})
+              })}
         </View>
       </View>
     </>

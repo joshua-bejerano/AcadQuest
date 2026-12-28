@@ -1,8 +1,9 @@
+import {Loader} from "./Loader";
 import { DetailAction, DetailCover } from "./Details";
 import { Sheet, usePrompt } from "./Sheet";
 import { WebView } from "react-native-webview";
 import { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, BackHandler, ScrollView, View } from "react-native";
+import { Linking, BackHandler, ScrollView, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -48,7 +49,7 @@ export function LessonDocument({
   const [current, select] = useState<number>();
   const [saving, save] = useState(false);
   const path = "files/" + room.id + "/" + lesson.id;
-  const docs: Document[] = lesson.file
+  const docs: Document[] = lesson.format!=="Video"&&lesson.file
     ? [
         { file: lesson.file, fileName: lesson.fileName || "lesson.pdf" },
         ...(lesson.supplements || []).map((x) => ({
@@ -160,6 +161,8 @@ export function LessonDocument({
               .filter(Boolean)
               .join(" · ")}
           />
+          {lesson.format==="Video"&&(lesson.file||lesson.videoUrl)&&<Button label="Play video" onPress={async()=>{
+ try{await Linking.openURL(lesson.videoUrl||((await api.call(path,{})).url+"?inline=1"))}catch{notify("Unable to open the video. Try again.")}}}/>}
           {!!lesson.body.trim() && (
             <View style={{ gap: 12 }}>
               {lesson.body.split(/```/).map((part, i) =>
@@ -183,7 +186,7 @@ export function LessonDocument({
               )}
             </View>
           )}
-          <View
+          {!!docs.length&&<View
             style={{
               borderTopWidth: 1,
               borderColor: c.line,
@@ -194,9 +197,7 @@ export function LessonDocument({
             <Text accessibilityRole="header" style={s.heading}>
               Learning materials
             </Text>
-            {!docs.length && (
-              <Text style={s.note}>No documents available.</Text>
-            )}
+
             {docs.map((item, i) => {
               const word = /\.docx$/i.test(item.fileName);
               const Icon = word ? FileType2 : FileText;
@@ -257,8 +258,8 @@ export function LessonDocument({
                 </View>
               );
             })}
-            {saving && <ActivityIndicator color={c.accent} />}
-          </View>
+            {saving && <Loader color={c.accent} />}
+          </View>}
           {!!message && (
             <Text accessibilityRole="alert" style={{ color: c.danger }}>
               {message}
@@ -278,7 +279,7 @@ export function LessonDocument({
             disabled={busy}
             onPress={complete}
           />
-        ) : refresh ? (
+        ) : refresh && docs.length ? (
           <DetailAction
             summary="Materials"
             detail={docs.length + " attached"}
@@ -397,7 +398,7 @@ function Reader({
             { alignItems: "center", justifyContent: "center", gap: 12 },
           ]}
         >
-          <ActivityIndicator color={c.accent} />
+          <Loader color={c.accent} />
           <Text style={s.note}>Loading lesson document…</Text>
         </View>
       ) : (
@@ -418,7 +419,7 @@ function Reader({
                   gap: 12,
                 }}
               >
-                <ActivityIndicator color={c.accent} />
+                <Loader color={c.accent} />
                 <Text style={s.note}>Opening document…</Text>
               </View>
             )}

@@ -1,3 +1,4 @@
+import {formats,type Format,videoLink} from "../../../../packages/shared/lessonContent";
 import {useDockInset} from "../GlassDock";
 import { useNavigationGuard } from "../../navigation";
 import { useDialog } from "../Sheet";
@@ -63,6 +64,7 @@ export function Editor({
   const quiz = d.kind === "quiz",
     qs = d.questions || [],
     q = qs[index];
+  const format=d.format||(d.original&&!d.fileName?"Text":"File");
   const patch = (v: Partial<Draft>) => {
     set({ ...d, ...v });
     mark(true);
@@ -102,7 +104,8 @@ export function Editor({
     if (!d.title.trim()) return "Enter a title in Details.";
     if (!quiz) {
       if (!d.body?.trim()) return "Add a lesson description in Details.";
-      if (!(attachment === undefined ? d.fileName : attachment))
+      if(format==="Video"&&!(d.videoUrl?videoLink(d.videoUrl):attachment===undefined?d.fileName:attachment))return "Choose a valid MP4 or YouTube link.";
+      if (format==="File"&&!(attachment === undefined ? d.fileName : attachment))
         return "Attach a PDF or DOCX lesson document in Details.";
       return "";
     }
@@ -162,7 +165,7 @@ export function Editor({
         const result = await api.call(
           "editor",
           withFile(
-            { ...d, ...dates, changeSchedule: true, publish },
+            { ...d,...(!quiz&&{format}), ...dates, changeSchedule: true, publish },
             attachment,
             updateProgress,
           ),
@@ -295,11 +298,14 @@ export function Editor({
               set={(term) => patch({ term })}
             />
             {!quiz && schedule}
-            <MaterialPicker
+            {!quiz&&<><Text style={s.label}>Content type</Text>
+ <Options items={[...formats]} value={format} set={v=>{if(v===format)return;patch({format:v as Format,videoUrl:""});attach(null);warnFile("")}}/>
+ {format==="Video"&&<Input kind="url" label="HTTPS MP4 or YouTube link" value={d.videoUrl||""} set={url=>{patch({videoUrl:url});attach(null);warnFile("")}}/>}</>}
+            {(quiz||format==="File"||format==="Video"&&!d.videoUrl)&&<MaterialPicker
               error={fileIssue}
               warn={warnFile}
               existing={d.fileName}
-              accept={quiz ? undefined : lessonAccept}
+              accept={quiz ? undefined : format==="Video"?".mp4":lessonAccept}
               value={attachment}
               change={(x) => {
                 attach(x);
@@ -307,7 +313,7 @@ export function Editor({
               }}
               progress={progress}
               disabled={busy}
-            />
+            />}
           </Card>
         )}
         {step === "Questions" && (

@@ -22,6 +22,7 @@ import type { PublicProfile } from "../../../packages/shared/community";
 import { api, SessionContext } from "./session";
 import { Skeleton } from "../ui";
 import { Text } from "../Type";
+import {Reviews} from "./Faculty";
 import { ProfileIdentity } from "./Details";
 import { CommunityScreen } from "./CommunityScreen";
 import { Action, Section, SettingsRow, title } from "./CommunityControls";
@@ -84,6 +85,7 @@ export function ShareProfile({ person }: { person: PublicProfile }) {
 export function ProfileContent({ person }: { person: PublicProfile }) {
   const { account } = useContext(SessionContext)!;
   const own = account === person.id;
+  const [summary,update]=useState<PublicProfile["stats"]>();
   const [all, expand] = useState(false);
   const details = [
     [Mail, "Email address", person.email],
@@ -120,7 +122,7 @@ export function ProfileContent({ person }: { person: PublicProfile }) {
           </Section>
         ) : null
       ) : (
-        <ProfileIdentity person={person} />
+        <ProfileIdentity person={summary?{...person,stats:[person.stats[0],...summary,...person.stats.slice(1).filter(s=>s.label!=="Reviews"&&s.label!=="Rating ★")]}:person} />
       )}
       {(own || academic.some(([, , v]) => v) || person.joined) && (
         <Section label="Academic information">
@@ -162,6 +164,7 @@ export function ProfileContent({ person }: { person: PublicProfile }) {
           )}
         </Section>
       )}
+      {!own&&person.teacher&&<Reviews key={person.id} id={person.id} onChange={update}/>}
       {!!person.classes.length && (
         <Section label={own ? "My classes" : "Classes in common"}>
           {person.classes.slice(0, all ? undefined : 3).map((label, i) => (

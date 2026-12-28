@@ -1,8 +1,8 @@
 import type React from "react";
 import { greeting } from "../../../../packages/shared/design";
 import type { Room } from "../../../../packages/shared";
-import { ArrowLeft } from "lucide-react";
-import { href } from "../routes/routes";
+
+
 import { Invitation } from "../features/classrooms/Invitation";
 export function PageHeader({
   heading,
@@ -10,7 +10,7 @@ export function PageHeader({
   user,
   room,
   children,
-  parent,
+
   resource,
 }: {
   heading?: string;
@@ -34,15 +34,6 @@ export function PageHeader({
     <div className="spread pageHeading">
       <div>
         <div className="titleRow">
-          {parent && (
-            <a
-              className="backLink"
-              href={href(parent, room?.id)}
-              aria-label={"Back to " + parent}
-            >
-              <ArrowLeft aria-hidden />
-            </a>
-          )}
           <h1 title={title}>{title}</h1>
         </div>
         {room &&

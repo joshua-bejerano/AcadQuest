@@ -563,7 +563,7 @@ export function Published({
       id: l.id,
       title: l.title,
       hidden: l.hidden,
-      body: l.body,
+      body: l.body,format:l.format,videoUrl:l.videoUrl,
       start: l.start,
       end: l.end,
       fileName: l.fileName || (l.file ? "PDF" : undefined),
