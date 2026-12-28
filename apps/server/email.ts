@@ -1,166 +1,187 @@
-import nodemailer from "nodemailer";
-import { blues } from "../../packages/shared/design.ts";
-
+import { z } from "zod";
 type Message = { to: string; subject: string; text: string; html: string };
 type Sender = (message: Message) => Promise<boolean>;
 let testSender: Sender | undefined;
-
-// Tests replace delivery at this boundary; production always uses Gmail SMTP.
 export function setEmailSenderForTests(sender?: Sender) {
+  if (process.env.NODE_ENV === "production")
+    throw Error("Test delivery is disabled");
   testSender = sender;
 }
-
 function configuration() {
-  const user = process.env.GMAIL_USER?.trim();
-  const password = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
-  const from = process.env.EMAIL_FROM_ADDRESS?.trim() || user;
-  const name = process.env.EMAIL_FROM_NAME?.trim() || "AcadQuest";
-  const missing = [
-    !user && "GMAIL_USER",
-    !password && "GMAIL_APP_PASSWORD",
-    !from && "EMAIL_FROM_ADDRESS",
-  ].filter(Boolean);
-  if (missing.length) {
-    console.warn("[email] Missing SMTP configuration: " + missing.join(", "));
+  const key = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.RESEND_FROM_EMAIL?.trim();
+  const reply = process.env.RESEND_REPLY_TO?.trim() || undefined;
+  if (
+    !key ||
+    !from ||
+    !z.email().safeParse(from).success ||
+    /@(?:gmail\.com|resend\.dev)$/i.test(from) ||
+    (reply && !z.email().safeParse(reply).success)
+  )
     return;
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user!)) {
-    console.warn("[email] GMAIL_USER must be a valid email address.");
-    return;
-  }
-  if (!/^[a-z0-9]{16}$/i.test(password!)) {
-    console.warn("[email] GMAIL_APP_PASSWORD must be a 16-character App Password.");
-    return;
-  }
-  if (/[\r\n]/.test(name)) {
-    console.warn("[email] EMAIL_FROM_NAME is invalid.");
-    return;
-  }
-  if (from!.toLowerCase() !== user!.toLowerCase()) {
-    console.warn("[email] EMAIL_FROM_ADDRESS must match GMAIL_USER for Gmail SMTP.");
-    return;
-  }
-  return { user: user!, password: password!, from: `"${name}" <${from}>` };
+  return { key, from, reply };
 }
-
 export function emailConfigured() {
   return !!configuration();
 }
-
 export async function verifyEmailTransport() {
   const config = configuration();
-  if (!config) return false;
-  const transport = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: { user: config.user, pass: config.password },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
-  });
-  try {
-    await transport.verify();
-    console.info("[email] Gmail SMTP authentication succeeded.");
-    return true;
-  } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error
-        ? String(error.code)
-        : "connection or authentication error";
-    console.error("[email] Gmail SMTP verification failed: " + code);
-    return false;
-  } finally {
-    transport.close();
-  }
-}
-
-export async function sendEmail(message: Message) {
-  if (testSender) return testSender(message);
-  const config = configuration();
-  if (!config) return false;
-  const transport = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: { user: config.user, pass: config.password },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
-  });
-  try {
-    await transport.sendMail({ from: config.from, ...message });
-    return true;
-  } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error
-        ? String(error.code)
-        : "delivery error";
-    console.warn("[email] Gmail SMTP delivery failed: " + code);
-    return false;
-  } finally {
-    transport.close();
-  }
-}
-
-export function verificationMailer(origin: string) {
-  if (!emailConfigured()) return;
-  let link: URL;
-  try {
-    const client = process.env.CLIENT_URL?.trim() || origin;
-    link = new URL(
-      process.env.EMAIL_VERIFICATION_URL?.trim() || client + "/verify-email",
+  if (!config) {
+    console.error(
+      "Check RESEND_FROM_EMAIL, RESEND_API_KEY and optional RESEND_REPLY_TO.",
     );
-    if (
-      link.origin !== origin ||
-      link.pathname !== "/verify-email" ||
-      link.username ||
-      link.password ||
-      (link.protocol !== "https:" &&
-        !["localhost", "127.0.0.1"].includes(link.hostname))
-    )
-      throw Error();
-  } catch {
-    console.warn("[email] Check CLIENT_URL and EMAIL_VERIFICATION_URL.");
-    return;
+    return false;
   }
-  return async (to: string, token: string) => {
-    link.hash = token;
-    const url = link.href;
-    const text = `Verify your AcadQuest email address\n\nUse this link within 30 minutes to finish registration.\n${url}\n\nIf you didn't create this account, ignore this email.`;
-    const html = `<!doctype html><html lang="en"><body style="margin:0;background:${blues.mist};color:${blues.midnight};font:16px/1.55 Arial,sans-serif"><div style="padding:36px 16px"><div style="max-width:480px;margin:auto;background:white;border-radius:20px;padding:32px"><div style="color:${blues.prussian};font-size:22px;font-weight:bold">AcadQuest</div><h1>Verify your email address</h1><p>Welcome to AcadQuest. Confirm your email to finish setting up your account.</p><p><a href="${url}" style="display:inline-block;background:${blues.prussian};color:white;padding:14px 24px;border-radius:12px;font-weight:bold;text-decoration:none">Verify Email Address</a></p><p>This link expires in 30 minutes and works once. If you didn't create an account, ignore this email.</p><p>If the button doesn't work, copy this link into your browser:<br><a href="${url}">${url}</a></p></div></div></body></html>`;
-    return sendEmail({
-      to,
-      subject: "Verify your AcadQuest email address",
-      text,
-      html,
+  try {
+    const r = await fetch("https://api.resend.com/domains", {
+      headers: { Authorization: "Bearer " + config.key },
+      signal: AbortSignal.timeout(10000),
     });
-  };
+    if (!r.ok) throw Error();
+    const domains = (await r.json()) as {
+      data: { name: string; status: string }[];
+    };
+    const verified = domains.data.some(
+      (d) =>
+        d.status === "verified" &&
+        d.name === config.from.split("@")[1].toLowerCase(),
+    );
+    console.info(
+      verified
+        ? "Sender domain verified."
+        : "Sender domain verification unavailable.",
+    );
+    return verified;
+  } catch {
+    console.error(
+      "Unable to list Resend domains. Check key permissions and verify in the Resend dashboard.",
+    );
+    return false;
+  }
 }
-
-export async function sendPasswordChangeNotification(to: string) {
-  const date = new Intl.DateTimeFormat("en", {
-    dateStyle: "long",
-    timeStyle: "short",
-    timeZone: process.env.ACADEMIC_TIME_ZONE || "UTC",
-  }).format(new Date());
-  const text = `Your AcadQuest password was changed on ${date}. If you did not make this change, contact your school administrator immediately.\n\nAcadQuest`;
-  const html = `<!doctype html><html lang="en"><body style="margin:0;background:${blues.mist};color:${blues.midnight};font:16px/1.55 Arial,sans-serif"><div style="padding:36px 16px"><div style="max-width:480px;margin:auto;background:white;border-radius:20px;padding:32px"><div style="color:${blues.prussian};font-size:22px;font-weight:bold">AcadQuest</div><h1>Your password was changed</h1><p>Your AcadQuest password was changed on ${date}.</p><p>If you did not make this change, contact your school administrator immediately.</p></div></div></body></html>`;
-  return sendEmail({
-    to,
-    subject: "Your AcadQuest password has been changed",
-    text,
-    html,
-  });
+async function sendEmail(message: Message) {
+  if (testSender) return testSender(message);
+  const c = configuration();
+  if (!c) return false;
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        Authorization: "Bearer " + c.key,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...message,
+        from: "Cogni <" + c.from + ">",
+        reply_to: c.reply,
+      }),
+    });
+    if (!r.ok) console.warn("[email] Resend rejected delivery", r.status);
+    return r.ok;
+  } catch {
+    console.warn("[email] Delivery interrupted");
+    return false;
+  }
 }
-
-export async function sendAccountDeletionEmail(to: string, url: string) {
-  const text = `A request was made to delete your AcadQuest account. Confirm the request using this link within 30 minutes. Opening the link does not delete the account; you must select Confirm deletion.\n${url}\n\nIf you did not request deletion, ignore this email and your account will remain active.`;
-  const html = `<!doctype html><html lang="en"><body style="margin:0;background:${blues.mist};color:${blues.midnight};font:16px/1.55 Arial,sans-serif"><div style="padding:36px 16px"><div style="max-width:480px;margin:auto;background:white;border-radius:20px;padding:32px"><div style="color:${blues.prussian};font-size:22px;font-weight:bold">AcadQuest</div><h1>Confirm account deletion</h1><p>A request was made to delete your AcadQuest account. This confirmation link expires in 30 minutes.</p><p><a href="${url}" style="display:inline-block;background:${blues.prussian};color:white;padding:14px 24px;border-radius:12px;font-weight:bold;text-decoration:none">Review deletion request</a></p><p>Opening the link does not delete your account. You must select Confirm deletion on the page.</p><p>If you did not request deletion, ignore this email and your account will remain active.</p></div></div></body></html>`;
-  return sendEmail({
+const templates = {
+  verify: [
+    "Verify your Cogni email address",
+    "Welcome to Cogni. Verify your email to activate your account.",
+    "Verify email",
+  ],
+  login: [
+    "Sign in to Cogni",
+    "Continue to your Cogni workspace. Only sign in if you requested this link.",
+    "Sign in",
+  ],
+  reset: [
+    "Reset your Cogni password",
+    "Choose a new password to recover access. This will end your active sessions.",
+    "Reset password",
+  ],
+  email: [
+    "Confirm your Cogni email address",
+    "Verify this address to use it for future sign-ins. Your current sessions will end.",
+    "Verify new email",
+  ],
+  delete: [
+    "Confirm your Cogni account deletion",
+    "Opening this link does not delete your account. You must select Confirm deletion on the next screen.",
+    "Review deletion request",
+  ],
+  password: [
+    "Confirm your Cogni password change",
+    "Approve the password you just chose in settings. Your sessions will end.",
+    "Confirm password change",
+  ],
+};
+export type Purpose = keyof typeof templates;
+function message(
+  to: string,
+  origin: string,
+  url: string,
+  [subject, copy, action]: string[],
+  notice = false,
+) {
+  const note = notice
+    ? "This security notice has no expiration. If this wasn’t you, contact your school administrator immediately."
+    : "This link works once and expires in 30 minutes. If you didn’t request this, ignore the email and contact your school administrator.";
+  const text = [subject, copy, action, url, note].join("\n\n");
+  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:28px 12px;background:#f7f8fc;color:#0b1f44;font:16px/1.55 Arial,sans-serif"><div style="margin:auto;max-width:480px;background:white;padding:28px;border-radius:22px"><img width="124" alt="Cogni" src="${origin}/brand/logo-light.png"><h1 style="font-size:24px">${subject}</h1><p>${copy}</p><p><a style="display:inline-block;padding:14px 24px;background:#3959e5;color:white;border-radius:14px;text-decoration:none" href="${url}">${action}</a></p><p>${note}</p><p style="font-size:13px;word-break:break-all">If the button doesn’t work, open <a href="${url}">${url}</a></p></div></body></html>`;
+  return sendEmail({ to, subject, text, html });
+}
+export function sendLink(
+  to: string,
+  origin: string,
+  purpose: Purpose,
+  token: string,
+) {
+  const url = new URL(
+    purpose === "delete" ? "/delete-account" : "/verify-email",
+    origin,
+  );
+  url.hash =
+    (purpose === "verify" || purpose === "delete" ? "" : purpose + ".") + token;
+  return message(to, origin, url.href, templates[purpose]);
+}
+export function verificationMailer(origin: string) {
+  if (
+    !emailConfigured() ||
+    (!process.env.APP_URL &&
+      process.env.CLIENT_URL &&
+      process.env.CLIENT_URL !== origin)
+  )
+    return;
+  return (to: string, token: string) => sendLink(to, origin, "verify", token);
+}
+export function securityNotice(
+  to: string,
+  origin: string,
+  kind: "password" | "email" | "requested",
+) {
+  const date = new Date().toUTCString();
+  const [title, copy] =
+    kind === "password"
+      ? [
+          "Your Cogni password has been changed",
+          "Your password was changed on " + date + ".",
+        ]
+      : kind === "requested"
+        ? [
+            "Cogni email change requested",
+            "Someone requested a change to your sign-in address. Your current address remains active until confirmation.",
+          ]
+        : [
+            "Your Cogni email has changed",
+            "Your sign-in address changed on " + date + ".",
+          ];
+  return message(
     to,
-    subject: "Confirm your AcadQuest account deletion",
-    text,
-    html,
-  });
+    origin,
+    origin + "/support",
+    [title, copy, "Get support"],
+    true,
+  );
 }

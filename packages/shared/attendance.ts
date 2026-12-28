@@ -114,6 +114,6 @@ export function attendanceReport(
       format === "pdf"
         ? "application/pdf"
         : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    name: "acadquest-attendance." + format,
+    name: "cogni-attendance." + format,
   };
 }

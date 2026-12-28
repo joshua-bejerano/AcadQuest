@@ -142,26 +142,6 @@ export function subjectAbbreviation(name: string) {
   return Array.from(abbreviation.toUpperCase()).slice(0, 6).join("");
 }
 
-export function cover(name: string) {
-  if (/comput|program|software|coding|web|data/i.test(name)) return "coding";
-  if (/biology|chem|science|physics|laboratory/i.test(name)) return "science";
-  if (/math|statistic|number/i.test(name)) return "lecture";
-  if (/art\b|design|drawing/i.test(name)) return "art";
-  if (/writing|english|language/i.test(name)) return "notes";
-  if (/literature|reading|history/i.test(name)) return "library";
-  const choices = [
-    "campus",
-    "learning",
-    "books",
-    "library",
-    "lecture",
-  ] as const;
-  return choices[
-    Array.from(name).reduce((i, x) => (31 * i + x.charCodeAt(0)) >>> 0, 0) %
-      choices.length
-  ];
-}
-
 export function sectionLabel(section?: string) {
   const name = section?.trim();
   return !name || /^section\b/i.test(name) ? name : "Section " + name;

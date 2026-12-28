@@ -64,6 +64,7 @@ export function useRooms(enabled: boolean, initialRooms?: Room[]) {
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      version.current++;
       clearInterval(timer);
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);

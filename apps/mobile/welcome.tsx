@@ -1,16 +1,9 @@
 import Constants from "expo-constants";
 import { downloads } from "../../packages/shared/downloads";
-import {
-  Linking,
-  View,
-  Pressable,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
+import { Linking, View, Pressable, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
-import { ArrowRight, ArrowLeft, Sun, Moon } from "lucide-react-native";
+import { ArrowRight, Sun, Moon } from "lucide-react-native";
 import { Text } from "./Type";
 import { s, pageFrame, Button, palette as c } from "./ui";
 import { HeaderButton } from "./src/Headers";
@@ -80,25 +73,13 @@ function DownloadButtons() {
     </View>
   );
 }
-export function Welcome({
-  children,
-  back,
-  start,
-}: {
-  children?: React.ReactNode;
-  back?: () => void;
-  start: () => void;
-}) {
+export function Welcome({ start }: { start: () => void }) {
   const safe = useSafeAreaInsets();
   const dark = c.mode === "dark";
   const { setAppearance } = useContext(SessionContext)!;
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ flex: 1, backgroundColor: c.canvas, paddingTop: safe.top }}
-    >
+    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: safe.top }}>
       <ScrollView
-        key={back ? "account" : "intro"}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[
@@ -106,58 +87,35 @@ export function Welcome({
           {
             flexGrow: 1,
             maxWidth: 540,
-            ...(back && { paddingHorizontal: 24 }),
             paddingTop: 8,
-            paddingBottom: back ? safe.bottom + 24 : 8,
+            paddingBottom: 8,
             gap: 12,
           },
         ]}
       >
         <View style={[s.row, { justifyContent: "space-between" }]}>
-          {back ? (
-            <HeaderButton label="Back" icon={ArrowLeft} action={back} />
-          ) : (
-            <Wordmark />
-          )}
+          <Wordmark />
           <HeaderButton
             action={() => setAppearance(dark ? "light" : "dark")}
             label={dark ? "Switch to light mode" : "Switch to dark mode"}
             icon={dark ? Sun : Moon}
           />
         </View>
-        {back ? (
-          <View style={{ flexGrow: 1, justifyContent: "center", gap: 16 }}>
-            <View style={{ alignSelf: "center", marginBottom: 6 }}>
-              <Wordmark size={28} />
-            </View>
-            {children}
-          </View>
-        ) : (
-          <>
-            <WelcomeSlides />
-            {platforms.some((x) => x.url) && <DownloadButtons />}
-          </>
-        )}
+        <WelcomeSlides />
+        {platforms.some((x) => x.url) && <DownloadButtons />}
       </ScrollView>
-      {!back && (
-        <View
-          style={[
-            pageFrame,
-            {
-              maxWidth: 540,
-              paddingTop: 8,
-              paddingBottom: Math.max(20, safe.bottom + 8),
-            },
-          ]}
-        >
-          <Button
-            label="Get Started"
-            primary
-            icon={ArrowRight}
-            onPress={start}
-          />
-        </View>
-      )}
-    </KeyboardAvoidingView>
+      <View
+        style={[
+          pageFrame,
+          {
+            maxWidth: 540,
+            paddingTop: 8,
+            paddingBottom: Math.max(20, safe.bottom + 8),
+          },
+        ]}
+      >
+        <Button label="Get Started" primary icon={ArrowRight} onPress={start} />
+      </View>
+    </View>
   );
 }

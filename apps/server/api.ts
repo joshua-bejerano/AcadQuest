@@ -1,4 +1,5 @@
-import { community, detailsSchema, populateMembers, type Member } from "./community.ts";
+import { validPhone } from "../../packages/shared/community.ts";
+import { normalizePhoto, activeAccount, community, detailsSchema, populateMembers, type Member } from "./community.ts";
 import { messaging, attach, changed, revoke, revokeAccount } from "./messages.ts";
 import { deleteAccount } from "./accountDeletion.ts";
 import { roomView } from "./roomView.ts";
@@ -35,10 +36,9 @@ import {
   verificationMailer,
 } from "./verification.ts";
 import {
-  sendAccountDeletionEmail,
-  sendPasswordChangeNotification,
+  sendLink,securityNotice,emailConfigured,type Purpose,
 } from "./email.ts";
-import { sendPush } from "./push.ts";
+import { publication, classChanges, registerPush, unregisterPush, indexPush } from "./push.ts";
 import { randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -50,44 +50,24 @@ import { attendancePdf, attendanceWorkbook } from "./attendance.ts";
 import type { Room } from "../../packages/shared/index.ts";
 import { workspaceSearch, searchPageSize } from "../../packages/shared/search.ts";
 const secret = z.string().min(32).parse(process.env.JWT_SECRET);
-const production = process.env.NODE_ENV === "production";
-const configuredOrigins = (
-  process.env.WEB_ORIGIN || process.env.RENDER_EXTERNAL_URL ||
-  "http://localhost:5173"
-)
-  .split(",")
-  .map((value) => value.trim())
-  .filter(Boolean)
-  .map((value) => new URL(value).origin);
-if (production && !configuredOrigins.length)
-  throw Error("Set WEB_ORIGIN or RENDER_EXTERNAL_URL.");
-const allowedOrigins = new Set(configuredOrigins);
-const origin = configuredOrigins[0];
-const isAllowedOrigin = (value: string | undefined) =>
-  !!value && allowedOrigins.has(value);
-if (
-  production &&
-  [...allowedOrigins].some(
-    (value) =>
-      !value.startsWith("https://") &&
-      !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(value),
-  )
-)
-  throw Error("Production web origins must use HTTPS.");
+import {production,origin,allowedOrigins,isAllowedOrigin,apiOrigin} from "./origins.ts";
 await mongoose.connect(z.string().parse(process.env.MONGO_URI), {
   ignoreUndefined: true,
+}).catch(() => {
+  throw Error("Database connection failed. Check MONGO_URI, network access and credentials.");
 });
 if (production) {
   const topology = await mongoose.connection.db!.command({ hello: 1 });
   if (!topology.setName && topology.msg !== "isdbgrid")
     throw Error(
-      "AcadQuest requires MongoDB transactions. Use a replica set or sharded cluster.",
+      "Cogni requires MongoDB transactions. Use a replica set or sharded cluster.",
     );
 }
 
 type User = Member & {
   email: string;
   password: string;
+  links?: Partial<Record<Intent, ReturnType<typeof issueVerification>["verification"] & {address?:string;password?:string}>>;
   verification?: ReturnType<typeof issueVerification>["verification"];
   appearance?: "system" | "light" | "dark";
 };
@@ -130,12 +110,14 @@ await Promise.all([
     { "verification.hash": 1 },
     { unique: true, sparse: true },
   ),
+  ...["login","reset","email","password","delete"].map(p=>users().createIndex({["links."+p+".hash"]:1},{unique:true,sparse:true})),
   users().createIndex({ email: 1 }, { unique: true }),
   mongoose.connection
     .db!.collection("materials")
     .createIndex({ id: 1 }, { unique: true }),
   rooms().createIndex({ "data.code": 1 }, { unique: true }),
   rooms().createIndex({ "data.id": 1 }, { unique: true }),
+  indexPush(),
   sessions().createIndex({ end: 1 }, { expireAfterSeconds: 0 }),
   deletionTokens().createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
 ]);
@@ -146,6 +128,24 @@ const credentials = z.object({
     .min(10)
     .refine((p) => Buffer.byteLength(p) <= 72),
 });
+const phoneCredentials = credentials.pick({ password: true }).extend({
+  phone: z.string().trim().max(32).refine(validPhone),
+});
+// Contact numbers are editable and can be shared. Never pick the first owner
+// or use a phone as proof of identity. The existing password is still required.
+async function phoneAccount(value: string) {
+  const digits = value.replace(/\D/g, "");
+  const pattern = new RegExp(
+    "^[ ()-]*\\+?[ ()-]*" + digits.split("").join("[ ()-]*") + "[ ()-]*$",
+  );
+  const matches = await users()
+    .find({ contactNumber: pattern, ...activeAccount })
+    .limit(2)
+    .toArray();
+  return matches.length === 1 ? matches[0] : undefined;
+}
+// Use the same bcrypt cost for unknown and ambiguous identifiers.
+const dummyHash = bcrypt.hash(randomUUID(), 12);
 // Reserve one identity across restarts and competing service instances.
 // Never promote an existing account based on its email.
 const adminId = new mongoose.Types.ObjectId("acade0000000000000000002");
@@ -251,9 +251,9 @@ async function enroll(input: unknown, teacher: boolean, res: express.Response) {
   const account = await prepareAccount(input, teacher);
   const { token, verification } = issueVerification();
   let existing = await users().findOne({ email: account.email });
-  const deliver = existing ? undefined : verificationMailer(origin);
+  const deliver = verificationMailer(origin);
+  if (!deliver) return res.status(503).json(mailUnavailable);
   if (!existing) {
-    if (!deliver) return res.status(503).json(mailUnavailable);
     try {
       if (
         !(await insertAccount(
@@ -274,37 +274,14 @@ async function enroll(input: unknown, teacher: boolean, res: express.Response) {
       if (!existing) throw error;
     }
   }
-  if (existing) {
-    // Only the original registrant can resume. Never overwrite pending credentials.
-    if (
-      !teacher &&
-      !existing.teacher &&
-      !existing.deletionRequestedAt &&
-      !verified(existing) &&
-      (await bcrypt.compare(
-        credentials.parse(input).password,
-        existing.password,
-      ))
-    ) {
-      return res.json({
-        pending: true,
-        retryAfter: retryDelay(existing),
-        existing: true,
-      });
-    }
-    return res.status(409).json({
-      code: "EMAIL_REGISTERED",
-      error:
-        "This email is already registered. Sign in with your original password to continue or request verification.",
-    });
-  }
-  if (!deliver || !(await deliver(account.email, token))) {
-    await users().deleteOne({
-      id: account.id,
-      emailVerified: false,
-      "verification.hash": verification.hash,
-    });
-    return res.status(503).json(deliveryError);
+  if (!existing) {
+    const send=async()=>{
+     if(await deliver(account.email,token))return true;
+     await users().deleteOne({id:account.id,emailVerified:false,"verification.hash":verification.hash});
+     return false;
+    };
+    if(teacher){if(!await send())return res.status(503).json(deliveryError)}
+    else deliverLater(send);
   }
   res.status(teacher ? 201 : 200).json({ pending: true, retryAfter: cooldown });
 }
@@ -314,7 +291,7 @@ const pdfjsRoot = dirname(
   dirname(createRequire(import.meta.url).resolve("pdfjs-dist")),
 );
 if (process.env.RENDER === "true") app.set("trust proxy", 1);
-app.use(helmet());
+app.use(helmet({contentSecurityPolicy:{directives:{"connect-src":["'self'",apiOrigin,apiOrigin.replace(/^http/,"ws")]}}}));
 // Only the invitation scanner needs to compile the bundled QR reader.
 app.get(
   /^\/classes\/?$/,
@@ -494,27 +471,11 @@ api.post("/verification/resend", mailLimit, async (req, res) => {
     { $set: { verification, emailVerified: false } },
     { returnDocument: "before", projection: { id: 1, verification: 1 } },
   );
-  if (!previous) {
-    const current = await users().findOne(pending, {
-      projection: { verification: 1 },
-    });
-    if (current?.verification) {
-      const retryAfter = Math.max(1, retryDelay(current));
-      res.set("Retry-After", String(retryAfter));
-      return res.status(429).json({
-        error: "Please wait before requesting another link.",
-        retryAfter,
-      });
-    }
-  } else if (!(await deliver(email, token))) {
-    await users().updateOne(
-      { id: previous.id, "verification.hash": verification.hash },
-      previous.verification
-        ? { $set: { verification: previous.verification } }
-        : { $unset: { verification: "" } },
-    );
-    return res.status(503).json(deliveryError);
-  }
+  if(previous)deliverLater(async()=>{
+   if(await deliver(email,token))return true;
+   await users().updateOne({id:previous.id,"verification.hash":verification.hash},previous.verification?{$set:{verification:previous.verification}}:{$unset:{verification:""}});
+   return false;
+  });
   res.json({ retryAfter: cooldown });
 });
 api.post(
@@ -644,66 +605,77 @@ const deletionLimit = rateLimit({
   message: { error: "Too many attempts. Try again in 15 minutes." },
 });
 const deletion = credentials.extend({ confirm: z.literal(true) });
-async function confirmDeletion(
-  account: User | null,
-  password: string,
-  res: express.Response,
-) {
-  check(
-    account && (await bcrypt.compare(password, account.password)),
-    "Invalid credentials",
-  );
-  if (account.admin)
-    return res
-      .status(403)
-      .json({ error: "This account is managed by the server." });
-  return finishDeletion(account, res);
+const validToken=z.string().regex(/^[a-f0-9]{64}$/);
+const unavailable="This link is invalid, expired or already used. Request a new link.";
+type Intent=Exclude<Purpose,"verify">;
+const active={deletionRequestedAt:{$exists:false}} as const;
+function matchLink(purpose:Purpose,token:string){
+ const key=purpose==="verify"?"verification":"links."+purpose;
+ return {...active,[key+".hash"]:digest(token),[key+".expires"]:{$gt:new Date()}};
 }
-async function finishDeletion(account: User, res: express.Response) {
-  if (account.admin)
-    return res
-      .status(403)
-      .json({ error: "This account is managed by the server." });
-  const result = await deleteAccount({ account });
-  revokeAccount(account.id);
-  res.status(result.pending ? 202 : 200).json(result);
+async function reserve(account:User,purpose:Intent,extra:{address?:string;password?:string}={}){
+ const key="links."+purpose;
+ const {token,verification}=issueVerification();
+ const saved=await users().updateOne({
+  id:account.id,password:account.password,email:account.email,...active,
+  $or:[{[key]:{$exists:false}},{[key+".resendAt"]:{$lte:new Date()}}]
+ },{$set:{[key]:{...verification,...extra}}});
+ if(!saved.modifiedCount)return;
+ return async()=>{
+  const ok=await sendLink(extra.address||account.email,origin,purpose,token);
+  if(!ok)await users().updateOne({id:account.id,[key+".hash"]:verification.hash},{$unset:{[key]:""}});
+  return ok;
+ }
 }
-async function requestDeletion(
-  account: User | null,
-  password: string,
-  res: express.Response,
-) {
-  check(
-    account && (await bcrypt.compare(password, account.password)),
-    "Invalid credentials",
-  );
-  if (account.admin)
-    return res
-      .status(403)
-      .json({ error: "This account is managed by the server." });
-  const client = process.env.CLIENT_URL?.trim() || origin;
-  let link: URL;
-  try {
-    link = new URL("/delete-account", client);
-    check(isAllowedOrigin(link.origin));
-  } catch {
-    return res.status(503).json({ error: "Account confirmation is unavailable." });
-  }
-  const token = randomBytes(32).toString("hex"),
-    expires = new Date(Date.now() + 30 * 60_000);
-  await deletionTokens().insertOne({
-    hash: digest(token),
-    user: account.id,
-    expires,
-  });
-  link.hash = token;
-  if (!(await sendAccountDeletionEmail(account.email, link.href))) {
-    await deletionTokens().deleteOne({ hash: digest(token) });
-    return res.status(503).json({
-      error: "We could not send the confirmation email. Please try again later.",
-    });
-  }
-  res.status(202).json({ pending: true });
+function deliverLater(deliver:()=>Promise<boolean>){
+ void deliver().catch(()=>console.warn("[email] Delivery failed"));
+}
+api.post("/auth/request",mailLimit,async(req,res)=>{
+ const {email,purpose}=credentials.pick({email:true}).extend({purpose:z.enum(["login","reset"])}).parse(req.body);
+ if(!emailConfigured())return res.status(503).json(mailUnavailable);
+ const account=await users().findOne({email,...active});
+ if(account&&verified(account)&&(!account.admin||purpose==="login")){
+ const deliver=await reserve(account,purpose);
+ if(deliver)deliverLater(deliver);
+ }
+ res.status(202).json({pending:true,retryAfter:cooldown});
+});
+const readLink=z.object({purpose:z.enum(["login","reset","email","password","delete","verify"]),token:validToken});
+api.post("/auth/inspect",rateLimit({limit:40,windowMs:60_000}),async(req,res)=>{
+ const {token,purpose}=readLink.parse(req.body);
+ const user=await users().findOne(matchLink(purpose,token));
+ if(!user||(purpose!=="verify"&&!verified(user)))return res.status(400).json({error:unavailable});
+ res.json({email:purpose==="email"?user.links?.email?.address:user.email});
+});
+api.post("/auth/confirm",mailLimit,async(req,res)=>{
+ const {token,purpose}=readLink.extend({purpose:z.enum(["reset","email","password"])}).parse(req.body);
+ const filter={...matchLink(purpose,token),admin:{$ne:true}};
+ const user=await users().findOne(filter);
+ if(!user||!verified(user))return res.status(400).json({error:unavailable});
+ const email=user.links?.email?.address;
+ const password=purpose==="reset"?await bcrypt.hash(credentials.shape.password.parse(req.body.password),12):user.links?.password?.password;
+ if(purpose==="email"?!email:!password)return res.status(400).json({error:unavailable});
+ const changed=await mongoose.connection.transaction(async session=>{
+ const result=await users().updateOne({...filter,id:user.id,password:user.password},{$set:purpose==="email"?{email:email!,emailVerified:true}:{password:password!},$unset:{links:"",verification:""}},{session});
+ if(!result.modifiedCount)return false;
+ await sessions().deleteMany({user:user.id},{session});
+ await deletionTokens().deleteMany({user:user.id},{session});
+ return true;
+ });
+ if(!changed)return res.status(400).json({error:unavailable});
+ revokeAccount(user.id);
+ await securityNotice(user.email,origin,purpose==="email"?"email":"password");
+ res.json({ok:true});
+});
+async function requestDeletion(account:User|null,password:string,res:express.Response){
+ const correct=await bcrypt.compare(password,account?.password??await dummyHash);
+ check(account&&verified(account)&&!account.deletionRequestedAt&&correct,"Invalid credentials");
+ if(account.admin)return res.status(403).json({error:"This account is managed by the server."});
+ if(!emailConfigured())return res.status(503).json(mailUnavailable);
+ const deliver=await reserve(account,"delete");
+ if(!deliver)return res.status(429).json({error:"Wait a minute before requesting another link."});
+ if(!await deliver())return res.status(503).json(deliveryError);
+ res.status(202).json({pending:true});
 }
 api.post("/account/delete-by-email", deletionLimit, async (req, res) => {
   const input = deletion.parse(req.body);
@@ -714,22 +686,13 @@ api.post("/account/delete-by-email", deletionLimit, async (req, res) => {
   );
 });
 api.post("/account/confirm-deletion", deletionLimit, async (req, res) => {
-  const token = req.body?.token;
-  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
-    return res.status(400).json({ error: "This confirmation link is invalid or expired." });
-  const found = await deletionTokens().findOneAndDelete({
-    hash: digest(token),
-    expires: { $gt: new Date() },
-  });
-  const request = found
-    ? (found as { user: string }).user
-    : undefined;
-  if (!request)
-    return res.status(400).json({ error: "This confirmation link is invalid or expired." });
-  const account = await users().findOne({ id: request });
-  if (!account)
-    return res.status(400).json({ error: "This confirmation link is invalid or expired." });
-  await finishDeletion(account, res);
+  const token=validToken.parse(req.body?.token);
+  check(req.body.confirm===true,"Confirm deletion to continue.");
+  const account=await users().findOne(matchLink("delete",token));
+  if(!account||!verified(account)||account.admin)return res.status(400).json({error:unavailable});
+  const result=await deleteAccount({account,confirmationHash:digest(token)});
+  revokeAccount(account.id);
+  res.status(result.pending?202:200).json(result);
 });
 api.post("/refresh/session", async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -776,19 +739,38 @@ api.post(
     )
       return res.sendStatus(403);
     let user: string;
-    if (req.path === "/login") {
-      const b = credentials.parse(req.body),
-        u = await users().findOne({ email: b.email });
-      if (
-        !u ||
-        u.deletionRequestedAt ||
-        !(await bcrypt.compare(b.password, u.password))
-      )
+    if(req.path==="/login"&&req.body?.purpose!==undefined){
+     const {purpose,token}=readLink.extend({purpose:z.enum(["login","verify"])}).parse(req.body);
+     const account=await mongoose.connection.transaction(async session=>{
+       const u=await users().findOneAndUpdate({...matchLink(purpose,token),...(purpose==="verify"?{emailVerified:false}:{})},
+         purpose==="verify"?{$set:{emailVerified:true},$unset:{verification:""}}:{$unset:{"links.login":""}},
+         {session,returnDocument:"after"});
+       if(!u||!verified(u))return;
+       await sessions().insertOne({sid,user:u.id,hash,end},{session});
+       return u;
+     });
+     if(!account)return res.status(400).json({error:unavailable});
+     user=account.id;
+    } else if (req.path === "/login") {
+      const b =
+        req.body?.mobile === true && !req.headers.origin && req.body.phone !== undefined
+          ? phoneCredentials.parse(req.body)
+          : credentials.parse(req.body);
+      const u = "phone" in b
+        ? await phoneAccount(b.phone)
+        : await users().findOne({ email: b.email });
+      const correct = await bcrypt.compare(
+        b.password,
+        u?.password ?? (await dummyHash),
+      );
+      if (!u || u.deletionRequestedAt || !correct)
         return res
           .status(401)
           .json({
             code: "INVALID_CREDENTIALS",
-            error: "Invalid email or password.",
+            error: "phone" in b
+              ? "Invalid phone number or password. Try your email instead."
+              : "Invalid email or password.",
           });
       if (!verified(u))
         return res.status(403).json({
@@ -798,6 +780,9 @@ api.post(
         });
       user = u.id;
       await sessions().insertOne({ sid, user, hash, end });
+      if(!await users().findOne({id:user,password:u.password,email:u.email,...active})){
+       await sessions().deleteOne({sid});return res.sendStatus(401)
+      }
     } else {
       const old =
         req.headers.cookie?.match(/(?:^|; )refresh=([a-f0-9]+)/)?.[1] ??
@@ -864,6 +849,7 @@ api.use(async (req, res, next) => {
   if (!auth) return res.sendStatus(401);
   res.locals.user = auth.user;
   res.locals.sid = auth.sid;
+  res.locals.exportBrand = "Cogni";
   next();
 });
 api.post(
@@ -876,6 +862,19 @@ api.post(
     next();
   },
 );
+api.post("/account/change-email",mailLimit,async(req,res)=>{
+ const user:User=res.locals.user;
+ if(user.admin)return res.sendStatus(403);
+ const {email,password}=credentials.parse(req.body);
+ check(await bcrypt.compare(password,user.password),"Current password is incorrect.");
+ check(email!==user.email,"Enter a different email address.");
+ if(!emailConfigured())return res.status(503).json(mailUnavailable);
+ const deliver=await reserve(user,"email",{address:email});
+ if(!deliver)return res.status(429).json({error:"Wait a minute before requesting another link."});
+ if(!await deliver())return res.status(503).json(deliveryError);
+ await securityNotice(user.email,origin,"requested");
+ res.status(202).json({pending:true});
+});
 api.post("/account/delete", deletionLimit, async (req, res) => {
   const input = deletion.omit({ email: true }).parse(req.body);
   await requestDeletion(res.locals.user, input.password, res);
@@ -903,21 +902,11 @@ api.post(
       input.currentPassword !== input.newPassword,
       "Choose a new password different from your current password.",
     );
-    const result = await users().updateOne(
-      { id: u.id, admin: { $ne: true }, password: u.password },
-      { $set: { password: await bcrypt.hash(input.newPassword, 12) } },
-    );
-    check(
-      result.modifiedCount === 1,
-      "Password changed elsewhere. Sign in again.",
-    );
-    await sessions().deleteMany({
-      user: u.id,
-      sid: { $ne: res.locals.sid },
-    });
-    revokeAccount(u.id, res.locals.sid);
-    await sendPasswordChangeNotification(u.email);
-    res.json({ ok: true });
+    if(!emailConfigured())return res.status(503).json(mailUnavailable);
+    const deliver=await reserve(u,"password",{password:await bcrypt.hash(input.newPassword,12)});
+    if(!deliver)return res.status(429).json({error:"Wait a minute before requesting another link."});
+    if(!await deliver())return res.status(503).json(deliveryError);
+    res.status(202).json({ pending: true });
   },
 );
 await portal(api, changed);
@@ -927,26 +916,11 @@ await imports(api);
 await banks(api);
 await analytics(api);
 api.post("/push/register", async (req, res) => {
-  const token = z
-    .string()
-    .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/)
-    .parse(req.body?.token);
-  const user: User = res.locals.user;
-  await users().updateMany({ pushTokens: token }, { $pull: { pushTokens: token } });
-  await users().updateOne({ id: user.id }, { $addToSet: { pushTokens: token } });
+  await registerPush(res.locals.user.id, res.locals.sid, req.body);
   res.json({ ok: true });
 });
 api.post("/push/unregister", async (req, res) => {
-  const token = z
-    .string()
-    .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/)
-    .optional()
-    .parse(req.body?.token);
-  if (token)
-    await users().updateOne(
-      { id: res.locals.user.id },
-      { $pull: { pushTokens: token } },
-    );
+  await unregisterPush(res.locals.user.id, res.locals.sid, req.body);
   res.json({ ok: true });
 });
 api.post("/logout", async (_req, res) => {
@@ -992,6 +966,7 @@ api.get("/rooms", async (req, res) => {
             "data.quizzes.final": 1,
             "data.claims.status": 1,
             "data.rewards.title": 1,
+            "data.rewards.file": 1,
             "data.rewards.id": 1,
           },
         },
@@ -1143,18 +1118,18 @@ async function attendanceExport(req: express.Request, res: express.Response) {
 }
 api.get("/attendance/:room/export.xlsx", async (req, res) => {
   const { room, filters } = await attendanceExport(req, res);
-  const data = await attendanceWorkbook(room, filters);
+  const data = await attendanceWorkbook(room, filters,res.locals.exportBrand);
   res
     .type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    .attachment("acadquest-attendance.xlsx")
+    .attachment(res.locals.exportBrand.toLowerCase()+"-attendance.xlsx")
     .send(data);
 });
 api.get("/attendance/:room/export.pdf", async (req, res) => {
   const { room, filters } = await attendanceExport(req, res);
   res
     .type("application/pdf")
-    .attachment("acadquest-attendance.pdf")
-    .send(attendancePdf(room, filters));
+    .attachment(res.locals.exportBrand.toLowerCase()+"-attendance.pdf")
+    .send(attendancePdf(room, filters,res.locals.exportBrand));
 });
 api.post("/files/:room/:target", multipart, payload, async (req, res) => {
   const room = String(req.params.room),
@@ -1233,12 +1208,16 @@ api.post("/files/:room/:target", multipart, payload, async (req, res) => {
   );
   res.json({ url: "/api/v1/material/" + ticket });
 });
+api.get("/reward-images/:file",async(req,res)=>{
+ const id=res.locals.user.id;
+ const file=z.string().regex(/^db-[a-f0-9-]{36}$/).parse(req.params.file);
+ check(await rooms().findOne({"data.rewards.file":file,$or:[{"data.owner":id},{"data.members":{$elemMatch:{id,active:true}}}]},{projection:{_id:1}}),"Image unavailable.");
+ const data=await readMaterial(file);
+ res.json({uri:"data:image/jpeg;base64,"+data.data.toString("base64")});
+});
 api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
   const room = String(req.params.room),
     op = String(req.params.op);
-  let pushNotice:
-    | { tokens: string[]; title: string; body: string; url: string }
-    | undefined;
   await mongoose.connection.transaction(async (session) => {
     const row = await rooms().findOne(
       op === "join" ? { "data.code": room } : { "data.id": room },
@@ -1260,7 +1239,9 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       for (const supplement of item.supplements || [])
         materialIds.add(supplement.file);
     };
+    if(op==="retireReward")row.data.rewards.filter(r=>r.id===target).forEach(collect);
     if (op === "deleteClass") {
+      row.data.rewards.forEach(collect);
       row.data.lessons.forEach(collect);
       row.data.quizzes.forEach(collect);
       row.data.tasks.forEach((task) => {
@@ -1286,40 +1267,12 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       task.work.forEach(collect);
     }
     if (op === "join") await lockEnrollment(res.locals.sid, session);
+    const before =
+      res.locals.user.teacher || ["request", "cancel", "submit"].includes(op) ||
+      row.data.attempts.some(a => a.score == null && a.until <= Date.now())
+        ? publication(row.data)
+        : undefined;
     act(row.data, res.locals.user, op, { ...req.body, code: room });
-    if (res.locals.user.teacher && ["activity", "lesson", "quiz"].includes(op)) {
-      const item =
-        op === "activity"
-          ? row.data.tasks.at(-1)
-          : op === "lesson"
-            ? row.data.lessons.at(-1)
-            : row.data.quizzes.at(-1);
-      const students = row.data.members
-        .filter((member) => member.active)
-        .map((member) => member.id);
-      const recipients = students.length
-        ? await users()
-            .find(
-              { id: { $in: students }, "privacy.classNotifications": { $ne: false } },
-              { projection: { pushTokens: 1 } },
-            )
-            .toArray()
-        : [];
-      const tokens = recipients.flatMap((recipient) => recipient.pushTokens ?? []);
-      if (item && tokens.length) {
-        pushNotice = {
-          tokens,
-          title: `New ${op} in ${row.data.name}`,
-          body: item.title,
-          url:
-            op === "activity"
-              ? "/activities"
-              : op === "lesson"
-                ? "/all-lessons"
-                : "/assessments",
-        };
-      }
-    }
     for (const id of materialIds) await retireMaterial(id, session);
     if (op === "deleteClass") {
       const removed = await rooms().deleteOne({ _id: row._id }, { session });
@@ -1335,7 +1288,9 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       const r = row.data,
         own = res.locals.user.id === r.owner;
       const task = r.tasks.find((t) => t.id === req.body.id);
-      const item = own
+      const product=own&&(op==="reward"||op==="updateReward");
+      if(product&&req.file)await normalizePhoto(req.file,true);
+      const item = product?(op==="reward"?r.rewards.at(-1):r.rewards.find(x=>x.id===target)):own
         ? op === "activity"
           ? r.tasks.at(-1)
           : op === "updateActivity"
@@ -1357,19 +1312,8 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       { data: row.data, rev: row.rev + 1 },
       { session },
     );
+    if (before) await classChanges(before, row.data, session);
   });
-  if (pushNotice) {
-    const { tokens, title, body, url } = pushNotice;
-    void sendPush(
-      [...new Set(tokens)].map((to) => ({
-        to,
-        title,
-        body,
-        data: { url },
-        sound: "default" as const,
-      })),
-    );
-  }
   res.json({ ok: true });
 });
 export async function sweep() {
@@ -1380,12 +1324,18 @@ export async function sweep() {
     "data.attempts": {
       $elemMatch: { until: { $lte: Date.now() }, score: { $exists: false } },
     },
-  }))
-    if (expire(row.data))
-      await rooms().updateOne(
+  })) {
+    const before = publication(row.data);
+    if (!expire(row.data)) continue;
+    await mongoose.connection.transaction(async (session) => {
+      const saved = await rooms().updateOne(
         { _id: row._id, rev: row.rev },
         { $set: { data: row.data }, $inc: { rev: 1 } },
+        { session },
       );
+      if (saved.matchedCount) await classChanges(before, row.data, session);
+    });
+  }
 }
 app.use(((e, _req, res, next) => {
   // A cancelled download may already have written its response.

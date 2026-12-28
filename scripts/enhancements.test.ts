@@ -53,18 +53,19 @@ try {
     .send({ name: " ", email: "invalid", password: "short" })
     .expect(400);
   assert.deepEqual(invalid.body.fields.sort(), ["email", "name", "password"]);
-  const key = process.env.GMAIL_APP_PASSWORD!;
-  delete process.env.GMAIL_APP_PASSWORD;
+  const key = process.env.RESEND_API_KEY!;
+  delete process.env.RESEND_API_KEY;
   const missing = await signUp().send(signup).expect(503);
   assert.equal(missing.body.code, "EMAIL_NOT_CONFIGURED");
-  process.env.GMAIL_APP_PASSWORD = key;
+  process.env.RESEND_API_KEY = key;
   process.env.CLIENT_URL = "https://other.example.org";
   const wrongOrigin = await signUp().send(signup).expect(503);
   assert.equal(wrongOrigin.body.code, "EMAIL_NOT_CONFIGURED");
   process.env.CLIENT_URL = process.env.WEB_ORIGIN;
   mail.fail(true);
-  const failed = await signUp().send(signup).expect(503);
-  assert.equal(failed.body.code, "EMAIL_DELIVERY_FAILED");
+  const failed = await signUp().send(signup).expect(200);
+  assert.equal(failed.body.pending,true);
+  await new Promise(resolve=>setTimeout(resolve,50));
   assert.equal(
     await mongoose.connection
       .db!.collection("users")

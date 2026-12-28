@@ -1,3 +1,4 @@
+import {Select} from "./../../components/Fields";
 import { useAccessFields } from "../../components/AccessFields";
 import { EditorField } from "../../components/EditorField";
 import { useState } from "react";
@@ -58,7 +59,7 @@ export function LessonEditor({
           />
           <label>
             Academic term
-            <select
+            <Select
               value={term}
               onChange={(e) => {
                 choose(e.target.value);
@@ -69,7 +70,7 @@ export function LessonEditor({
               {terms.map((x) => (
                 <option key={x}>{x}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <EditorField
             field="body"

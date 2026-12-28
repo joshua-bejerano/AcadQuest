@@ -67,8 +67,7 @@ export function HeaderButton({
   );
 }
 
-const photos = new Map<string, Promise<string>>();
-function loadPhoto(id: string) {
+function loadPhoto(photos: Map<string, Promise<string>>, id: string) {
   const existing = photos.get(id);
   if (existing) return existing;
   if (photos.size >= 64) photos.delete(photos.keys().next().value!);
@@ -91,11 +90,12 @@ export function Avatar({
   photo?: string;
   size?: number;
 }) {
+  const { photos } = useContext(SessionContext)!;
   const [loaded, set] = useState<{ id: string; uri: string }>();
   useEffect(() => {
     let live = true;
     if (photo)
-      void loadPhoto(photo)
+      void loadPhoto(photos, photo)
         .then((uri) => {
           if (live) set({ id: photo, uri });
         })
@@ -103,7 +103,7 @@ export function Avatar({
     return () => {
       live = false;
     };
-  }, [photo]);
+  }, [photo, photos]);
   const large = size >= 100;
   return (
     <View
@@ -170,7 +170,7 @@ export function DashboardHeader({
         style={[s.row, s.fill, { minHeight: 44, gap: 10 }]}
       >
         <Avatar name={user} photo={photo} size={38} />
-        <Text numberOfLines={1} style={s.label}>
+        <Text numberOfLines={1} style={[s.label, s.fill]}>
           {user}
         </Text>
       </Pressable>
@@ -255,14 +255,22 @@ export function StickyHeader({
           left: 0,
           right: 0,
           zIndex: 2,
-          paddingTop: safe.top,
         }),
         backgroundColor: overlay && !raised ? "transparent" : c.canvas,
         borderBottomWidth: overlay && !raised ? 0 : 0.5,
         borderColor: c.line,
       }}
     >
-      <View style={[s.page, { paddingTop: 8, paddingBottom: 8, gap: 8 }]}>
+      <View
+        style={[
+          s.page,
+          {
+            paddingTop: (overlay ? safe.top : 0) + 8,
+            paddingBottom: 8,
+            gap: 8,
+          },
+        ]}
+      >
         {children}
       </View>
     </View>

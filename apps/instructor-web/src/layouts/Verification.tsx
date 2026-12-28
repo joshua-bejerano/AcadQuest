@@ -1,4 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
+import {
+  parseLink,
+  actions,
+  useConfirmation,
+} from "../../../../packages/shared/emailLinks";
+import { roleDestination } from "../routes/routes";
 import { Brand } from "./Navigation";
 import { api } from "../services/api";
 import { useVerification } from "../../../../packages/shared/useVerification";
@@ -26,13 +32,18 @@ export function PendingVerification({
   return (
     <Panel title="Check your email">
       <p>
-        Use the latest verification link for <strong>{state.email}</strong>, then
-        come back to sign in.
+        If eligible, <strong>{state.email}</strong> will receive a{" "}
+        {state.purpose === "verify"
+          ? "verification"
+          : state.purpose === "login"
+            ? "sign-in"
+            : "password reset"}{" "}
+        link. Use the latest email within 30 minutes.
       </p>
       <p>Check your spam folder if it hasn’t arrived.</p>
       {state.notice && <p role="status">{state.notice}</p>}
       <button className="primary" onClick={state.back} disabled={state.sending}>
-        Back to sign in
+        Change email
       </button>
       <button
         disabled={state.disabled}
@@ -45,91 +56,128 @@ export function PendingVerification({
   );
 }
 
-const titles = {
-  checking: "Verifying your email…",
-  verified: "Email verified",
-  expired: "Verification link expired",
-  invalid: "Invalid or already used link",
-  error: "Couldn’t verify your email",
-};
-type Result = { status: keyof typeof titles };
 export function VerifyEmail() {
-  const resend = useVerification(api);
-  const [link, open] = useState(() => ({ token: location.hash.slice(1) }));
-  // A mail app can reuse the tab holding the expired link. Only its fragment
-  // changes, so there may be no new document load.
+  const [{ link, revision }, open] = useState(() => ({
+    link: parseLink(location.pathname, location.hash),
+    revision: 0,
+  }));
   useEffect(() => {
-    const changed = () => open({ token: location.hash.slice(1) });
+    const clean = () => history.replaceState(null, "", location.pathname);
+    clean();
+    const changed = () => {
+      const next = parseLink(location.pathname, location.hash);
+      open((previous) => ({ link: next, revision: previous.revision + 1 }));
+      clean();
+    };
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
-  const [result, setResult] = useState<Result>({ status: "checking" });
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    const { token } = link;
-    history.replaceState(null, "", location.pathname);
-    if (!/^[a-f0-9]{64}$/.test(token)) return setResult({ status: "invalid" });
-    setResult({ status: "checking" });
-    let current = true;
-    api.call("verify-email", { token }, false).then(
-      (result) => {
-        if (current) setResult(result);
-      },
-      () => {
-        if (current) setResult({ status: "error" });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [link, attempt]);
-  const { status } = result;
+  return <Confirmation key={revision} link={link} />;
+}
+function Confirmation({ link }: { link: ReturnType<typeof parseLink> }) {
+  const state = useConfirmation(
+    api,
+    link,
+    async (data) => {
+      await api.login(data);
+      if (!(await api.restore()))
+        throw Error("Enable cookies and request a fresh sign-in link.");
+    },
+    (signedIn) => {
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("aq-account");
+        channel.postMessage(signedIn ? "login" : "logout");
+        channel.close();
+      }
+      if (signedIn) location.replace(roleDestination(api.isTeacher(), null));
+    },
+  );
+  const action = link ? actions[link.purpose] : "Invalid link";
   return (
-    <Panel title={titles[status]}>
-      {status === "verified" && (
-        <p>
-          Your account is ready. Sign in here or return to the AcadQuest app.
-        </p>
-      )}
-      {(status === "expired" || status === "invalid") && (
-        <p>
-          Use your latest link or enter your registration email to request a new
-          one. If you’ve already verified, you can sign in normally.
-        </p>
-      )}
-      {status === "error" && (
+    <Panel title={state.result ? "Account updated" : action}>
+      {state.result ? (
+        <p role="status">{state.result}</p>
+      ) : (
         <>
-          <p>Check your connection and try again in a minute.</p>
-          <button onClick={() => retry((x) => x + 1)}>Try again</button>
+          {state.error && <p role="alert">{state.error}</p>}
+          {state.email ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void state.confirm();
+              }}
+            >
+              <p>
+                Continue for <strong>{state.email}</strong> only if you
+                requested this action.
+              </p>
+              {link?.purpose === "delete" && (
+                <p>This ends all sessions and cannot be undone.</p>
+              )}
+              {link?.purpose === "reset" && (
+                <label>
+                  New password
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={state.password}
+                    onChange={(e) => state.set(e.target.value)}
+                  />
+                </label>
+              )}
+              <button
+                className={
+                  link?.purpose === "delete" ? "primary danger" : "primary"
+                }
+                disabled={state.busy}
+              >
+                {state.busy ? "Processing…" : action}
+              </button>
+            </form>
+          ) : state.error ? (
+            link && (
+              <>
+                {link.purpose === "verify" && <ReplacementLink />}
+                <button onClick={state.retry}>Check link again</button>
+              </>
+            )
+          ) : (
+            <p>Checking link…</p>
+          )}
         </>
       )}
-      {(status === "expired" || status === "invalid") && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void resend.resend();
-          }}
-        >
-          <label>
-            Email
-            <input
-              type="email"
-              autoComplete="email"
-              required
-              value={resend.email}
-              disabled={resend.disabled}
-              onChange={(e) => resend.setEmail(e.target.value)}
-            />
-          </label>
-          <button disabled={resend.disabled}>{resend.label}</button>
-          {resend.notice && <p role="status">{resend.notice}</p>}
-        </form>
-      )}
-      {status !== "checking" && (
-        <a href="/login" className="primary">
-          Sign in
-        </a>
-      )}
+      <a href="/login">Back to sign in</a>
     </Panel>
+  );
+}
+
+// Expired signup links must never reveal which address was registered.
+function ReplacementLink() {
+  const state = useVerification(api);
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!state.email.trim() || state.disabled) return;
+        void state.resend();
+      }}
+    >
+      <label>
+        Email
+        <input
+          name="email"
+          autoComplete="email"
+          type="email"
+          value={state.email}
+          disabled={state.sending}
+          onChange={(e) => state.setEmail(e.target.value.trim())}
+        />
+      </label>
+      {state.notice && <p role="status">{state.notice}</p>}
+      <button className="primary" disabled={state.disabled || !state.email}>
+        {state.disabled ? state.label : "Resend verification email"}
+      </button>
+    </form>
   );
 }

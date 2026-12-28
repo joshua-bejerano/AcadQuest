@@ -1,6 +1,6 @@
 import type { Question } from "./index";
 export const terms = ["Preliminary", "Midterm", "Prefinal", "Final"];
-export const templateName = "AcadQuest_Question_Import_Template.xlsx";
+export const templateName = "Cogni_Question_Import_Template.xlsx";
 export type Draft = import("./access").Material &
   import("./access").WindowDates & {
     end?: number;

@@ -1,4 +1,6 @@
+import {Select} from "./../../components/Fields";
 import { localTime } from "../../../../../packages/shared/access";
+import {Calendar} from "../../components/Calendar";
 import { Dialog } from "../../components/Controls";
 import { DashboardSummary } from "./DashboardSummary";
 import { SlidersHorizontal } from "lucide-react";
@@ -109,7 +111,7 @@ export function Analytics({ rooms }: { rooms: Room[] }) {
     return (
       <div className="filters">
         {Object.entries(labels)
-          .filter(([k]) =>
+          .filter(([k])=>options[k]).filter(([k]) =>
             advanced
               ? !["room", "term"].includes(k)
               : ["room", "term"].includes(k),
@@ -117,8 +119,7 @@ export function Analytics({ rooms }: { rooms: Room[] }) {
           .map(([k, label]) => (
             <label key={k}>
               {label}
-              {options[k] ? (
-                <select
+                <Select
                   aria-label={label}
                   value={(advanced ? draft : filters).get(k) || ""}
                   onChange={(e) => apply(k, e.target.value)}
@@ -129,15 +130,7 @@ export function Analytics({ rooms }: { rooms: Room[] }) {
                       {k === "room" ? rooms.find((r) => r.id === x)?.name : x}
                     </option>
                   ))}
-                </select>
-              ) : (
-                <input
-                  aria-label={label}
-                  type="date"
-                  value={(advanced ? draft : filters).get(k) || ""}
-                  onChange={(e) => apply(k, e.target.value)}
-                />
-              )}
+                </Select>
             </label>
           ))}
       </div>
@@ -180,11 +173,12 @@ export function Analytics({ rooms }: { rooms: Room[] }) {
       {open && (
         <Dialog title="Filter academic progress" close={() => toggle(false)}>
           {fields(true)}
+ <Calendar value={{from:draft.get("from")||"",to:draft.get("to")||""}} apply={({from,to})=>{const next=new URLSearchParams(draft);next.set("from",from);next.set("to",to||"");setDraft(next)}}/>
           {invalidRange && (
             <p role="alert">The end date must be on or after the start date.</p>
           )}
-          <div className="spread">
-            <button onClick={() => commit(new URLSearchParams())}>
+          <div className="formActions">
+            <button className="link" onClick={() => setDraft(new URLSearchParams())}>
               Clear all
             </button>
             <button

@@ -5,12 +5,12 @@ export const instructorDeletion =
 export const deletionResult = (pending: boolean) =>
   pending
     ? "Your deletion request is pending. All sessions have ended. Contact your school administrator to arrange the classroom transfer and complete deletion."
-    : "Your AcadQuest account has been deleted and your sessions have ended.";
+    : "Your Cogni account has been deleted and your sessions have ended.";
 
 export const privacySections = [
   [
     "Information we use",
-    "AcadQuest uses your name, email address, password hash, preferences and session identifiers to manage access. Classes store enrollment, attendance, lessons, assessments, submissions, uploaded files, grades and rewards. We use this information to deliver classes, show progress and manage academic records.",
+    "Cogni uses your name, email address, password hash, preferences and session identifiers to manage access. Classes store enrollment, attendance, lessons, assessments, submissions, uploaded files, grades and rewards. We use this information to deliver classes, show progress and manage academic records.",
   ],
   [
     "Profiles and messages",

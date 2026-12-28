@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AcadQuest",
+    "name": "Cogni",
     "slug": "acadquest",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,11 @@
         "dark": "./assets/icon-dark.png"
       },
       "supportsTablet": true,
-      "bundleIdentifier": "com.acadquest.student"
+      "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": true
+      },
+      "bundleIdentifier": "com.acadquest.student",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,22 +24,29 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
       "package": "com.acadquest.student",
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
-      ]
+      ],
+      "versionCode": 1
     },
     "plugins": [
       "expo-secure-store",
       "expo-system-ui",
       "expo-router",
-      "expo-status-bar",
+      [
+        "expo-status-bar",
+        {
+          "hidden": true
+        }
+      ],
       "expo-sharing",
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow AcadQuest to take your profile photo or scan classroom invitation QR codes.",
+          "cameraPermission": "Allow Cogni to take your profile photo or scan classroom invitation QR codes.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
@@ -45,11 +56,10 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose a profile photo, scan a classroom QR code or attach a photo to coursework.",
-          "cameraPermission": "Allow AcadQuest to take your profile photo or scan classroom invitation QR codes.",
+          "cameraPermission": "Allow Cogni to take your profile photo or scan classroom invitation QR codes.",
           "microphonePermission": false
         }
-      ],
-      "@react-native-community/datetimepicker"
+      ]
     ],
     "scheme": "acadquest",
     "platforms": [

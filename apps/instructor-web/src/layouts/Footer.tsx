@@ -3,11 +3,11 @@ import { href } from "../routes/routes";
 
 export function Footer({ instructor = false }: { instructor?: boolean }) {
   const columns: Record<string, string[]> = {
-    AcadQuest: ["About", "Login"],
+    Cogni: ["About", "Login"],
     Help: ["Support", "Application information", "Delete account"],
   };
   const labels: Record<string, string> = {
-    About: "About AcadQuest",
+    About: "About Cogni",
     Login: "Sign in",
     Support: "Get support",
   };
@@ -41,7 +41,7 @@ export function Footer({ instructor = false }: { instructor?: boolean }) {
             <a href="/about">About</a>
           </>
         )}
-        <span>© {new Date().getFullYear()} AcadQuest</span>
+        <span>© {new Date().getFullYear()} Cogni</span>
         <a href="/privacy">Privacy policy</a>
         <a href="/terms">Terms of use</a>
         <small>{credit}</small>

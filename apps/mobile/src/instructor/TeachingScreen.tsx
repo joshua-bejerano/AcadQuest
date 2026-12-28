@@ -1,3 +1,4 @@
+import { ClassSelector } from "../Selection";
 import type { QuickAction } from "../QuickActions";
 import { shareInvitation } from "./Invitation";
 import { Clay } from "../Category";
@@ -15,16 +16,14 @@ import {
   assessmentType,
   assessmentLabel,
 } from "../../../../packages/shared/navigation";
-import { openResult } from "../SearchResults";
-import { SearchBar, SearchSurface, serverSearch } from "../Search";
+import { SearchBar } from "../Search";
 import {
-  workspaceSearch,
   reviewItems,
   attendanceTarget,
   recordSection,
   type RecordLink,
 } from "../../../../packages/shared/search";
-import { useDialog } from "../Sheet";
+import { useDialog, useToast } from "../Sheet";
 import { Invitation } from "./Invitation";
 import { RequestState } from "./RecordSheet";
 import {
@@ -44,7 +43,7 @@ import { VisibilityControls, availability } from "./Visibility";
 import { Text } from "../../Type";
 import React, { useState, useContext, useCallback } from "react";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
-import { View, ScrollView } from "react-native";
+import { AppState, View, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
 import { api, SessionContext } from "../session";
@@ -56,7 +55,7 @@ import type {
   Draft,
   Dashboard as Data,
 } from "../../../../packages/shared/teaching";
-import { Button, Card, Options, usePullToRefresh, type Run } from "../controls";
+import { Button, usePullToRefresh, type Run } from "../controls";
 import { ProfileSettings } from "../ProfileSettings";
 import { Workspace } from "./Banks";
 import { Analytics, AnalyticsFilters } from "./Dashboard";
@@ -116,12 +115,7 @@ export function TeachingScreen({
 
     teachingRevision,
   } = useContext(SessionContext)!;
-  const [savedAt, acknowledge] = useState(0);
-  React.useEffect(() => {
-    if (!savedAt) return;
-    const timer = setTimeout(() => acknowledge(0), 3200);
-    return () => clearTimeout(timer);
-  }, [savedAt]);
+  const toast = useToast();
   const [rooms, setRooms] = useState<Room[]>([]),
     [drafts, setDrafts] = useState<Draft[]>([]),
     [data, stats] = useState<Data>(),
@@ -248,15 +242,31 @@ export function TeachingScreen({
     time: number;
     revision: number;
   } | null>(null);
+  const refreshing = React.useRef(false);
   const refresh = async () => {
-    const revision = teachingRevision.current;
-    await reload();
-    lastRead.current = { load: reload, time: Date.now(), revision };
+    const snapshot = teachingRevision.current;
+    refreshing.current = true;
+    const read = reload();
+    const token = revision.current;
+    try {
+      await read;
+      if (token === revision.current)
+        lastRead.current = {
+          load: reload,
+          time: Date.now(),
+          revision: snapshot,
+        };
+    } catch (error) {
+      if (token === revision.current) throw error;
+    } finally {
+      if (token === revision.current) refreshing.current = false;
+    }
   };
   const run: Run = async (fn, after) => {
     if (pending.current) return;
     pending.current = true;
     revision.current++;
+    refreshing.current = false;
     wait(true);
     say("");
     try {
@@ -297,13 +307,17 @@ export function TeachingScreen({
     void refresh()
       .catch((e) => say(e.message))
       .finally(() => {
-        if (!pending.current) wait(false);
+        if (!pending.current && !refreshing.current) wait(false);
       });
   }, [focused, banks, reload]);
   React.useEffect(() => {
     if (!focused || banks || edit || profile) return;
     const timer = setInterval(() => {
-      if (!pending.current)
+      if (
+        !pending.current &&
+        !refreshing.current &&
+        AppState.currentState === "active"
+      )
         void refresh().catch(() =>
           say("Unable to refresh records. Try again."),
         );
@@ -313,7 +327,8 @@ export function TeachingScreen({
   const act = (op: string, body: object, after?: () => void) =>
     r && run(() => api.call("rooms/" + r.id + "/" + op, body), after);
   function classActions(room: Room): QuickAction[] {
-    if (!api.isTeacher() || room.owner !== api.profile()?.id) return [];
+    if (!api.isTeacher() || (!dashboard && room.owner !== api.profile()?.id))
+      return [];
     return [
       {
         label: "Share invitation",
@@ -346,19 +361,6 @@ export function TeachingScreen({
   const openTab = useOpenTab();
   const navigate = (key: string) => openTab(tabs[key as keyof typeof tabs]);
   const list = quiz || section === "Lessons";
-  const source = React.useMemo(
-    () =>
-      workspaceSearch(
-        profile ? [] : rooms,
-        true,
-        classes ? "Classes" : "Dashboard",
-      ),
-    [rooms, classes, profile],
-  );
-  const workspace = React.useMemo(
-    () => (classes ? workspaceSearch(rooms, true) : undefined),
-    [classes, rooms],
-  );
   const reviews = React.useMemo(
     () => (dashboard || analytics ? reviewItems(rooms) : []),
     [rooms, dashboard, analytics],
@@ -485,11 +487,7 @@ export function TeachingScreen({
   const classPicker =
     r &&
     (rooms.length > 1 ? (
-      <Options
-        items={rooms.map((x, i) => i + 1 + ". " + x.name)}
-        value={rooms.findIndex((x) => x.id === r.id) + 1 + ". " + r.name}
-        set={(label) => select(rooms[parseInt(label) - 1].id)}
-      />
+      <ClassSelector rooms={rooms} value={r.id} onChange={select} />
     ) : (
       <Text style={s.note}>{r.name}</Text>
     ));
@@ -499,7 +497,7 @@ export function TeachingScreen({
       style={[s.fill, { backgroundColor: c.canvas }]}
     >
       <RequestState.Provider
-        value={{ busy, error: message, saved: () => acknowledge(Date.now()) }}
+        value={{ busy, error: message, saved: () => toast("Changes saved") }}
       >
         {edit ? (
           <Editor
@@ -514,7 +512,7 @@ export function TeachingScreen({
           />
         ) : (
           <>
-            <SearchSurface>
+            <View style={s.fill}>
               <StickyHeader overlay={hero} raised={raised}>
                 {!detail ? (
                   <>
@@ -532,14 +530,7 @@ export function TeachingScreen({
                         profile={() => navigate("Profile")}
                       />
                     )}
-                    <SearchBar
-                      workspace={workspace}
-                      source={profile ? serverSearch : source}
-                      placeholder={
-                        classes ? "Search classes" : "Search AcadQuest"
-                      }
-                      select={profile ? (item) => openResult(item, true) : go}
-                    />
+                    <SearchBar classes={classes} />
                   </>
                 ) : (
                   <PageHeader
@@ -604,6 +595,7 @@ export function TeachingScreen({
                     term={term}
                     room={room}
                     filter={(id, t) => {
+                      if (room === id && term === t) return;
                       stats(undefined);
                       setRoom(id);
                       setTerm(t);
@@ -920,27 +912,8 @@ export function TeachingScreen({
                   onPress={() => visit(r, "Lessons")}
                 />
               )}
-            </SearchSurface>
+            </View>
           </>
-        )}
-
-        {!!savedAt && !message && (
-          <View
-            pointerEvents="none"
-            style={{
-              alignSelf: "center",
-              position: "absolute",
-              bottom: 12,
-              paddingHorizontal: 20,
-              paddingVertical: 12,
-              backgroundColor: c.ink,
-              borderRadius: 24,
-            }}
-          >
-            <Text accessibilityRole="alert" style={{ color: c.canvas }}>
-              Changes saved
-            </Text>
-          </View>
         )}
       </RequestState.Provider>
     </SafeAreaView>

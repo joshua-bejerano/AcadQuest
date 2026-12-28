@@ -1,6 +1,6 @@
 import { useState } from "react";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { Platform, Pressable, View, Keyboard } from "react-native";
+import {DatePicker} from "../DatePicker";
+import { Pressable, View, Keyboard } from "react-native";
 import { CalendarDays, ChevronDown, ChevronUp } from "lucide-react-native";
 import { Text } from "../../Type";
 import { palette as c, s } from "../../ui";
@@ -11,7 +11,7 @@ import {
   localTime,
 } from "../../../../packages/shared/access";
 import { academicPeriods } from "../../../../packages/shared/recordFields";
-import { Button, Options } from "../controls";
+import { Options } from "../controls";
 
 export function ScheduleField({
   label,
@@ -27,13 +27,7 @@ export function ScheduleField({
   required?: boolean;
 }) {
   const [selection, choose] = useState<Date>();
-  const [mode, change] = useState<"date" | "time">("date");
-  const android = Platform.OS === "android";
   const close = () => choose(undefined);
-  const commit = (date: Date) => {
-    set(localTime(date.getTime()));
-    close();
-  };
   const current = fromLocal(value);
   return (
     <View style={{ gap: 8 }}>
@@ -55,7 +49,7 @@ export function ScheduleField({
         onPress={() => {
           Keyboard.dismiss();
           if (selection) return close();
-          change("date");
+
           choose(new Date(current || Date.now()));
         }}
       >
@@ -64,51 +58,7 @@ export function ScheduleField({
           {displayTime(current).split(" · ")[0] || "Choose date and time"}
         </Text>
       </Pressable>
-      {selection && (
-        <>
-          {!android && (
-            <Options
-              items={["Date", "Time"]}
-              value={mode === "date" ? "Date" : "Time"}
-              set={(x) => change(x === "Date" ? "date" : "time")}
-            />
-          )}
-          <DateTimePicker
-            key={mode}
-            mode={mode}
-            value={selection}
-            timeZoneName={academicZone}
-            display={android ? "default" : "spinner"}
-            style={{ width: "100%" }}
-            themeVariant={c.mode}
-            onDismiss={close}
-            onValueChange={(_, date) => {
-              if (android && mode === "time") return commit(date);
-              choose(date);
-              if (android) change("time");
-            }}
-          />
-          {!android && (
-            <>
-              <Text style={s.note}>{displayTime(selection.getTime())}</Text>
-              <View style={s.row}>
-                <View style={s.fill}>
-                  <Button label="Cancel" onPress={close} />
-                </View>
-                <View style={s.fill}>
-                  <Button
-                    primary
-                    label={mode === "date" ? "Next" : "Confirm"}
-                    onPress={() =>
-                      mode === "date" ? change("time") : commit(selection)
-                    }
-                  />
-                </View>
-              </View>
-            </>
-          )}
-        </>
-      )}
+      {selection&&<DatePicker withTime title={label+" · "+academicZone} value={localTime(selection.getTime())} apply={value=>{set(value);close()}} close={close}/>}
       {!!value && !required && !selection && (
         <Pressable
           accessibilityRole="button"

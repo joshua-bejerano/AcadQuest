@@ -1,3 +1,4 @@
+import {Select} from "./components/Fields";
 import { Avatar } from "./components/Avatar";
 import { useVerification } from "../../../packages/shared/useVerification";
 import { PendingVerification } from "./layouts/Verification";
@@ -10,9 +11,12 @@ import {
 import type { Room } from "../../../packages/shared";
 import { api } from "./services/api";
 import React, { useState, useEffect } from "react";
-import { Banks } from "./pages/banks/Banks";
+
 import { scheduleValues } from "../../../packages/shared/access";
-import { Toolbar } from "./layouts/Toolbar";
+import {AppHeader} from "./layouts/AppHeader";
+import {InboxProvider} from "./pages/Inbox";
+import {Community, communityPage} from "./pages/Community";
+import {Clay,Toast,ShareLink} from "./components/Discovery";
 import {
   ActionForm,
   type RecordForm,
@@ -23,7 +27,7 @@ import {
   VisibilityControls,
   VisibilityStatus,
 } from "./components/Visibility";
-import { SettingsPage } from "./pages/settings/SettingsPage";
+
 import { useQueryFilter } from "./hooks/useQueryFilter";
 import { RewardsPage } from "./pages/rewards/RewardsPage";
 import { GradesPage } from "./pages/grades/GradesPage";
@@ -31,11 +35,11 @@ import { ActivitiesPage } from "./pages/activities/ActivitiesPage";
 import { AssessmentsPage } from "./pages/assessments/AssessmentsPage";
 import { LessonsPage } from "./pages/lessons/LessonsPage";
 import { StudentsPage } from "./pages/students/StudentsPage";
-import { AttendancePage } from "./pages/attendance/AttendancePage";
-import { Brand, Navigation } from "./layouts/Navigation";
+
+import { Brand } from "./layouts/Navigation";
 import { Loading } from "./layouts/Loading";
 import { reviewItems, attendanceTarget } from "../../../packages/shared/search";
-import type { Destination } from "../../../packages/shared/search";
+
 import {
   href,
   param,
@@ -45,11 +49,10 @@ import {
   infoPages,
 } from "./routes/routes";
 import type { Draft } from "../../../packages/shared/teaching";
-import { Results } from "./features/assessments/Results";
+
 import { ClassTable, Classroom } from "./features/classrooms/Classroom";
-import { EditorPage } from "./pages/EditorPage";
+
 import { PageHeader } from "./layouts/PageHeader";
-import emptyArt from "../../../packages/shared/assets/empty.jpg";
 import { Credentials } from "./layouts/AuthLayout";
 import { SearchResultsPage } from "./pages/SearchResultsPage";
 
@@ -66,6 +69,11 @@ const create: Record<string, string> = {
   Activities: "New activity",
   Rewards: "New reward",
 };
+const Banks = React.lazy(async () => ({ default: (await import("./pages/banks/Banks")).Banks }));
+const EditorPage = React.lazy(async () => ({ default: (await import("./pages/EditorPage")).EditorPage }));
+const AttendancePage = React.lazy(async () => ({ default: (await import("./pages/attendance/AttendancePage")).AttendancePage }));
+const Results = React.lazy(async () => ({ default: (await import("./features/assessments/Results")).Results }));
+const SettingsPage = React.lazy(async () => ({ default: (await import("./pages/settings/SettingsPage")).SettingsPage }));
 const StudentPortal = React.lazy(() => import("./student/StudentPortal"));
 const Analytics = React.lazy(async () => {
   const { Analytics } = await import("./pages/dashboard/Analytics");
@@ -137,16 +145,6 @@ export function Portal() {
   const reviews = React.useMemo(
     () => (student ? [] : reviewItems(rooms)),
     [rooms, modal, student],
-  );
-  const fetchSearchPage = React.useCallback(
-    (query: string, page: number, signal: AbortSignal) =>
-      api.call(
-        "search?q=" + encodeURIComponent(query) + "&page=" + page,
-        undefined,
-        true,
-        signal,
-      ),
-    [],
   );
   const search = params.get("q") || "";
   const target = params.get("target") || undefined;
@@ -264,7 +262,7 @@ export function Portal() {
                 "draft",
                 "file",
               ]
-            : ["title", "cost"],
+            : ["title", "cost","file"],
           send: (d, wrap) =>
             api.call(
               "rooms/" + target.id + (activity ? "/activity" : "/reward"),
@@ -277,7 +275,7 @@ export function Portal() {
                     term: d.term || undefined,
                     draft: d.draft === "yes",
                   })
-                : d,
+                : wrap(d),
             ),
         });
       } else navigate(x, target.id);
@@ -323,7 +321,7 @@ export function Portal() {
       !selected &&
       !resource &&
       data.length &&
-      !["Settings", "Classes"].includes(tab)
+      !["Settings", "Classes","Search"].includes(tab)&&!communityPage(tab)
     )
       param("class", preferred);
   }
@@ -388,7 +386,7 @@ export function Portal() {
               ...current,
               admin: false,
               id: studentProfile.id,
-              name: studentProfile.name,
+              name: studentProfile.name,photo:studentProfile.photo,
               compact,
               appearance: studentProfile.appearance,
             }));
@@ -576,7 +574,7 @@ export function Portal() {
         <a href="/">Home</a>
       </main>
     );
-  if (loading) return <Loading label="Opening AcadQuest…" />;
+  if (loading) return <Loading label="Opening Cogni…" />;
   if (student)
     return (
       <React.Suspense fallback={<Loading label="Opening your classes…" />}>
@@ -601,6 +599,7 @@ export function Portal() {
         error={error}
         busy={busy}
         canSetup={canSetup}
+        request={(email,kind)=>run(()=>verification.request(email,kind),true)}
         submit={(d, mode) =>
           run(async () => {
             const signedIn = await verification.attempt(d.email, () =>
@@ -662,7 +661,7 @@ export function Portal() {
   const empty = (text: string) => (
     <div className="empty">
       {tab !== "Classes" && (
-        <img src={emptyArt} alt="" className="illustration" />
+        <Clay name={parent} />
       )}
       <h3>{text}</h3>
       {search ? (
@@ -739,13 +738,8 @@ export function Portal() {
       </div>
     );
   function content() {
-    if (tab === "Search")
-      return (
-        <SearchResultsPage<Destination>
-          fetchPage={fetchSearchPage}
-          select={(value) => location.assign(recordHref(value))}
-        />
-      );
+    if(communityPage(tab))return <Community page={tab} resource={resource}/>;
+ if(tab==="Search")return <SearchResultsPage rooms={rooms}/>;
     if (infoPages.includes(tab))
       return (
         <InfoPage page={tab as React.ComponentProps<typeof InfoPage>["page"]} />
@@ -787,7 +781,7 @@ export function Portal() {
     if (r && tab === "Assessment results")
       return <Results room={r} id={resource} action={btn} />;
     if (tab === "Dashboard")
-      return <Overview room={r?.id} create={createItem} visit={navigate} />;
+      return <Overview rooms={rooms} room={r?.id} create={createItem} visit={navigate} />;
     if (tab === "Analytics")
       return (
         <React.Suspense
@@ -1016,39 +1010,9 @@ export function Portal() {
     }
   }
   return (
-    <div className={"shell " + (collapsed ? "compact" : "")}>
-      <Navigation
-        brand={brand}
-        room={r?.id}
-        parent={parent === "Assessments" ? assessmentLabel(kind) : parent}
-        onAccount={() => setModal("Account")}
-        avatar={avatar}
-        user={user}
-      />
-      <div className="workspace">
-        {!infoPages.includes(tab) && (
-          <Toolbar
-            {...{
-              collapsed,
-              collapse: toggleNavigation,
-              savingNav,
-              r,
-              rooms,
-              navigate,
-              tab,
-              parent,
-              busy,
-              setModal,
-            }}
-            refresh={() =>
-              tab === "Question Banks"
-                ? reloadBanks((n) => n + 1)
-                : run(async () => {}, true)
-            }
-            nested={!!section[tab] || tab === "Question Banks"}
-            pending={reviews.length > 0}
-          />
-        )}
+    <InboxProvider><div className="portal" data-page={tab}>
+ <AppHeader user={user} parent={parent==="Assessments"?assessmentLabel(kind):parent} room={r?.id} rooms={rooms} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>toggleNavigation(!collapsed)} refresh={()=>tab==="Question Banks"?reloadBanks(n=>n+1):run(async()=>{},true)} alerts={()=>setModal("Needs review")} pending={reviews.length>0} nested={!!section[tab]||tab==="Person"||tab==="Shared profile"}/>
+ <div className="workspace">
         <VisibilityContext.Provider
           value={{
             busy,
@@ -1061,7 +1025,7 @@ export function Portal() {
           }}
         >
           <main key={r?.id + tab}>
-            {!infoPages.includes(tab) && (
+            {!infoPages.includes(tab)&&!communityPage(tab)&&!["Dashboard","Settings","Search"].includes(tab) && (
               <PageHeader
                 heading={
                   tab === "Assessments" && kind
@@ -1074,7 +1038,9 @@ export function Portal() {
                 parent={section[tab]}
                 resource={resource}
               >
-                {tab === "Classroom" && r
+                {r&&!section[tab]&&!["Question Banks","Analytics","Classes"].includes(tab)&&<Select aria-label="Classroom" value={r.id} onChange={e=>navigate(tab,e.target.value)}>{rooms.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
+{tab==="Lesson viewer"&&<ShareLink/>}
+{tab === "Classroom" && r
                   ? editRecord(
                       "Edit classroom",
                       ["name", "section", "year", "semester"],
@@ -1096,8 +1062,10 @@ export function Portal() {
                 <p role="status">Changes saved</p>
               )}
             {!modal && error}
-            {success && <small role="status">{success}</small>}
-            {content()}
+            {success && <Toast message={success}/>}
+            <React.Suspense fallback={<div className="skeleton" role="status" aria-label="Loading page" />}>
+              {content()}
+            </React.Suspense>
           </main>
         </VisibilityContext.Provider>
         <Footer instructor />
@@ -1123,6 +1091,6 @@ export function Portal() {
           ) : null}
         </Dialog>
       )}
-    </div>
+    </div></InboxProvider>
   );
 }

@@ -10,6 +10,10 @@ export const routes = {
   Dashboard: "/dashboard",
   "Student dashboard": "/student/dashboard",
   Search: "/search",
+  Messages: "/messages",
+  Profile: "/profile",
+  Person: "/users/:id",
+  "Shared profile": "/profiles/:id",
   Analytics: "/analytics",
   Classes: "/classes",
   Classroom: "/classes/:id",
@@ -55,6 +59,7 @@ export function resolvePage(path: string) {
 }
 const studentPages: Page[] = [
   "Student dashboard",
+  "Messages", "Profile", "Person", "Shared profile",
   "Search",
   "Classes",
   "Classroom",

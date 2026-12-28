@@ -24,7 +24,7 @@ export async function verifyDocuments(
   // Exercise the same single-origin deployment as Render after the API restarts.
   process.env.VITE_API_URL = "";
   const ios = "https://testflight.apple.com/join/Example1";
-  const android = "https://downloads.example.org/AcadQuest.apk";
+  const android = "https://downloads.example.org/Cogni.apk";
   process.env.VITE_IOS_DOWNLOAD_URL = ios;
   process.env.VITE_ANDROID_DOWNLOAD_URL = android;
   const base = process.env.WEB_ORIGIN!;
@@ -86,7 +86,7 @@ export async function verifyDocuments(
     console.log("API process restart preserved rooms, drafts and settings");
     await guest.goto(base + "/privacy");
     await guest
-      .getByRole("link", { name: "Delete your AcadQuest account" })
+      .getByRole("link", { name: "Delete your Cogni account" })
       .click();
     await guest.getByLabel("Email", { exact: true }).fill(student.email);
     await guest.getByLabel("Current password").fill(student.password);

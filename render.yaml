@@ -9,18 +9,18 @@ services:
     envVars:
       - key: MONGO_URI
         sync: false
-      - key: GMAIL_USER
+      - key: RESEND_API_KEY
         sync: false
-      - key: GMAIL_APP_PASSWORD
+      - key: RESEND_FROM_EMAIL
+        value: accounts@cogni-learning.online
+      - key: RESEND_REPLY_TO
         sync: false
-      - key: EMAIL_FROM_ADDRESS
+      - key: APP_URL
         sync: false
-      - key: EMAIL_FROM_NAME
-        value: AcadQuest
-      - key: CLIENT_URL
-        value: https://acadquest.dpdns.org
-      - key: EMAIL_VERIFICATION_URL
-        value: ""
+      - key: API_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

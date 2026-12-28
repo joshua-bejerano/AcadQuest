@@ -1,3 +1,5 @@
+import {Select,DateField} from "./../../components/Fields";
+import {Calendar} from "../../components/Calendar";
 import { Avatar } from "../../components/Avatar";
 import { useEffect, useState, type FormEvent, type RefObject } from "react";
 import {
@@ -227,7 +229,7 @@ export function AttendancePage({
         <form aria-busy={busy} onSubmit={addSlot}>
           <label>
             Day
-            <select
+            <Select
               value={day}
               onChange={(e) => setDay(Number(e.target.value))}
             >
@@ -236,12 +238,12 @@ export function AttendancePage({
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <div className="twoFields">
             <label>
               Starts
-              <input
+              <DateField
                 type="time"
                 required
                 value={start}
@@ -250,7 +252,7 @@ export function AttendancePage({
             </label>
             <label>
               Ends
-              <input
+              <DateField
                 type="time"
                 required
                 value={end}
@@ -302,17 +304,10 @@ export function AttendancePage({
         <>
           <div className="filterStrip">
             <div className="filters">
-              <label>
-                Date
-                <input
-                  type="date"
-                  value={roll.historyDate}
-                  onChange={(e) => roll.filterDate(e.target.value)}
-                />
-              </label>
+              <Calendar label="Filter by date" value={{from:roll.historyDate}} apply={({from})=>roll.filterDate(from)}/>
               <label>
                 Student
-                <select
+                <Select
                   value={roll.historyStudent}
                   onChange={(e) => roll.filterStudent(e.target.value)}
                 >
@@ -322,7 +317,7 @@ export function AttendancePage({
                       {m.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
             <button
@@ -434,7 +429,7 @@ export function AttendancePage({
                   <div className="filters">
                     <label>
                       Session
-                      <select
+                      <Select
                         aria-label={"Scheduled session · " + academicZone}
                         value={roll.selected}
                         onChange={(e) => {
@@ -451,21 +446,9 @@ export function AttendancePage({
                             {option.label}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
-                    <label>
-                      Date
-                      <input
-                        aria-label="Class date"
-                        type="date"
-                        value={roll.date}
-                        onChange={(e) => {
-                          const date = e.target.value;
-                          if (date && date !== roll.date)
-                            void leave(() => roll.select(date));
-                        }}
-                      />
-                    </label>
+                    <Calendar label="Class date" required value={{from:roll.date}} apply={({from})=>{if(from&&from!==roll.date)void leave(()=>roll.select(from))}}/>
                   </div>
                   <small>
                     {roll.slot && (

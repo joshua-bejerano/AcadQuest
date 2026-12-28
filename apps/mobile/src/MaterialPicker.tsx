@@ -27,6 +27,7 @@ export function MaterialPicker({
   progress: number;
   disabled?: boolean;
 }) {
+  const product=accept===".jpg,.jpeg,.png";
   const [busy, wait] = useState(false);
   const name = value === undefined ? existing : value?.name;
   async function choose(photo: boolean) {
@@ -47,10 +48,10 @@ export function MaterialPicker({
   return (
     <View style={{ gap: 12 }}>
       <Text style={s.label}>
-        {accept === lessonAccept ? "Lesson document" : "Attachment (optional)"}
+        {accept === lessonAccept ? "Lesson document" :product?"Reward photo (optional)": "Attachment (optional)"}
       </Text>
       <Text style={s.note}>
-        {accept === lessonAccept ? "PDF or DOCX" : "PDF, PNG or JPEG"} · Up to 8
+        {accept === lessonAccept ? "PDF or DOCX" :product?"PNG or JPEG": "PDF, PNG or JPEG"} · Up to 8
         MB
       </Text>
       {value?.type.startsWith("image/") && (
@@ -76,7 +77,7 @@ export function MaterialPicker({
           label={name ? "Replace file" : "Browse files"}
           onPress={() => choose(false)}
         />
-        {!accept && (
+        {(!accept||product) && (
           <Button
             disabled={locked}
             label="Photos"

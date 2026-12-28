@@ -15,3 +15,7 @@ export function updatePalette(
 }
 
 export const ThemeMode = createContext<Palette["mode"]>("light");
+
+export function statusBarStyle(mode: Palette["mode"]) {
+  return mode === "dark" ? "light" : "dark";
+}

@@ -6,6 +6,7 @@ import { param } from "../../routes/routes";
 import { Segments } from "../../components/Controls";
 import { Invitation } from "./Invitation";
 import type { Room } from "../../../../../packages/shared";
+import {Clay,quantity} from "../../components/Discovery";
 import { ChevronRight } from "lucide-react";
 
 export function ClassTable({
@@ -61,9 +62,9 @@ export function ClassTable({
                     r.year,
                     r.section,
                     r.semester,
-                    r.members.filter((m) => m.active).length + " students",
-                    r.lessons.length + " lessons",
-                    r.quizzes.length + " assessments",
+                    quantity(r.members.filter((m) => m.active).length,"student"),
+                    quantity(r.lessons.length,"lesson"),
+                    quantity(r.quizzes.length,"assessment"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -147,7 +148,7 @@ export function Classroom({
     <>
       <div className="detailHero">
         <SubjectCover name={r.name} />
-        <section className="inviteBox classroomMeta">
+        <section className="summaryPanel classroomMeta">
           <div>
             <small>Instructor</small>
             <strong>{instructor}</strong>
@@ -173,7 +174,7 @@ export function Classroom({
             key={label}
             onClick={() => go(label)}
           >
-            <span>{label}</span>
+            <Clay name={label}/><span>{label}</span>
             <small>{count}</small>
           </button>
         ))}
@@ -205,7 +206,7 @@ export function Classroom({
               key={action}
               onClick={() => create(action)}
             >
-              <span>{label}</span>
+              <Clay name={label}/><span>{label}</span>
               <ChevronRight aria-hidden />
             </button>
           ))}

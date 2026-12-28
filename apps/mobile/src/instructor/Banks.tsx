@@ -1,15 +1,14 @@
 import { useDockInset } from "../GlassDock";
 import { useNavigationGuard } from "../../navigation";
 import { useIsFocused } from "expo-router";
-import { SearchBar, SearchSurface } from "../Search";
+import { BankSearch } from "../Search";
+import { Overlay } from "../Overlay";
 import { Sheet, usePrompt } from "../Sheet";
 import React, { useState } from "react";
 import {
-  Modal,
   BackHandler,
   ScrollView,
   View,
-  Platform,
   KeyboardAvoidingView,
   Pressable,
 } from "react-native";
@@ -167,7 +166,7 @@ export function Workspace({
               b.run(() =>
                 shareTemplate(
                   "banks/template/" + ext,
-                  "AcadQuest-Questions." + ext,
+                  "Cogni-Questions." + ext,
                 ),
               )
             }
@@ -231,7 +230,7 @@ export function Workspace({
     <>
       <KeyboardAvoidingView
         enabled={!inline}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior="padding"
         style={{
           flex: 1,
           backgroundColor: c.paper,
@@ -240,11 +239,11 @@ export function Workspace({
           paddingRight: insets.right,
         }}
       >
-        <SearchSurface>
+        <View style={s.fill}>
           <StickyHeader>
             <PageHeader title={screen || "Question Banks"} back={back} />
             {!screen && bank && (
-              <SearchBar
+              <BankSearch
                 placeholder="Search questions or topics"
                 source={b.suggestions}
                 select={(item) => {
@@ -636,16 +635,10 @@ export function Workspace({
               />
             </View>
           )}
-        </SearchSurface>
+        </View>
       </KeyboardAvoidingView>
       {prompt && <Sheet {...prompt} />}
     </>
   );
-  return inline ? (
-    content
-  ) : (
-    <Modal visible animationType="slide" onRequestClose={back}>
-      {content}
-    </Modal>
-  );
+  return inline ? content : <Overlay close={back}>{content}</Overlay>;
 }

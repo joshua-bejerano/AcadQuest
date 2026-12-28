@@ -11,6 +11,9 @@ RUN MONGOMS_DISABLE_POSTINSTALL=1 npm ci --include=dev
 COPY tsconfig.json .
 COPY apps/server apps/server
 COPY apps/instructor-web apps/instructor-web
+COPY apps/mobile/assets/clay apps/mobile/assets/clay
+COPY apps/mobile/assets/brand/logo-light.png apps/mobile/assets/brand/
+COPY apps/mobile/assets/icon.png apps/mobile/assets/icon-dark.png apps/mobile/assets/
 COPY packages/shared packages/shared
 ARG VITE_IOS_DOWNLOAD_URL
 ARG VITE_ANDROID_DOWNLOAD_URL

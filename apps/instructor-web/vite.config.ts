@@ -1,7 +1,13 @@
 import { defineConfig } from "vite";
 import { resolvePage } from "./src/routes/routes.ts";
 import { builtEntry, renderDocument } from "./document.ts";
+import {readFileSync} from "node:fs";
 import { resolve } from "node:path";
+const brandAssets={
+ "brand/logo-light.png":resolve(import.meta.dirname,"../mobile/assets/brand/logo-light.png"),
+ "brand/icon.png":resolve(import.meta.dirname,"../mobile/assets/icon.png"),
+ "brand/icon-dark.png":resolve(import.meta.dirname,"../mobile/assets/icon-dark.png")
+};
 export default defineConfig({
   appType: "mpa",
   resolve: { dedupe: ["react", "react-dom"] },
@@ -19,8 +25,13 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: "acadquest-documents",
+      name: "cogni-documents",
+      generateBundle(){
+       for(const [fileName,file] of Object.entries(brandAssets))this.emitFile({type:"asset",fileName,source:readFileSync(file)});
+      },
       configureServer(server) {
+        for(const [name,file] of Object.entries(brandAssets))server.middlewares.use("/"+name,(_req,res)=>{res.setHeader("Content-Type","image/png");res.end(readFileSync(file))});
+
         server.middlewares.use(async (req, res, next) => {
           const url = new URL(req.url || "/", "http://localhost");
           const route = resolvePage(url.pathname);

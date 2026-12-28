@@ -1,3 +1,4 @@
+import {Select} from "./../../components/Fields";
 import { UploadField } from "../../components/UploadField";
 import { type Change, track } from "../../../../../packages/shared/uploads";
 import { Dialog, confirmAction } from "../../components/Controls";
@@ -84,7 +85,7 @@ export function ImportQuestions({
               <>
                 <label>
                   Import mode
-                  <select
+                  <Select
                     disabled={busy}
                     value={mode}
                     onChange={(e) => {
@@ -95,7 +96,7 @@ export function ImportQuestions({
                   >
                     <option value="append">Append to Existing Questions</option>
                     <option value="replace">Replace Existing Questions</option>
-                  </select>
+                  </Select>
                 </label>
                 <UploadField
                   value={file}

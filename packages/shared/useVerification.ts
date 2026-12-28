@@ -3,6 +3,13 @@ import { VerificationRequired, type client } from "./client.ts";
 
 export function useVerification(api: ReturnType<typeof client>) {
   const [email, setEmail] = useState("");
+  const [purpose, select] = useState<"login" | "reset" | "verify">("verify");
+  function request(address: string, kind: "login" | "reset") {
+    select(kind);
+    return attempt(address, () =>
+      api.call("auth/request", { email: address, purpose: kind }, false),
+    );
+  }
   const [until, setUntil] = useState(0);
   const [remaining, setRemaining] = useState(0);
   const [sending, setSending] = useState(false);
@@ -51,9 +58,12 @@ export function useVerification(api: ReturnType<typeof client>) {
     setSending(true);
     setNotice("");
     try {
-      const result = await api.call("verification/resend", { email }, false);
+      const result =
+        purpose === "verify"
+          ? await api.call("verification/resend", { email }, false)
+          : await api.call("auth/request", { email, purpose }, false);
       wait(result.retryAfter);
-      setNotice("If verification is still pending, a new link is on its way.");
+      setNotice("If your account is eligible, a new link is on its way.");
     } catch (error) {
       if (error instanceof VerificationRequired) wait(error.retryAfter);
       setNotice((error as Error).message);
@@ -64,6 +74,8 @@ export function useVerification(api: ReturnType<typeof client>) {
 
   return {
     email,
+    purpose,
+    request,
     setEmail,
     attempt,
     resend,
@@ -74,7 +86,12 @@ export function useVerification(api: ReturnType<typeof client>) {
       ? "Sending…"
       : remaining
         ? "Resend in " + remaining + "s"
-        : "Resend verification email",
-    back: () => setEmail(""),
+        : "Resend email",
+    back: () => {
+      select("verify");
+      setEmail("");
+      wait(0);
+      setNotice("");
+    },
   };
 }

@@ -1,4 +1,5 @@
 import "tsx/cjs";
+import { existsSync } from "node:fs";
 import type { ConfigContext } from "expo/config";
 import { apiOrigin } from "./api-url";
 
@@ -6,10 +7,53 @@ import { apiOrigin } from "./api-url";
 export default function appConfig({ config }: ConfigContext) {
   if (process.env.NODE_ENV === "production" || process.env.EAS_BUILD === "true")
     apiOrigin(process.env.EXPO_PUBLIC_API_URL);
+  const unsignedIOS = process.env.COGNI_UNSIGNED_IOS === "1";
+  const host = process.env.EXPO_PUBLIC_APP_URL
+    ? new URL(apiOrigin(process.env.EXPO_PUBLIC_APP_URL)).hostname
+    : undefined;
+  const apns = ["production", "preview"].includes(
+    process.env.EAS_BUILD_PROFILE ?? "",
+  )
+    ? "production"
+    : "development";
   return {
     ...config,
+    ios: {
+      ...config.ios,
+      ...(!unsignedIOS && {
+        entitlements: { ...config.ios?.entitlements, "aps-environment": apns },
+      }),
+      ...(host &&
+        !unsignedIOS &&
+        process.env.IOS_UNIVERSAL_LINKS === "1" && {
+          associatedDomains: ["applinks:" + host],
+        }),
+    },
+    android: {
+      ...config.android,
+      ...(host && {
+        intentFilters: [
+          {
+            action: "VIEW",
+            autoVerify: true,
+            category: ["BROWSABLE", "DEFAULT"],
+            data: ["/verify-email", "/delete-account"].map((path) => ({
+              scheme: "https",
+              host,
+              path,
+            })),
+          },
+        ],
+      }),
+      googleServicesFile:
+        process.env.GOOGLE_SERVICES_JSON ||
+        (existsSync("./google-services.json")
+          ? "./google-services.json"
+          : config.android?.googleServicesFile),
+    },
     extra: {
       ...config.extra,
+      unsignedIOS,
       iosDownload: process.env.VITE_IOS_DOWNLOAD_URL,
       androidDownload: process.env.VITE_ANDROID_DOWNLOAD_URL,
       ...(process.env.EAS_PROJECT_ID && {
@@ -18,16 +62,32 @@ export default function appConfig({ config }: ConfigContext) {
     },
     plugins: [
       ...(config.plugins ?? []),
-      ["expo-notifications", { defaultChannel: "default" }],
+      [
+        "expo-build-properties",
+        { android: { extraMavenRepos: ["https://jitpack.io"] } },
+      ],
+      ...(unsignedIOS
+        ? []
+        : [
+            [
+              "expo-notifications",
+              {
+                defaultChannel: "default",
+                icon: "./assets/notification-icon.png",
+                color: "#4F6BFF",
+                mode: apns,
+              },
+            ] as [string, Record<string, unknown>],
+          ]),
       [
         "expo-splash-screen",
         {
           image: "./assets/splash-icon.png",
-          imageWidth: 112,
-          backgroundColor: "#FFFFFF",
+          imageWidth: 148,
+          backgroundColor: "#F7F8FC",
           dark: {
             image: "./assets/splash-icon-dark.png",
-            backgroundColor: "#000000",
+            backgroundColor: "#0B1F44",
           },
         },
       ],

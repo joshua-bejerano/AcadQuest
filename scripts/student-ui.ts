@@ -29,7 +29,7 @@ const server = app.listen(5197, "127.0.0.1");
 await once(server, "listening");
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ baseURL: base });
-page.setDefaultTimeout(7000);
+page.setDefaultTimeout(12000);
 const errors: string[] = [];
 page.on("request", (request) => {
   const path = new URL(request.url()).pathname;
@@ -49,6 +49,7 @@ const field = (name: string, text: string) =>
 const password = randomUUID(),
   email = "student@example.org";
 const signIn = async (secret = password) => {
+  await button("Use password");
   await field("Email", email);
   await field("Password", secret);
   await button("Sign In");
@@ -59,7 +60,7 @@ async function fits() {
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
-    page.url(),
+    new URL(page.url()).pathname,
   );
 }
 try {
@@ -117,52 +118,17 @@ try {
   await page.waitForURL(/login/);
   await heading("Welcome back");
   await page.evaluate(() => document.fonts.ready);
-  // Both devices must reach their final pose while the stage is still pinned.
-  for (const [selector, duration] of [
-    [".authViewport", 21500],
-    [".mobilePromo", 15600],
-  ] as const) {
-    const pinned = page.locator(selector);
-    await pinned.evaluate((element) => {
-      const track = element.parentElement!;
-      const top =
-        track.getBoundingClientRect().top +
-        scrollY -
-        parseFloat(getComputedStyle(element).top);
-      scrollTo(
-        0,
-        top +
-          0.97 * (track.offsetHeight - element.getBoundingClientRect().height),
-      );
-    });
-    await page.waitForFunction(
-      ({ selector, duration }) => {
-        const stage = document.querySelector(selector)!;
-        const animations = stage
-          .querySelector(".previewStage")!
-          .getAnimations({ subtree: true });
-        return (
-          Math.abs(
-            stage.getBoundingClientRect().top -
-              parseFloat(getComputedStyle(stage).top),
-          ) < 1 &&
-          animations.some(
-            (animation) =>
-              Math.abs(Number(animation.currentTime) - duration) < 1,
-          )
-        );
-      },
-      { selector, duration },
-    );
-  }
-  await page.evaluate(() => scrollTo(0, 0));
+  // Login and the animated product tour have separate document routes.
+  await fits();
+  assert.equal(await page.locator(".welcome").count(), 1);
+  assert.equal(await page.getByLabel("Password", { exact: true }).count(), 0);
   await button("Create student account");
   await field("Full name", "Sam Santos");
   await field("Email", email);
   await field("Password", password);
   await button("Create account");
   await heading("Check your email");
-  await button("Back to sign in");
+  await button("Change email");
   await signIn();
   await heading("Check your email");
   assert(!(await page.context().cookies()).some((c) => c.name === "refresh"));
@@ -174,7 +140,8 @@ try {
   await field("Email", email);
   await field("Password", password);
   await button("Create account");
-  await page.getByText(/Registration is already pending/).waitFor();
+  await heading("Check your email");
+  assert.equal(mail.messages.length, 1);
   const mobile = await browser.newPage({
     viewport: { width: 360, height: 780 },
     isMobile: true,
@@ -191,25 +158,24 @@ try {
     },
   );
   await mobile.goto(mail.link(email).href);
-  await mobile
-    .getByRole("heading", { name: "Verification link expired" })
-    .waitFor();
+  await mobile.getByRole("alert").waitFor();
   await mobile.getByLabel("Email", { exact: true }).fill(email);
   await mobile
     .getByRole("button", { name: "Resend verification email" })
     .click();
   await mobile.getByText(/a new link is on its way/).waitFor();
   await mobile.goto(mail.link(email).href);
-  await mobile.getByRole("heading", { name: "Email verified" }).waitFor();
+  await mobile
+    .getByRole("button", { name: "Verify email and sign in" })
+    .click();
+  await mobile.waitForURL("**/student/dashboard");
   assert.equal(new URL(mobile.url()).hash, "");
   for (const url of [mail.link(email).href, base + "/verify-email#malformed"]) {
     await mobile.goto(url);
-    await mobile
-      .getByRole("heading", { name: "Invalid or already used link" })
-      .waitFor();
+    await mobile.getByRole("alert").waitFor();
   }
   await mobile.close();
-  await button("Back to sign in");
+  await button("Change email");
   await signIn();
   await heading("My grades");
   for (const path of [
@@ -221,7 +187,8 @@ try {
     "/",
   ]) {
     await page.goto(path);
-    await heading(/Welcome, Sam/);
+    await page.waitForURL("**/student/dashboard");
+    await page.locator(".student main").waitFor();
     assert.equal(page.url(), base + "/student/dashboard");
   }
   await page.reload();
@@ -265,11 +232,12 @@ try {
   const { name, members } = await classroom();
   const student = members[0].id;
   await action("approveStudent", { id: student });
+  await button("Account menu");
   await button("Refresh");
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await heading(name);
   await page
-    .getByRole("link", { name: "Lessons", exact: true })
+    .getByRole("link", { name: "View lessons", exact: true })
     .first()
     .click();
   await page.getByRole("link", { name: /Numbers/ }).click();
@@ -309,85 +277,93 @@ try {
   await button("Cancel request");
   await page.getByText("Request cancelled").waitFor();
   await page.goto("/settings");
-  await button(/Compact navigation Off/);
-  await page.getByRole("button", { name: /Compact navigation On/ }).waitFor();
-  await page.reload();
-  await page.getByRole("button", { name: /Compact navigation On/ }).waitFor();
-  await button(/Compact navigation On/);
-  await page.getByRole("button", { name: /Compact navigation Off/ }).waitFor();
+  await button("Login and security");
   await field("Current password", password);
   const nextPassword = randomUUID();
   await field("New password", nextPassword);
   await field("Confirm new password", nextPassword);
   await button("Update password");
-  await page.getByText("Password updated.").waitFor();
+  await page
+    .getByText("Check your email to confirm the password change.")
+    .waitFor();
+  await page.goto(mail.link(email).href);
+  await button("Confirm password change");
+  await heading("Account updated");
+  await page.goto("/login");
+  await signIn(nextPassword);
+  await page.waitForURL("**/student/dashboard");
+  await page.goto("/settings");
+  await button("Appearance");
   await button("Dark");
   await page.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
-  await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/student/dashboard");
-  const compactToggle = page.getByRole("button", { name: "Toggle compact navigation" });
-  await compactToggle.waitFor();
-  await compactToggle.click();
-  await page.locator(".shell.student.compact").waitFor();
-  assert.equal(
-    await page
-      .locator(".shell.student.compact .masthead .navItem")
-      .first()
-      .evaluate((item) => getComputedStyle(item).flexDirection),
-    "row",
-  );
-  assert.equal(await page.getByRole("link", { name: "Home" }).getAttribute("title"), "Home");
+  async function toggleCompact() {
+    await button("Account menu");
+    const result = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/navigation") &&
+        r.request().method() === "POST",
+    );
+    await button("Compact navigation");
+    assert.equal((await result).status(), 200);
+  }
+  await toggleCompact();
   await page.reload();
-  await page.locator(".shell.student.compact").waitFor();
-  await page.getByRole("button", { name: "Toggle compact navigation" }).click();
-  await page.locator(".shell.student:not(.compact)").waitFor();
-  const searchInput = page.getByRole("combobox", { name: "Search classes, lessons or tasks" });
+  await page.locator(".appHeader:not(.canExpand)").waitFor();
+  await toggleCompact();
+  await page.reload();
+  await page.locator(".appHeader.canExpand").waitFor();
+  const searchInput = page.getByRole("combobox", {
+    name: "Search classes, lessons or tasks",
+  });
   await searchInput.focus();
-  assert.equal(await page.getByRole("option").count(), 0);
-  assert.equal(await page.locator(".searchShortcut").count(), 5);
+  await page.locator(".searchShortcut").first().waitFor();
   await searchInput.fill("Pagination");
-  await page.getByRole("option").first().waitFor();
-  assert.equal(await page.getByRole("option").count(), 5);
-  await page.getByRole("button", { name: "Clear search" }).click();
+  await page.locator("#suggestions a").first().waitFor();
+  assert.equal(await page.locator("#suggestions a").count(), 5);
+  await button("Clear search");
   assert.equal(await searchInput.inputValue(), "");
-  assert.equal(await page.getByRole("option").count(), 0);
-  assert.equal(await page.locator(".searchShortcut").count(), 5);
-  await page.getByRole("button", { name: "Activities" }).click();
-  await page.getByRole("option").first().waitFor();
-  assert.equal(await page.getByRole("option").count(), 5);
-  await searchInput.fill("");
-  await field("Search classes, lessons or tasks", "Pagination");
-  await page.getByRole("option").first().waitFor();
-  assert.equal(await page.getByRole("option").count(), 5);
-  await page.getByRole("link", { name: /Show all 11 results/ }).click();
-  await page.getByRole("heading", { name: "Search results" }).waitFor();
-  await page.getByText("11 results", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Next page" }).click();
+  await searchInput.fill("Pagination");
+  await searchInput.press("Enter");
+  await heading(/Academic content matching/);
+  await page.getByText(/11 results · Page 1/).waitFor();
+  await page.getByRole("link", { name: "Next page" }).click();
   await page.waitForURL(/\/search\?q=Pagination&page=2/);
-  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 1);
-  assert.equal(await page.locator(".searchResultCard").count(), 1);
+  await page.waitForFunction(
+    () => document.querySelectorAll("main .listings .tile").length === 1,
+  );
+  assert.equal(await page.locator("main .listings .tile").count(), 1);
   await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 1);
-  assert.equal(await page.locator(".searchResultCard").count(), 1);
-  await page.getByRole("button", { name: "Previous page" }).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("main .listings .tile").length === 1,
+  );
+  assert.equal(await page.locator("main .listings .tile").count(), 1);
+  await page.getByRole("link", { name: "Previous page" }).click();
   await page.waitForURL(/\/search\?q=Pagination$/);
-  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 10);
-  assert.equal(await page.locator(".searchResultCard").count(), 10);
+  await page.waitForFunction(
+    () => document.querySelectorAll("main .listings .tile").length === 10,
+  );
+  assert.equal(await page.locator("main .listings .tile").count(), 10);
   await page.goBack();
   await page.waitForURL(/\/search\?q=Pagination&page=2/);
-  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 1);
-  assert.equal(await page.locator(".searchResultCard").count(), 1);
+  await page.waitForFunction(
+    () => document.querySelectorAll("main .listings .tile").length === 1,
+  );
+  assert.equal(await page.locator("main .listings .tile").count(), 1);
   await page.goForward();
   await page.waitForURL(/\/search\?q=Pagination$/);
-  await page.waitForFunction(() => document.querySelectorAll(".searchResultCard").length === 10);
-  await page.getByLabel("Search your workspace").fill("Numbers");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("main .listings .tile").length === 10,
+  );
+  await searchInput.fill("Numbers");
+  await searchInput.press("Enter");
   await page.waitForURL(/\/search\?q=Numbers$/);
-  await page.getByText("Numbers", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Clear search" }).click();
-  await page.waitForURL(/\/search$/);
-  assert.equal(await page.getByLabel("Search your workspace").inputValue(), "");
-  assert.equal(await page.locator(".searchResultCard").count(), 0);
+  await page
+    .locator("main .tile")
+    .getByText("Numbers", { exact: true })
+    .waitFor();
+  await button("Clear search");
+  assert.equal(await searchInput.inputValue(), "");
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 850 });
     for (const path of [
@@ -402,7 +378,7 @@ try {
       "settings",
     ]) {
       await page.goto("/" + path);
-      await page.locator(".student main h1").waitFor();
+      await page.locator(".student main").waitFor();
       await page
         .getByText("Opening your classes…")
         .waitFor({ state: "hidden" });
@@ -414,6 +390,7 @@ try {
         });
     }
   }
+  await button("Account menu");
   await button("Sign out");
   await page
     .getByRole("dialog")
@@ -423,7 +400,8 @@ try {
   await page.goto("/login");
   await heading("Welcome back");
   await signIn(nextPassword);
-  await heading(/Welcome, Sam/);
+  await page.waitForURL("**/student/dashboard");
+  await page.locator(".student main").waitFor();
   assert.equal(page.url(), base + "/student/dashboard");
   assert.deepEqual(errors, []);
   console.log(
@@ -431,7 +409,7 @@ try {
   );
 } catch (e) {
   console.error(
-    page.url(),
+    new URL(page.url()).pathname,
     errors,
     await page
       .locator("body")

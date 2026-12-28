@@ -30,21 +30,21 @@ export function InfoPage({ page }: { page: keyof typeof infoContent }) {
             <h2>Delete your account</h2>
             <p>{studentDeletion}</p>
             <p>{instructorDeletion}</p>
-            <a href="/delete-account">Delete your AcadQuest account</a>
+            <a href="/delete-account">Delete your Cogni account</a>
           </section>
         </>
       )}
       {page === "Delete account" && <DeleteAccount />}
       {["Delete account", "Support", "Privacy"].includes(page) && (
         <p>
-          For help with AcadQuest or a privacy request, email{" "}
+          For help with Cogni or a privacy request, email{" "}
           <a href={"mailto:" + contact}>{contact}</a>. Never send your password.
         </p>
       )}
       {page === "About" && (
         <section id="application">
           <h2>Application information</h2>
-          <p>AcadQuest · Version 1.0</p>
+          <p>Cogni · Version 1.0</p>
         </section>
       )}
     </article>

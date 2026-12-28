@@ -67,7 +67,7 @@ export function DeleteAccount() {
             {teacher ? instructorDeletion : studentDeletion}
           </Text>
           <Text style={s.note}>
-            This ends all sessions and cannot be undone.
+            We’ll email a link for final confirmation. Deletion ends all sessions and cannot be undone.
           </Text>
           <Input
             label="Current password"
@@ -86,7 +86,7 @@ export function DeleteAccount() {
           )}
           <Button label="Cancel" disabled={deleting} onPress={close} />
           <Button
-            label={deleting ? "Please wait…" : "Confirm deletion"}
+            label={deleting ? "Please wait…" : "Send confirmation email"}
             destructive
             disabled={!password || deleting}
             onPress={async () => {

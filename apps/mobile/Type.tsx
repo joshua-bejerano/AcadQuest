@@ -13,9 +13,10 @@ export function Text({ style, ...props }: TextProps) {
           : "Figtree_400Regular";
   return (
     <NativeText
+      ellipsizeMode="tail"
       {...props}
       style={[
-        { flexShrink: 1, color: palette.ink },
+        { minWidth: 0, flexShrink: 1, color: palette.ink },
         style,
         !fontFamily && { fontFamily: face, fontWeight: "normal" },
       ]}

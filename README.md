@@ -1,6 +1,6 @@
-# AcadQuest
+# Cogni
 
-Partial development build. Use fictional student data only. Tested locally with Node 26.15 and npm 11.21.3. Use the root lockfile for all workspaces.
+See [Build and deploy](BUILD_AND_DEPLOY.md) for release configuration, validation, and local exports. Use test data until deployment checks are complete.
 
 ## Application structure
 
@@ -12,21 +12,15 @@ The React Native app uses five Expo Router tabs per role and role-protected deta
 
 1. Create a [Render Blueprint](https://render.com/docs/blueprint-spec) from the repository root. The Dockerfile builds the web app and API with `npm run build`, includes LibreOffice Writer for DOCX previews and starts the compiled server on Render’s `PORT`. One service serves the portal, all deep links and `/api/v1` on the same HTTPS origin. No catch-all rewrite is needed.
 2. Supply `MONGO_URI` privately for a persistent MongoDB replica set or sharded cluster. Include a database name, grant the application read and write access to that database, allow the service’s outbound addresses and enable backups. MongoDB holds accounts, sessions, classes and new uploads. A Render disk is unnecessary. Keep the generated `JWT_SECRET` stable. For an existing installation preserve its secret and any legacy S3 settings.
-3. The default origin is `RENDER_EXTERNAL_URL`. For a custom domain set `WEB_ORIGIN` to its canonical HTTPS origin. During a domain migration, `WEB_ORIGIN` can contain comma-separated exact origins, such as `https://acadquest.dpdns.org,https://acadquest-fq5h.onrender.com`; remove the old origin after migration. Leave `VITE_API_URL` unset for same-origin web/API requests. Confirm `/healthz` returns 200.
+3. Set `APP_URL` to the public HTTPS web origin, `API_URL` to the HTTPS API origin and `WEB_ORIGIN` to the exact allowed browser origins. During a domain migration, `WEB_ORIGIN` can contain comma-separated exact origins, such as `https://acadquest.dpdns.org,https://acadquest-fq5h.onrender.com`; remove the old origin after migration. Leave `VITE_API_URL` unset for same-origin web/API requests. Confirm `/healthz` returns 200.
 4. Set server secrets `ADMIN_EMAIL` and `ADMIN_PASSWORD` together. Choose an unused email and a strong password of 10 or more characters, up to 72 bytes. Startup creates one protected administrator with full instructor capabilities and the same classroom ownership rules. It never converts another account or resets an existing password. Leave both unset for local first-instructor setup.
-5. Optionally set `VITE_IOS_DOWNLOAD_URL` to an HTTPS App Store, TestFlight or authorized distribution page and `VITE_ANDROID_DOWNLOAD_URL` to an HTTPS APK download or the published Google Play listing. Set the same public values in the Expo build environment and rebuild both clients. Each missing or invalid link shows Coming Soon under **AcadQuest on Mobile**. Direct IPA links are rejected.
-6. Set `EXPO_PUBLIC_API_URL` in the mobile production build environment to the public HTTPS origin without `/api/v1`. Rebuild both apps. Only public values belong in the client environment. See [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
+5. Optionally set `VITE_IOS_DOWNLOAD_URL` to an HTTPS App Store, TestFlight or authorized distribution page and `VITE_ANDROID_DOWNLOAD_URL` to an HTTPS APK download or the published Google Play listing. Set the same public values in the Expo build environment and rebuild both clients. Each missing or invalid link shows Coming Soon under **Cogni on Mobile**. Direct IPA links are rejected.
+6. Set `EXPO_PUBLIC_APP_URL` and `EXPO_PUBLIC_API_URL` in the mobile production build environment to the respective web and API origins without paths. Rebuild both apps. Only public values belong in the client environment. See [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
 7. Before use, sign in, reload a protected route, upload a test lesson and confirm its document opens after a restart. Check both roles on mobile.
 
 ## Email verification
 
-AcadQuest sends mail through Gmail SMTP. Create a dedicated Gmail account, enable Google 2-Step Verification, then create an App Password in Google Account security settings. Set `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `EMAIL_FROM_NAME=AcadQuest`, and `EMAIL_FROM_ADDRESS` in the Render server service (or root `.env` locally). Use the Gmail address for both address variables and paste the 16-character App Password; never use the account password. Optionally set `CLIENT_URL` to the public web origin; otherwise verification links use `WEB_ORIGIN` or Render’s URL. Keep SMTP credentials out of Vite and Expo variables. If Gmail SMTP rejects delivery, registration remains retryable and the server logs only a safe error code.
-
-The public Render blueprint declares the Gmail variables as private service settings. Test SMTP authentication locally after configuring `.env` with `npm run mail:check`; it reports only success or a safe error code. Gmail may require an App Password and can block sending if account security settings are incomplete. Account deletion sends a single-use confirmation link; opening it does not delete the account, and a separate button confirms the action. Successful password changes send a notice without including the password. No password-reset flow currently exists.
-
-Set `WEB_ORIGIN` to the public HTTPS web origin or use Render’s default. It accepts comma-separated exact origins for a temporary migration allowlist. The optional `EMAIL_VERIFICATION_URL` must point to `/verify-email` on the primary origin. A localhost link only works on the machine hosting the web app. Disable provider click tracking so the token fragment reaches the browser intact.
-
-Each link works once and expires after 30 minutes. Students can request a replacement after one minute. Signing in with the original password reopens verification for pending registrations and older student accounts without a verification flag. Trusted operator-provisioned accounts are ready to use.
+Cogni uses Resend for link sign-in, verification, password recovery, security changes and deletion confirmation. Configure the server using [.env.example](.env.example). A link expires after 30 minutes and needs explicit confirmation. Request another after 60 seconds. Verified accounts may also use passwords. See [deployment instructions](BUILD_AND_DEPLOY.md).
 
 ## Android distribution
 
@@ -34,7 +28,7 @@ See [Android builds and Google Play](docs/google-play/README.md) for APK and sig
 
 ## Run locally
 
-Run each service from the acadquest directory in a separate terminal. On a fresh checkout run `npm ci`, copy `.env.example` to `.env` and set MONGO_URI=mongodb://127.0.0.1:27019/acadquest?replicaSet=aq and JWT_SECRET set to the output of openssl rand -hex 48.
+Run each service from the repository root in a separate terminal. On a fresh checkout run `npm ci`, copy `.env.example` to `.env` and set MONGO_URI=mongodb://127.0.0.1:27019/acadquest?replicaSet=aq and JWT_SECRET set to the output of openssl rand -hex 48.
 
 1. Run `npm run db` for a development replica set on loopback, with data in .mongo. Keep port 27019 free. For a managed replica set, replace MONGO_URI and skip this process.
 2. First-instructor setup requires a loopback browser, local API and local MongoDB. For a new local database, start the API and website in steps 3 and 4, then select **Create instructor account**. Setup closes after the first instructor. Additional instructors can be provisioned from zsh by the operator. Choose a password of at least ten characters and at most 72 bytes.
@@ -55,7 +49,7 @@ Create and manage question banks at `/question-banks` or in the mobile Assessmen
 
 Set `ACADEMIC_TIME_ZONE` on the API to an IANA time zone. The default is `Asia/Manila`. Clients convert access dates to UTC milliseconds. Activity deadlines mark late work. Closing access stops submissions, and quiz timers cannot extend past closing.
 
-Lessons accept PDF and DOCX files up to 8 MiB. Other attachments accept PDF, PNG or JPEG. For paginated DOCX previews, install LibreOffice on the API host with the document fonts. Set `LIBREOFFICE_BIN` to the absolute path of `soffice` if it is outside PATH, /Applications or the AcadQuest macOS user cache. Use a dedicated low-privilege server account and restrict outbound access for document conversion. Each conversion uses its own temporary profile. The PDF preview preserves page sizes and orientation, while downloads retain the original Word file. Font substitution can affect pagination.
+Lessons accept PDF and DOCX files up to 8 MiB. Other attachments accept PDF, PNG or JPEG. For paginated DOCX previews, install LibreOffice on the API host with the document fonts. Set `LIBREOFFICE_BIN` to the absolute path of `soffice` if it is outside PATH, /Applications or the Cogni macOS user cache. Use a dedicated low-privilege server account and restrict outbound access for document conversion. Each conversion uses its own temporary profile. The PDF preview preserves page sizes and orientation, while downloads retain the original Word file. Font substitution can affect pagination.
 
 Run `npm run ui` with Chrome and LibreOffice installed to test mixed-size lesson documents, browser navigation and database persistence. The test generates five-page PDF and DOCX files with A4, landscape Letter, Legal, custom and portrait Letter pages. At 100%, the viewer maps 72 PDF points to 96 CSS pixels. Fit modes recalculate for each page, including when the window changes size.
 
@@ -66,6 +60,8 @@ Compare the [desktop reader](docs/screens/web-lesson-viewer.png), [narrow DOCX r
 See the [web architecture and verification report](docs/web-architecture.md) for the route map and hosting configuration.
 
 ## Interface previews
+
+Chrome captures from the current production build show the [desktop dashboard](docs/screens/cogni/1440.png), [mobile instructor dashboard](docs/screens/cogni/390.png), [student dashboard](docs/screens/cogni/student.png), [dark theme](docs/screens/cogni/dark.png) and [mobile sign-in](docs/screens/cogni/login.png). Run `npm run ui:cogni` for updated captures in the operating system temporary directory. The older walkthroughs below cover previous revisions.
 
 The sign-in demonstration uses local sample data in `packages/shared/Showcase.tsx`. Web and native render the same 24-second timeline using CSS keyframes and React Native Animated. The phone and laptop use projected vector hardware. Both clients share subject abbreviations, instructor navigation, dashboard metrics and quick actions. The browser renders the instructor dashboard components directly, and the mobile preview uses native text and vector icons. The preview never requests account data.
 
@@ -85,4 +81,4 @@ Express exposes /api/v1/register, login, refresh, logout, rooms, rooms/{id}/{act
 
 Assessments use equal-weight single-answer questions and a percentage threshold. A third-place tie blocks finalization. Quizzes and exams share the same engine and can open on a schedule. Manual adjudication and disqualifications are missing. Vouchers record an instructor-entered privilege and expire after 30 days. Eligibility and application to specific course requirements still need enforcement.
 
-The clients use fetch, React state, CSS and React Native styles. Push notifications register signed-in mobile devices and notify active students when an instructor adds a lesson, activity or assessment. Native push requires an EAS development or release build and valid APNs and FCM credentials configured for the EAS project; Expo Go does not support remote push on Android. Offline changes, comprehensive audit coverage and security review remain unfinished. Quiz authoring uses a four-step editor. See the [Excel question template](docs/AcadQuest_Question_Import_Template.xlsx) and [interface verification](docs/redesign.md). Run npm run ui with Chrome installed for instructor browser tests. Run `npm run ui:student` for the student browser flow with captured mail and a temporary database. No production readiness claim.
+The clients use fetch, React state, CSS and React Native styles. Push notifications register signed-in mobile devices and notify active students when an instructor adds a lesson, activity or assessment. Native push requires an EAS development or release build and valid APNs and FCM credentials configured for the EAS project; Expo Go does not support remote push on Android. Offline changes, comprehensive audit coverage and security review remain unfinished. Quiz authoring uses a four-step editor. See the [Excel question template](docs/Cogni_Question_Import_Template.xlsx) and [interface verification](docs/redesign.md). Run npm run ui with Chrome installed for instructor browser tests. Run `npm run ui:student` for the student browser flow with captured mail and a temporary database. No production readiness claim.

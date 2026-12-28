@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#A4C8FF" d="M26 8H94L84 36H39Z M6 36H39L30 64H16Z M30 64H81L70 92H39Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="129 132 259 164">
+  <defs>
+    <radialGradient id="top" gradientUnits="userSpaceOnUse" cx="228" cy="219" r="126" fx="228" fy="219">
+      <stop stop-color="#F7FAFF"/><stop offset=".25" stop-color="#E3EEFF"/><stop offset=".72" stop-color="#89A4FF"/><stop offset="1" stop-color="#DEE9FF"/>
+    </radialGradient>
+    <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="226" y1="281" x2="336" y2="243">
+      <stop stop-color="#ABC5FF"/><stop offset=".27" stop-color="#E3EEFF"/><stop offset=".58" stop-color="#ABC5FF"/><stop offset=".92" stop-color="#DEE9FF"/><stop offset="1" stop-color="#DEE9FF" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="148" y1="235" x2="370" y2="190">
+      <stop stop-color="#BDE3FF"/><stop offset=".13" stop-color="#89A4FF"/><stop offset=".38" stop-color="#ABC5FF"/><stop offset=".78" stop-color="#F7FAFF"/><stop offset="1" stop-color="#ABC5FF"/>
+    </linearGradient>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="152" y1="200" x2="211" y2="199">
+      <stop stop-color="#BDE3FF"/><stop offset="1" stop-color="#BDE3FF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M183 236C198 256 207 278 239 290C278 305 326 284 344 244L319 231C300 269 253 275 229 240Z" fill="url(#arc)"/><path d="M129.4 216.6C131 200 166 201 190 181C205 169 212 155 231 144C270 120 320 137 343 170C351 182 351 184 369 190L329 201C309 161 271 156 246 174C230 185 222 199 222 219Z" fill="url(#top)"/><path d="M129.4 216.6C141 204 168 216 208 218C253 220 320 203 353 193C367 189 381 190 386 199C391 210 370 217 354 222C302 239 236 246 187 240C152 236 127 228 129.4 216.6Z" fill="url(#band)"/><path d="M129.4 216.6C131 200 166 201 190 181C205 169 212 155 231 144C270 120 320 137 343 170C351 182 351 184 369 190L329 201C309 161 271 156 246 174C230 185 222 199 222 219Z M129.4 216.6C141 204 168 216 208 218C253 220 320 203 353 193C367 189 381 190 386 199C391 210 370 217 354 222C302 239 236 246 187 240C152 236 127 228 129.4 216.6Z" fill="url(#left)"/>
+
+  </svg>

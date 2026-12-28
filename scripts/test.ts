@@ -48,6 +48,7 @@ try {
       .send({ ...b, mobile: !teacher })
       .expect(200);
     return {
+      renew: (token:string)=>{body.token=token},
       id: body.id,
       password: b.password,
       refresh: body.refresh,
@@ -98,7 +99,7 @@ try {
   await api
     .post("/api/v1/register")
     .send({ email, password, name: "Duplicate" })
-    .expect(409);
+    .expect(200,{pending:true,retryAfter:60});
   const login = await api
     .post("/api/v1/login")
     .send({ email, password, mobile: true })
@@ -150,7 +151,7 @@ try {
     securityHeaders = {
       Authorization: "Bearer " + securityAccount.token,
     },
-    updatedPassword = "AcadQuest-" + randomUUID();
+    updatedPassword = "Cogni-" + randomUUID();
   await api
     .post("/api/v1/password")
     .set(securityHeaders)
@@ -188,16 +189,17 @@ try {
       currentPassword: securityAccount.password,
       newPassword: updatedPassword,
     })
-    .expect(200);
+    .expect(202);
+  await api.post("/api/v1/auth/confirm").send({purpose:"password",token:mail.link("student0@example.org").hash.split(".")[1]}).expect(200);
   const passwordNotice = mail.messages.find(
-    (message) => message.subject === "Your AcadQuest password has been changed",
+    (message) => message.subject === "Your Cogni password has been changed",
   );
   assert(passwordNotice?.text.includes("was changed on"));
   assert(!passwordNotice?.text.includes(updatedPassword));
   await api
     .get("/api/v1/rooms")
     .set(securityHeaders)
-    .expect(200);
+    .expect(401);
   await api
     .get("/api/v1/rooms")
     .set("Authorization", "Bearer " + secondarySession.body.token)
@@ -210,7 +212,7 @@ try {
       mobile: true,
     })
     .expect(401);
-  await api
+  const renewed=await api
     .post("/api/v1/login")
     .send({
       email: "student0@example.org",
@@ -218,6 +220,8 @@ try {
       mobile: true,
     })
     .expect(200);
+  securityAccount.renew(renewed.body.token);
+  securityAccount.token=renewed.body.token;securityAccount.refresh=renewed.body.refresh;
   for (let run = 0; run < 2; run++) {
     await t.post("", { name: "Science " + run });
     const room = (await t.rooms()).find(

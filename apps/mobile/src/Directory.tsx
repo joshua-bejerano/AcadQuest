@@ -7,7 +7,7 @@ import { roleOf, type DirectoryUser } from "../../../packages/shared/community";
 import { ThemeMode } from "../palette";
 import { Text } from "../Type";
 import { s, palette as c } from "../ui";
-import { api } from "./session";
+import { api, SessionContext } from "./session";
 import { QuickPress } from "./QuickActions";
 import { Avatar } from "./Headers";
 import { communityColors } from "./design";
@@ -27,6 +27,7 @@ export function UserResult({
   close: (navigate: () => void) => void;
   contacts: boolean;
 }) {
+  contacts = contacts && person.canMessage;
   const colors = communityColors[useContext(ThemeMode)];
   const profile = () => close(() => openProfile(person.id));
   const message = () => close(() => openConversation(person.id));
@@ -74,14 +75,50 @@ export function Directory({
   query,
   close,
   contacts = false,
-  initialRole = "All",
+  initialRole,
+  selectedRole,
+  onRole,
 }: {
   query: string;
   close: (navigate: () => void) => void;
   contacts?: boolean;
   initialRole?: string;
+  selectedRole?: string;
+  onRole?: (role: string) => void;
 }) {
-  const [role, filter] = useState(initialRole);
+  const { directoryVersion } = useContext(SessionContext)!;
+  const [localRole, filter] = useState("All");
+  const role = initialRole ?? selectedRole ?? localRole;
+  return (
+    <View style={{ gap: 12 }}>
+      {!initialRole && (
+        <Pills
+          items={["All", "Students", "Instructors", "Administrators"]}
+          value={role}
+          onChange={onRole ?? filter}
+        />
+      )}
+      <DirectoryResults
+        key={directoryVersion + ":" + role + ":" + query}
+        query={query}
+        role={role}
+        close={close}
+        contacts={contacts}
+      />
+    </View>
+  );
+}
+function DirectoryResults({
+  query,
+  role,
+  close,
+  contacts,
+}: {
+  query: string;
+  role: string;
+  close: (navigate: () => void) => void;
+  contacts: boolean;
+}) {
   const [items, setItems] = useState<DirectoryUser[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
@@ -93,50 +130,52 @@ export function Directory({
     const { signal } = controller;
     fail("");
     wait(true);
-    if (page === 1) setItems([]);
-    const timer = setTimeout(() => {
-      void api
-        .call(
-          "users?q=" +
-            encodeURIComponent(query) +
-            "&role=" +
-            role +
-            "&page=" +
-            page,
-          undefined,
-          true,
-          signal,
-        )
-        .then((result) => {
-          if (signal.aborted) return;
-          setItems((previous) =>
-            page === 1 ? result.items : [...previous, ...result.items],
-          );
-          setMore(result.more);
-        })
-        .catch((e) => {
-          if (!signal.aborted) fail(e.message);
-        })
-        .finally(() => {
-          if (!signal.aborted) wait(false);
-        });
-    }, 250);
+
+    const timer = setTimeout(
+      () => {
+        void api
+          .call(
+            "users?q=" +
+              encodeURIComponent(query) +
+              "&role=" +
+              role +
+              "&page=" +
+              page,
+            undefined,
+            true,
+            signal,
+          )
+          .then((result) => {
+            if (signal.aborted) return;
+            setItems((previous) =>
+              Array.from(
+                new Map<string, DirectoryUser>(
+                  [...previous, ...result.items].map((person) => [
+                    person.id,
+                    person,
+                  ]),
+                ).values(),
+              ),
+            );
+            setMore(result.more);
+          })
+          .catch((e) => {
+            if (!signal.aborted) fail(e.message);
+          })
+          .finally(() => {
+            if (!signal.aborted) wait(false);
+          });
+      },
+      page === 1 && query ? 250 : 0,
+    );
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, role, page, attempt, contacts]);
-  useEffect(() => setPage(1), [query]);
+  }, [query, role, page, attempt]);
+
   return (
     <View style={{ gap: 12 }}>
-      <Pills
-        items={["All", "Students", "Instructors", "Administrators"]}
-        value={role}
-        onChange={(value) => {
-          filter(value);
-          setPage(1);
-        }}
-      />
       <View>
         {items.map((person) => (
           <UserResult

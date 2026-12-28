@@ -200,7 +200,7 @@ export function MacDesktop({
               />
             </Box>
             <Label x={117} y={2} size={7} color={c.ink}>
-              AcadQuest
+              Cogni
             </Label>
           </Box>
           <Box

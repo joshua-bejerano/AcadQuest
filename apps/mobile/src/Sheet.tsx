@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useMemo,
   type ReactNode,
 } from "react";
 import {
@@ -11,8 +12,7 @@ import {
   Animated,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
-  Platform,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +20,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
+import { Overlay, OverlayHost, ReduceMotion } from "./Overlay";
+export { ReduceMotion } from "./Overlay";
 import { ThemeMode } from "../palette";
 import { radius } from "./design";
 import { sizes } from "../../../packages/shared/design";
@@ -38,9 +40,36 @@ type Panel = {
 
 function SheetPanel({ title, close, children, busy, closeLabel }: Panel) {
   const insets = useSafeAreaInsets();
+  const reduce = useContext(ReduceMotion);
+  const [drag] = useState(() => new Animated.Value(0));
+  // Limit dragging to the header so scrolling a form never dismisses it.
+  const gesture = useMemo(() => {
+    function reset() {
+      if (reduce) drag.setValue(0);
+      else
+        Animated.spring(drag, {
+          toValue: 0,
+          overshootClamping: true,
+          useNativeDriver: true,
+        }).start();
+    }
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+        !busy && dy > 8 && dy > Math.abs(dx),
+      onPanResponderMove: (_, { dy }) => {
+        if (!reduce) drag.setValue(Math.max(0, dy));
+      },
+      onPanResponderRelease: (_, { dy, vy }) => {
+        reset();
+        if (!busy && (dy > 80 || (dy > 24 && vy > 0.8))) close();
+      },
+      onPanResponderTerminate: reset,
+    });
+  }, [busy, close, reduce, drag]);
   return (
-    <View
+    <Animated.View
       style={{
+        transform: [{ translateY: drag }],
         width: "100%",
         maxWidth: 600,
         maxHeight: "100%",
@@ -53,27 +82,45 @@ function SheetPanel({ title, close, children, busy, closeLabel }: Panel) {
         overflow: "hidden",
       }}
     >
-      <View
-        style={[
-          s.row,
-          {
-            paddingLeft: busy ? 12 : 64,
-            paddingRight: 12,
-            paddingVertical: 8,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderColor: c.line,
-          },
-        ]}
-      >
-        <Text
-          accessibilityRole="header"
-          style={[s.label, s.fill, { textAlign: "center" }]}
-        >
-          {title}
-        </Text>
+      <View {...gesture.panHandlers}>
         {!busy && (
-          <HeaderButton label={closeLabel || "Close"} icon={X} action={close} />
+          <View
+            style={{
+              alignSelf: "center",
+              marginTop: 10,
+              width: 36,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: c.border,
+            }}
+          />
         )}
+        <View
+          style={[
+            s.row,
+            {
+              paddingLeft: busy ? 12 : 64,
+              paddingRight: 12,
+              paddingVertical: 8,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderColor: c.line,
+            },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[s.label, s.fill, { textAlign: "center" }]}
+          >
+            {title}
+          </Text>
+          {!busy && (
+            <HeaderButton
+              label={closeLabel || "Close"}
+              icon={X}
+              action={close}
+            />
+          )}
+        </View>
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -85,7 +132,7 @@ function SheetPanel({ title, close, children, busy, closeLabel }: Panel) {
       >
         {children}
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -117,18 +164,13 @@ export function Sheet({
   }, [offset, visible, reduce, prompt]);
   if (!visible) return null;
   return (
-    <Modal
-      transparent
-      visible
-      animationType={reduce ? "none" : "fade"}
-      statusBarTranslucent
-      onRequestClose={() => {
+    <Overlay
+      close={() => {
         if (!active.busy) active.close();
       }}
-      supportedOrientations={["portrait", "landscape"]}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior="padding"
         style={{
           flex: 1,
           backgroundColor: c.backdrop,
@@ -161,7 +203,7 @@ export function Sheet({
           {prompt && <SheetPanel {...prompt} />}
         </Animated.View>
       </KeyboardAvoidingView>
-    </Modal>
+    </Overlay>
   );
 }
 
@@ -172,8 +214,6 @@ type Action = {
 };
 type Show = (title: string, message?: string, actions?: Action[]) => void;
 
-// Sheets and full-screen readers own their prompts so they appear above
-// the current native presentation, including when the keyboard is open.
 function PromptText({ message }: { message: string }) {
   useContext(ThemeMode);
   return <Text style={s.body}>{message}</Text>;
@@ -183,7 +223,11 @@ export function usePrompt() {
   const show = useCallback<Show>(
     (title, message, actions = [{ text: "OK" }]) => {
       Keyboard.dismiss();
-      const close = () => setPrompt(undefined);
+      let dismissed = false;
+      const close = () => {
+        dismissed = true;
+        setPrompt(undefined);
+      };
       setPrompt({
         title,
         close,
@@ -199,6 +243,7 @@ export function usePrompt() {
                 }
                 destructive={action.style === "destructive"}
                 onPress={() => {
+                  if (dismissed) return;
                   close();
                   action.onPress?.();
                 }}
@@ -213,11 +258,56 @@ export function usePrompt() {
   return [show, prompt] as const;
 }
 
-export const ReduceMotion = createContext(true);
+const ToastContext = createContext<(message: string) => void>(() => {});
+export const useToast = () => useContext(ToastContext);
+function Toast({ message, clear }: { message: string; clear: () => void }) {
+  const insets = useSafeAreaInsets();
+  const reduce = useContext(ReduceMotion);
+  const [opacity] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(message);
+    const sequence = Animated.sequence([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: reduce ? 0 : 140,
+        useNativeDriver: true,
+      }),
+      Animated.delay(3000),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: reduce ? 0 : 140,
+        useNativeDriver: true,
+      }),
+    ]);
+    sequence.start(({ finished }) => {
+      if (finished) clear();
+    });
+    return () => sequence.stop();
+  }, [message, opacity, reduce, clear]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        alignSelf: "center",
+        top: insets.top + 12,
+        maxWidth: "90%",
+        padding: 16,
+        borderRadius: radius.media,
+        backgroundColor: c.ink,
+        opacity,
+      }}
+    >
+      <Text style={[s.label, { color: c.canvas }]}>{message}</Text>
+    </Animated.View>
+  );
+}
 const DialogContext = createContext<Show | null>(null);
 export function DialogProvider({ children }: { children: ReactNode }) {
   useContext(ThemeMode); // Repaint an open dialog when the system theme changes.
   const [show, prompt] = usePrompt();
+  const [toast, announce] = useState("");
+  const clear = useCallback(() => announce(""), []);
   const [reduce, setReduce] = useState(true);
   useEffect(() => {
     const listener = AccessibilityInfo.addEventListener(
@@ -230,8 +320,13 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   return (
     <ReduceMotion.Provider value={reduce}>
       <DialogContext.Provider value={show}>
-        {children}
-        {prompt && <Sheet {...prompt} />}
+        <ToastContext.Provider value={announce}>
+          <OverlayHost>
+            {children}
+            {prompt && <Sheet {...prompt} />}
+          </OverlayHost>
+          {!!toast && <Toast message={toast} clear={clear} />}
+        </ToastContext.Provider>
       </DialogContext.Provider>
     </ReduceMotion.Provider>
   );

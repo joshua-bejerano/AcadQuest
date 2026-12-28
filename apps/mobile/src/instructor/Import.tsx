@@ -6,11 +6,7 @@ import { chooseFile, shareTemplate } from "../upload";
 import { track } from "../../../../packages/shared/uploads";
 import { api } from "../session";
 import { Card, Button, Options, type Run } from "../controls";
-import {
-  templateName,
-  type Draft,
-  type Preview,
-} from "../../../../packages/shared/teaching";
+import { type Draft, type Preview } from "../../../../packages/shared/teaching";
 import { s, palette as c } from "../../ui";
 export function Import({
   draft,
@@ -92,7 +88,10 @@ export function Import({
               label="Download Excel Template"
               onPress={() =>
                 perform(() =>
-                  shareTemplate("assessments/import/template", templateName),
+                  shareTemplate(
+                    "assessments/import/template",
+                    "Cogni_Question_Import_Template.xlsx",
+                  ),
                 )
               }
             />

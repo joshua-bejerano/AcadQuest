@@ -102,7 +102,7 @@ export function ClassroomScanner({
       ) : !permission.granted ? (
         <View style={{ gap: 12 }}>
           <Text style={s.note}>
-            AcadQuest needs camera access to scan an instructor's classroom
+            Cogni needs camera access to scan an instructor's classroom
             invitation.
           </Text>
           <Button

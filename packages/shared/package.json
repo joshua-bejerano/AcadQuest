@@ -1,5 +1,5 @@
 {
-  "name": "@acadquest/shared",
+  "name": "@cogni/shared",
   "private": true,
   "type": "module",
   "dependencies": {

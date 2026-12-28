@@ -9,20 +9,15 @@ import {
   instructorNav,
   type Group,
 } from "../../../../packages/shared/navigation";
-import { markUrl } from "../../../../packages/shared/brand";
+import { markUrl,logoUrl } from "../../../../packages/shared/brand";
 import { useDarkMode } from "../theme";
 
 export function Brand() {
   const dark = useDarkMode();
   return (
     <div className="brand">
-      <img
-        src={dark ? markUrl.dark : markUrl.light}
-        alt=""
-        width={34}
-        height={34}
-      />
-      AcadQuest
+      <img className="brandMark" src={dark?markUrl.dark:markUrl.light} alt="" width={34} height={34}/>
+      <img className="brandLogo" src={dark?logoUrl.dark:logoUrl.light} alt="Cogni" width={121} height={30}/>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import {DateField} from "./Fields";
 import { useState } from "react";
 import {
   academicZone,
@@ -28,7 +29,7 @@ export function useAccessFields(
         {(["start", "end"] as const).map((key) => (
           <label key={key}>
             {key === "start" ? "Opens" : "Closes"}
-            <input
+            <DateField
               type="datetime-local"
               value={dates[key]}
               onChange={(e) => {

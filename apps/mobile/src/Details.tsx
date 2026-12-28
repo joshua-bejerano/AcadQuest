@@ -1,4 +1,4 @@
-import { QuickPress } from "./QuickActions";
+import {RewardImage} from "./RewardImage";
 import { useState } from "react";
 import { roleOf, type PublicProfile } from "../../../packages/shared/community";
 import { Action, title } from "./CommunityControls";
@@ -6,32 +6,22 @@ import { View, useWindowDimensions, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { s, palette as c, pageFrame, Button } from "../ui";
 import { Text } from "../Type";
-import { useIsFocused, router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { statusContent, communityColors } from "./design";
-import {
-  illustrationTint,
-  subject,
-  IllustrationCover,
-  type CoverKind,
-} from "./Illustrations";
+import { communityColors } from "./design";
+import { IllustrationCover, type CoverKind } from "./Illustrations";
 import { layout, radius, ratio, elevation, typography as t } from "./design";
 import { Avatar } from "./Headers";
-export function DetailCover({
+export function DetailCover({product,
   title,
   kind = "lesson",
   subtitle,
 }: {
   title: string;
-  kind?: CoverKind;
+  product?:string;kind?: CoverKind;
   subtitle?: string;
 }) {
-  const focused = useIsFocused();
-  const background = illustrationTint(subject(title, kind));
   return (
     <View style={{ marginHorizontal: -layout.gutter }}>
-      {focused && <StatusBar style={statusContent(background)} />}
-      <IllustrationCover name={title} kind={kind} edge ratio={ratio.hero} />
+      <RewardImage file={product}><IllustrationCover name={title} kind={kind} edge ratio={ratio.hero} /></RewardImage>
       <View
         style={{
           alignItems: "center",
@@ -109,11 +99,9 @@ export function DetailAction({
 }
 export function ProfileIdentity({
   person,
-  own,
   summary = false,
 }: {
   person: PublicProfile;
-  own: boolean;
   summary?: boolean;
 }) {
   const { width, fontScale } = useWindowDimensions();
@@ -157,25 +145,7 @@ export function ProfileIdentity({
           { alignItems: "center", gap: 16 },
         ]}
       >
-        {own ? (
-          <QuickPress
-            accessibilityRole="button"
-            accessibilityLabel="Profile photo"
-            viewLabel="Profile photo"
-            onPress={() => router.push("/profile-photo")}
-            actions={[
-              {
-                label: "Edit profile",
-                icon: "pencil",
-                run: () => router.push("/edit-profile"),
-              },
-            ]}
-          >
-            {photo}
-          </QuickPress>
-        ) : (
-          photo
-        )}
+        {photo}
         <View style={{ gap: 10, alignItems: "center" }}>
           <Text
             accessibilityRole="header"
@@ -191,7 +161,9 @@ export function ProfileIdentity({
             {person.name}
           </Text>
           <Text style={[t.body, { textAlign: "center", fontWeight: "500" }]}>
-            {[roleOf(person), person.institution].filter(Boolean).join(" · ")}
+            {[roleOf(person), summary && person.institution]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
         </View>
         {!summary && !!person.bio && (

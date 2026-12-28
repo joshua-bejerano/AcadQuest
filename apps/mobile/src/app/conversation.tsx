@@ -24,18 +24,7 @@ import { api, SessionContext } from "../session";
 import { Text } from "../../Type";
 import { s, Button, palette as c, pageFrame } from "../../ui";
 
-const key = (item: LocalMessage) => item.sender + ":" + item.id;
-function merge(previous: LocalMessage[], incoming: LocalMessage[]) {
-  const byId = new Map(previous.map((item) => [key(item), item]));
-  for (const item of incoming) {
-    if (item.failure && byId.get(key(item))?.sequence) continue;
-    byId.set(key(item), item);
-  }
-  return [...byId.values()].sort(
-    (a, b) =>
-      (b.sequence || Infinity) - (a.sequence || Infinity) || b.time - a.time,
-  );
-}
+import { messageKey as key, merge } from "../messageHistory";
 export default function ConversationRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return <Conversation key={id} id={id} />;
@@ -64,11 +53,24 @@ function Conversation({ id }: { id: string }) {
   const [attempt, retry] = useState(0);
   const [more, setMore] = useState(false);
   const [loading, wait] = useState(false);
+  const [olderError, earlierFailure] = useState("");
+  const earlier = useRef<AbortController | null>(null);
+  const lastPage = useRef(0);
+  const sending = useRef(new Set<string>());
+  const input = useRef("");
+
   const [bottom, atBottom] = useState(true);
   const list = useRef<FlatList<LocalMessage>>(null);
   const path = "messages/" + encodeURIComponent(id);
   const latest = current?.latest.sequence;
   const live = focused && active;
+  useEffect(() => {
+    if (live) return;
+    earlier.current?.abort();
+    earlier.current = null;
+    wait(false);
+  }, [live]);
+  useEffect(() => () => earlier.current?.abort(), []);
   useEffect(() => {
     if (!live || opened) return;
     const controller = new AbortController();
@@ -102,16 +104,23 @@ function Conversation({ id }: { id: string }) {
         if (signal.aborted) return;
         setPeer(page.peer);
 
-        set((previous) => {
-          // A long offline interval can leave a gap. Reload from the newest contiguous page.
-          const oldest = page.items.at(-1)?.sequence ?? 0;
-          const last = previous.find((item) => item.sequence)?.sequence ?? 0;
-          return merge(
-            oldest > last + 1 ? previous.filter((x) => !x.sequence) : previous,
+        // A local send acknowledgement does not prove we received the intervening messages.
+        const oldest = page.items.at(-1)?.sequence ?? 0;
+        const reset = !lastPage.current || oldest > lastPage.current + 1;
+        lastPage.current = page.items[0]?.sequence ?? 0;
+        if (reset) {
+          earlier.current?.abort();
+          earlier.current = null;
+          wait(false);
+          earlierFailure("");
+          setMore(page.more);
+        } else if (!page.more) setMore(false);
+        set((previous) =>
+          merge(
+            reset ? previous.filter((item) => !item.sequence) : previous,
             page.items,
-          );
-        });
-        setMore(page.more);
+          ),
+        );
       })
       .catch((e) => {
         if (!signal.aborted) {
@@ -129,7 +138,7 @@ function Conversation({ id }: { id: string }) {
     current?.peer.photo,
     current?.peer.name,
   ]);
-  const newest = history.find((item) => !!item.sequence)?.sequence;
+  const newest = lastPage.current;
   const through = current?.readThrough ?? 0;
   const outgoing = history.find((x) => x.sender === account && x.sequence > 0);
   const receipt = history.find(
@@ -152,29 +161,45 @@ function Conversation({ id }: { id: string }) {
   }, [newest, live, bottom, peer, current?.unread, path]);
   async function older() {
     const before = history.at(-1)?.sequence;
-    if (!before || loading) return;
+    if (!before || !live || earlier.current) return;
+    const controller = new AbortController();
+    earlier.current = controller;
+    earlierFailure("");
     wait(true);
     try {
-      const page: HistoryPage = await api.call(path + "?before=" + before);
+      const page: HistoryPage = await api.call(
+        path + "?before=" + before,
+        undefined,
+        true,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
       set((previous) => merge(previous, page.items));
       setMore(page.more);
-      fail("");
     } catch (e) {
-      fail((e as Error).message);
+      if (!controller.signal.aborted) earlierFailure((e as Error).message);
     } finally {
-      wait(false);
+      if (earlier.current === controller) {
+        earlier.current = null;
+        wait(false);
+      }
     }
   }
   async function send(retryItem?: LocalMessage) {
-    if (!peer || (!retryItem && !draft.trim())) return;
+    if (!peer || (!retryItem && !input.current.trim())) return;
     const item: LocalMessage = retryItem ?? {
       id: randomUUID(),
       time: Date.now(),
       sender: account,
       sequence: 0,
-      text: draft.trim(),
+      text: input.current.trim(),
     };
-    if (!retryItem) edit("");
+    if (sending.current.has(item.id)) return;
+    sending.current.add(item.id);
+    if (!retryItem) {
+      input.current = "";
+      edit("");
+    }
     set((previous) =>
       merge(previous, [{ ...item, pending: true, failure: undefined }]),
     );
@@ -188,13 +213,25 @@ function Conversation({ id }: { id: string }) {
           { ...item, pending: false, failure: (e as Error).message },
         ]),
       );
+    } finally {
+      sending.current.delete(item.id);
     }
   }
   const enabled = !!peer && !!draft.trim();
   const details = () =>
     router.push({ pathname: "/user", params: { id, from: "conversation" } });
   return (
-    <View style={[s.fill, { backgroundColor: c.canvas, paddingTop: safe.top }]}>
+    <View
+      style={[
+        s.fill,
+        {
+          backgroundColor: c.canvas,
+          paddingTop: safe.top,
+          paddingLeft: safe.left,
+          paddingRight: safe.right,
+        },
+      ]}
+    >
       <View style={{ borderBottomWidth: 0.5, borderColor: colors.divider }}>
         <View
           style={[
@@ -211,12 +248,7 @@ function Conversation({ id }: { id: string }) {
           <View style={{ width: 78, marginLeft: -8 }}>
             <HeaderButton icon={ArrowLeft} label="Back" action={back} />
           </View>
-          <Pressable
-            disabled={!peer}
-            accessibilityRole="button"
-            onPress={details}
-            style={[s.fill, { alignItems: "center", gap: 6 }]}
-          >
+          <View style={[s.fill, { alignItems: "center", gap: 6 }]}>
             {peer && (
               <>
                 <Avatar name={peer.name} photo={peer.photo} size={46} />
@@ -234,7 +266,7 @@ function Conversation({ id }: { id: string }) {
                 </Text>
               </>
             )}
-          </Pressable>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={details}
@@ -279,11 +311,20 @@ function Conversation({ id }: { id: string }) {
           ]}
           ListFooterComponent={
             more && history.at(-1)?.sequence !== 1 ? (
-              <Button
-                label="Earlier messages"
-                loading={loading}
-                onPress={older}
-              />
+              <View>
+                {!!olderError && (
+                  <Text accessibilityRole="alert" style={s.note}>
+                    {olderError}
+                  </Text>
+                )}
+                <Button
+                  label={
+                    olderError ? "Retry earlier messages" : "Earlier messages"
+                  }
+                  loading={loading}
+                  onPress={older}
+                />
+              </View>
             ) : undefined
           }
           ListEmptyComponent={
@@ -339,6 +380,7 @@ function Conversation({ id }: { id: string }) {
             keyboardAppearance={c.mode}
             value={draft}
             onChangeText={(text) => {
+              input.current = text;
               edit(text);
               if (text.trim()) composing(id);
             }}

@@ -2,7 +2,7 @@ import { displayTime } from "../../../../../packages/shared/access";
 import { DataTable } from "../../components/DataTable";
 import React from "react";
 import type { Room } from "../../../../../packages/shared";
-import { Art } from "../../components/Art";
+import { Media } from "../../components/Discovery";
 import { Segments } from "../../components/Controls";
 export function RewardsPage({
   r,
@@ -70,15 +70,15 @@ export function RewardsPage({
             .map((x) => (
               <article key={x.id} data-target={x.id === target || undefined}>
                 <div className="rewardPhoto">
-                  <Art name="Rewards" />
+                  <Media kind="Rewards" name={x.title} product={x.file}/>
                 </div>
                 <h3>{x.title}</h3>
                 <small>{x.cost} merit points</small>
                 {form(
                   "Edit reward",
-                  ["title", "cost"],
-                  (d) => action("updateReward", { ...d, id: x.id }),
-                  { title: x.title, cost: String(x.cost) },
+                  ["title", "cost","file"],
+                  (d,wrap) => action("updateReward", wrap({ ...d, id: x.id })),
+                  { title: x.title, cost: String(x.cost),file:x.fileName||"" },
                 )}
               </article>
             ))}

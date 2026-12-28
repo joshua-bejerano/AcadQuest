@@ -1,4 +1,4 @@
-import { brandBlue, brandIce } from "../../../packages/shared/brand";
+import { cogni } from "./cogni";
 import { colors, darkColors, sizes } from "../../../packages/shared/design";
 export const cameraBackground = "#111111";
 export const layout = {
@@ -53,7 +53,7 @@ export const typography = {
 } as const;
 
 const actions = {
-  primary: brandBlue,
+  primary: cogni.blue,
   pressed: "#1A439D",
   onPrimary: "#FFFFFF",
   destructive: "#B42318",
@@ -74,15 +74,16 @@ export const themes = {
     shadow: "#122542",
     raised: "#FFFFFF",
     mode: "light" as const,
-    accent: actions.primary,
-    selected: "#E6EFFF",
+    accent: cogni.navy,
+    ink: cogni.text,
+    selected: "#E9EDFF",
     muted: "#45556B",
     tertiary: "#536174",
     placeholder: "#536174",
     strong: "#72819A",
     border: "#C1CDDE",
     line: "#E1E8F1",
-    surface: "#F4F7FC",
+    surface: cogni.neutral,
     group: "#EDF2FB",
     field: "#FFFFFF",
     success: "#11683D",
@@ -108,7 +109,7 @@ export const themes = {
     group: neutral.card,
     field: neutral.raised,
     ink: neutral.text,
-    accent: "#A4C8FF",
+    accent: cogni.light,
     selected: neutral.border,
     muted: neutral.secondary,
     tertiary: neutral.secondary,
@@ -125,7 +126,7 @@ export const themes = {
     backdrop: "rgba(0,0,0,.64)",
     orb: "#FFFFFF0D",
     orbit: "#FFFFFF35",
-    brand: brandIce,
+    brand: cogni.light,
   },
 };
 export const glass = {
@@ -143,7 +144,8 @@ export const glass = {
     tint: "#F8F8F873",
     activeTint: "#EEEEEEB3",
     frost: "#F8F8F873",
-    fallback: "#F8F8F899",
+    fallback: "#F8F8F8EC",
+    indicator: "#0B1F441A",
     selection: "#F7F7F759",
   },
   dark: {
@@ -151,7 +153,8 @@ export const glass = {
     tint: undefined,
     activeTint: undefined,
     frost: "#1C1C1C6B",
-    fallback: "#1C1C1CBD",
+    fallback: "#1C1C1CEC",
+    indicator: "#FFFFFF25",
     selection: "#00000022",
   },
 };
@@ -170,17 +173,6 @@ export const pastels = {
   peach: { light: "#FFE5DC", dark: themes.dark.paper },
   cream: { light: "#FFF0CD", dark: themes.dark.paper },
 };
-
-// Choose whichever system foreground has greater contrast on this opaque surface.
-export function statusContent(background: string) {
-  const linear = (start: number) => {
-    const v = parseInt(background.slice(start, start + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance =
-    0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
-  return luminance > 0.179 ? "dark" : "light";
-}
 
 export const contentInset = 24;
 export const communityColors = {

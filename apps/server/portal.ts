@@ -1,3 +1,4 @@
+import { classChanges, publication } from "./push.ts";
 import { detailsSchema } from "./community.ts";
 import { multipart, payload, saveMaterial } from "./material.ts";
 import type { Router } from "express";
@@ -167,6 +168,7 @@ export async function portal(api: Router, changed: (id: string) => void) {
       );
       check(row);
       const r = row.data;
+      const before = publication(r);
       const existing =
         d.kind === "lesson"
           ? r.lessons.find((x) => x.id === d.id)
@@ -258,6 +260,7 @@ export async function portal(api: Router, changed: (id: string) => void) {
         { $set: { data: r }, $inc: { rev: 1 } },
         { session },
       );
+      await classChanges(before, r, session);
     });
     res.json({ id: d.id, version: d.version + 1 });
   });

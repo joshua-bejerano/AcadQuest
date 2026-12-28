@@ -43,9 +43,13 @@ function summary(data: ReportRow[]) {
   return attendanceStatuses.map((s) => s + " " + counts[s]).join("    ");
 }
 
-export async function attendanceWorkbook(room: Room, filters: Filters) {
+export async function attendanceWorkbook(
+  room: Room,
+  filters: Filters,
+  brand = "Cogni",
+) {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "AcadQuest";
+  workbook.creator = brand;
   workbook.created = new Date();
   const sheet = workbook.addWorksheet("Attendance", {
     views: [{ state: "frozen", ySplit: 4 }],
@@ -58,7 +62,7 @@ export async function attendanceWorkbook(room: Room, filters: Filters) {
     { header: "Last updated", key: "updated", width: 28 },
   ];
   sheet.mergeCells("A1:E1");
-  sheet.getCell("A1").value = "AcadQuest · Attendance report";
+  sheet.getCell("A1").value = brand + " · Attendance report";
   sheet.getCell("A1").font = {
     bold: true,
     size: 18,
@@ -114,7 +118,11 @@ function pdfString(value: string) {
     .replace(/[\xa0-\xff]/g, (ch) => "\\" + ch.charCodeAt(0).toString(8));
 }
 
-export function attendancePdf(room: Room, filters: Filters) {
+export function attendancePdf(
+  room: Room,
+  filters: Filters,
+  brand = "Cogni",
+) {
   const data = rows(room, filters);
   const heading =
     room.name +
@@ -140,7 +148,7 @@ export function attendancePdf(room: Room, filters: Filters) {
   const totals = summary(data);
   for (const [pageIndex, pageRows] of chunks.entries()) {
     const lines = [
-      "AcadQuest | Attendance report",
+      brand + " | Attendance report",
       heading.slice(0, 86),
       totals,
       tableHead,

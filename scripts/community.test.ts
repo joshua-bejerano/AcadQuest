@@ -46,6 +46,13 @@ try {
     .post(path + "register")
     .send({ ...signup, ...details, teacher: true })
     .expect(200);
+  const phoneLogin = {
+    mobile: true,
+    phone: "(63) 912-345-6789",
+    password: signup.password,
+  };
+  const byPhone = (body = phoneLogin) => api.post(path + "login").send(body);
+  const denied = (await byPhone().expect(401)).body;
   await api
     .post(path + "verify-email")
     .send({ token: mail.link(signup.email).hash.slice(1) })
@@ -78,8 +85,27 @@ try {
     };
   }
   const learner = await login(signup.name);
+  const mobile = (await byPhone().expect(200)).body;
+  assert.equal(mobile.id, learner.id);
+  assert.equal(mobile.teacher, false);
+  assert.ok(mobile.refresh);
+  assert.deepEqual(
+    (await byPhone({ ...phoneLogin, password: randomUUID() }).expect(401)).body,
+    denied,
+  );
+  await byPhone({ ...phoneLogin, phone: ".*" }).expect(400);
   const instructor = await login("Instructor", true);
   const stranger = await login("Other");
+  const members = db.collection("users");
+  await members.updateOne(
+    { id: stranger.id },
+    { $set: { contactNumber: "639123456789" } },
+  );
+  assert.deepEqual((await byPhone().expect(401)).body, denied);
+  await members.updateOne(
+    { id: stranger.id },
+    { $unset: { contactNumber: "" } },
+  );
   assert.equal(
     (await learner.get("settings")).body.contactNumber,
     details.contactNumber,
@@ -370,28 +396,162 @@ try {
     .post("users/" + teacher2.id + "/report", { reason: "Spam" })
     .expect(200);
   assert.equal(await db.collection("reports").countDocuments(), 1);
+  const { processPushJobs, reminders } = await import("../apps/server/push.ts");
   const original = globalThis.fetch;
-  const pushes: { title: string; body: string }[] = [];
+  const pushes: {
+    title: string;
+    body: string;
+    badge: number;
+    data: { url: string; userId: string };
+  }[] = [];
+  const queue = db.collection("pushJobs");
+  let transient = false;
   try {
     globalThis.fetch = async (url, options) => {
+      if (String(url).endsWith("/getReceipts")) {
+        const { ids } = JSON.parse(String(options?.body));
+        return Response.json({
+          data: Object.fromEntries(
+            ids.map((id: string) => [
+              id,
+              id === "ticket-1"
+                ? { status: "error", details: { error: "DeviceNotRegistered" } }
+                : { status: "ok" },
+            ]),
+          ),
+        });
+      }
+      if (transient) return new Response("", { status: 429 });
       if (String(url) !== "https://exp.host/--/api/v2/push/send")
         throw Error("Unexpected request");
-      pushes.push(...JSON.parse(String(options?.body)));
-      return new Response("{}");
+      const sent = JSON.parse(String(options?.body));
+      return Response.json({
+        data: sent.map((m: (typeof pushes)[number]) => ({
+          status: "ok",
+          id: "ticket-" + pushes.push(m),
+        })),
+      });
     };
     await learner
       .post("push/register", { token: "ExpoPushToken[test]" })
       .expect(200);
     await stranger.post(toStudent, msg()).expect(200);
-    assert.equal(pushes[0].body, "Open AcadQuest to read your message.");
+    await processPushJobs();
+    assert.equal(pushes[0].body, "Open Cogni to read your message.");
     await learner.post("preferences", { previews: true }).expect(200);
     await stranger.post(toStudent, msg()).expect(200);
+    await processPushJobs();
     assert.equal(pushes[1].body, "Testing");
     await learner
       .post("preferences", { messageNotifications: false })
       .expect(200);
     await stranger.post(toStudent, msg()).expect(200);
+    await processPushJobs();
     assert.equal(pushes.length, 2);
+    assert.equal(pushes[0].data.url, "/conversation?id=" + stranger.id);
+    assert.equal(pushes[0].data.userId, learner.id);
+    assert(pushes[0].badge > 0);
+    await queue.updateMany({}, { $set: { runAt: new Date(0) } });
+    await processPushJobs();
+    assert.equal(await queue.countDocuments(), 0);
+    const sessions = db.collection("sessions");
+    assert.equal(
+      await sessions.countDocuments({ pushToken: "ExpoPushToken[test]" }),
+      0,
+    );
+    const installation = randomUUID();
+    const secondDevice = await login(signup.name);
+    await secondDevice
+      .post("push/register", { installation, token: "ExpoPushToken[old]" })
+      .expect(200);
+    await secondDevice
+      .post("push/register", { installation, token: "ExpoPushToken[new]" })
+      .expect(200);
+    await learner
+      .post("push/register", {
+        installation: randomUUID(),
+        token: "ExpoPushToken[phone]",
+      })
+      .expect(200);
+    assert.equal(
+      await sessions.countDocuments({
+        user: learner.id,
+        pushToken: { $exists: true },
+      }),
+      2,
+    );
+    assert.equal(
+      await sessions.countDocuments({ pushToken: "ExpoPushToken[old]" }),
+      0,
+    );
+    const course = (
+      await instructor.post("rooms", { name: "Algebra" }).expect(200)
+    ).body;
+    const route = "rooms/" + course.id + "/";
+    await learner.post("rooms/" + course.code + "/join", {}).expect(200);
+    await instructor
+      .post(route + "approveStudent", { id: learner.id })
+      .expect(200);
+    await instructor
+      .post(route + "activity", { title: "Draft", draft: true })
+      .expect(200);
+    assert.equal(await queue.countDocuments(), 0);
+    await instructor
+      .post(route + "activity", {
+        title: "Homework",
+        due: Date.now() + 1800000,
+      })
+      .expect(200);
+    transient = true;
+    await processPushJobs();
+    assert.equal(await queue.countDocuments({ tries: 1 }), 2);
+    transient = false;
+    await queue.updateMany({}, { $set: { runAt: new Date(0) } });
+    await Promise.all([processPushJobs(), processPushJobs()]);
+    assert.equal(pushes.length, 4);
+    const activity = pushes[2].data.url;
+    assert(activity.startsWith("/activity?roomId=" + course.id + "&item="));
+    const id = activity.split("&item=")[1];
+    await reminders();
+    await reminders();
+    await processPushJobs();
+    assert.equal(pushes.length, 6);
+    assert.equal(pushes[4].data.url, activity);
+    await secondDevice.post("logout", {}).expect(200);
+    await learner.post(route + "turnIn", { id, text: "Answers" }).expect(200);
+    await instructor
+      .post(route + "grade", {
+        id,
+        student: learner.id,
+        grade: 90,
+        feedback: "Good",
+      })
+      .expect(200);
+    await processPushJobs();
+    assert.equal(pushes.length, 7);
+    assert.equal(pushes[6].title, "Grade updated");
+    await instructor
+      .post(route + "reward", { title: "Extra credit", cost: 1 })
+      .expect(200);
+    await learner
+      .post("preferences", { classNotifications: false })
+      .expect(200);
+    await processPushJobs();
+    assert.equal(pushes.length, 7);
+    await stranger
+      .post("push/register", { installation, token: "ExpoPushToken[phone]" })
+      .expect(200);
+    assert.equal(
+      await sessions.countDocuments({
+        user: learner.id,
+        pushToken: { $exists: true },
+      }),
+      0,
+    );
+    await stranger
+      .post("push/unregister", { token: "ExpoPushToken[phone]" })
+      .expect(200);
+    await instructor.post(route + "deleteClass", {}).expect(200);
   } finally {
     globalThis.fetch = original;
   }

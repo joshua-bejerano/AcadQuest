@@ -1,3 +1,4 @@
+import {Select} from "./../../components/Fields";
 import { SearchField } from "../../components/SearchField";
 import { useState } from "react";
 import {
@@ -111,7 +112,7 @@ export function Banks({
               {banks.length > 0 && (
                 <>
                   <FolderOpen />
-                  <select
+                  <Select
                     aria-label="Question bank"
                     value={bank?.id || ""}
                     onChange={(e) => b.toggleBank(e.target.value)}
@@ -121,7 +122,7 @@ export function Banks({
                         {x.name} ({x.count})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </>
               )}
               {bank && (
@@ -221,7 +222,7 @@ export function Banks({
               source={b.suggestions}
               select={b.focusQuestion}
             />
-            <select
+            <Select
               aria-label="Question type filter"
               value={b.type}
               onChange={(e) => b.filter(e.target.value as Kind | "")}
@@ -232,7 +233,7 @@ export function Banks({
                   {kindLabel[k]}
                 </option>
               ))}
-            </select>
+            </Select>
             {selected.length > 0 && (
               <>
                 {action("Clear " + selected.length + " selected", () =>
@@ -433,7 +434,7 @@ export function Banks({
                         const bytes = await api.call("banks/template/" + ext);
                         const a = document.createElement("a");
                         a.href = URL.createObjectURL(new Blob([bytes]));
-                        a.download = "AcadQuest-Questions." + ext;
+                        a.download = "Cogni-Questions." + ext;
                         a.click();
                         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
                       })
@@ -539,7 +540,7 @@ export function Banks({
               {dialog === "Move questions" ? (
                 <label>
                   Destination
-                  <select value={dest} onChange={(e) => to(e.target.value)}>
+                  <Select value={dest} onChange={(e) => to(e.target.value)}>
                     {banks
                       .filter((x) => x.id !== bank?.id)
                       .map((x) => (
@@ -547,7 +548,7 @@ export function Banks({
                           {x.name}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 </label>
               ) : dialog.endsWith("bank") ? (
                 <label>
@@ -563,7 +564,7 @@ export function Banks({
                   <div className="twoFields">
                     <label>
                       Type
-                      <select
+                      <Select
                         value={editing.type}
                         onChange={(e) =>
                           edit(changeType(editing, e.target.value as Kind))
@@ -574,7 +575,7 @@ export function Banks({
                             {kindLabel[k]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                     <label>
                       Topic (optional)

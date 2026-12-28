@@ -1,3 +1,4 @@
+import { Clay } from "./Discovery";
 import React, { useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { TriangleAlert, X } from "lucide-react";
@@ -7,17 +8,38 @@ export function Dialog({
   close,
   children,
   describedBy,
+  anchor,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   describedBy?: string;
+  anchor?: React.RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const drag = useRef<number | null>(null);
   useEffect(() => {
     const el = ref.current!;
     const trigger = document.activeElement;
     el.showModal();
+    function place() {
+      if (!anchor?.current) return;
+      const rect = anchor.current.getBoundingClientRect();
+      const width = Math.min(innerWidth - 32, Math.max(260, rect.width));
+      const below = innerHeight - rect.bottom - 20;
+      const above = rect.top - 20;
+      const up = below < 260 && above > below;
+      Object.assign(el.style, {
+        margin: "0",
+        width: width + "px",
+        left: Math.max(16, Math.min(rect.left, innerWidth - width - 16)) + "px",
+        top: up ? "auto" : rect.bottom + 6 + "px",
+        bottom: up ? innerHeight - rect.top + 6 + "px" : "auto",
+        maxHeight: Math.min(420, Math.max(160, up ? above : below)) + "px",
+      });
+    }
+    place();
+    window.addEventListener("resize", place);
     // React autofocus runs while the dialog is still hidden.
     el.querySelector<HTMLButtonElement>("[data-safe-focus]")?.focus();
     const warn = (e: BeforeUnloadEvent) => {
@@ -29,10 +51,11 @@ export function Dialog({
     window.addEventListener("beforeunload", warn);
     return () => {
       window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("resize", place);
       el.close();
       if (trigger instanceof HTMLElement) trigger.focus();
     };
-  }, []);
+  }, [anchor]);
   async function dismiss() {
     if (ref.current?.querySelector('[aria-busy="true"]')) return;
     if (
@@ -44,6 +67,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      className={anchor ? "anchored" : undefined}
       aria-label={title}
       aria-describedby={describedBy}
       onClick={(event) => {
@@ -89,7 +113,25 @@ export function Dialog({
         dismiss();
       }}
     >
-      <div className="spread">
+      <div
+        className="spread"
+        onPointerDown={(e) => {
+          if (
+            e.pointerType === "touch" &&
+            !(e.target as Element).closest("button") &&
+            !ref.current?.scrollTop
+          ) {
+            drag.current = e.clientY;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        }}
+        onPointerUp={(e) => {
+          if (drag.current !== null && e.clientY - drag.current > 64)
+            void dismiss();
+          drag.current = null;
+        }}
+        onPointerCancel={() => (drag.current = null)}
+      >
         <h2>{title}</h2>
         <button type="button" aria-label="Close" onClick={dismiss}>
           <X />
@@ -124,6 +166,7 @@ export function confirmAction(
         describedBy={detail ? "confirm-detail" : undefined}
       >
         <div className="confirmContent">
+          <Clay name={destructive ? "bell" : "target"} />
           {detail && (
             <div
               className={`confirmNote${destructive ? " danger" : ""}`}
@@ -179,7 +222,12 @@ export function Segments({
   return (
     <div className="segments">
       {options.map((x) => (
-        <button key={x} aria-pressed={x === current} onClick={() => set(x)}>
+        <button
+          type="button"
+          key={x}
+          aria-pressed={x === current}
+          onClick={() => set(x)}
+        >
           {x}
         </button>
       ))}

@@ -1,3 +1,4 @@
+import {DateField} from "./Fields";
 import { useId, useState } from "react";
 import {
   fieldIssue,
@@ -61,7 +62,7 @@ export function EditorField({
       {multiline ? (
         <textarea rows={field === "body" ? 9 : 3} {...props} />
       ) : (
-        <input
+        <DateField
           {...props}
           type={
             numeric ? "number" : field === "due" ? "datetime-local" : "text"

@@ -1,5 +1,5 @@
 {
-  "name": "acadquest",
+  "name": "cogni",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -28,7 +28,7 @@
   "scripts": {
     "build": "npm run build -w apps/server && npm run build -w apps/instructor-web",
     "start": "node apps/server/dist/apps/server/main.js",
-    "test": "node --import tsx scripts/test.ts && node --import tsx scripts/origin.test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts && node --import tsx scripts/account-deletion.test.ts && node --import tsx scripts/search-seo.test.ts && node --import tsx scripts/community.test.ts",
+    "test": "node --import tsx scripts/test.ts && node --import tsx scripts/origin.test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts && node --import tsx scripts/account-deletion.test.ts && node --import tsx scripts/search-seo.test.ts && node --import tsx scripts/community.test.ts && node --import tsx scripts/links.test.ts && node --import tsx --test apps/mobile/tests/mobile.test.mjs",
     "check": "tsc && tsc -p apps/mobile --noEmit",
     "web": "npm run dev -w apps/instructor-web",
     "mobile": "npm start -w apps/mobile",
@@ -42,14 +42,20 @@
     "db": "node --import tsx scripts/db.ts",
     "ui:student": "npm run build -w apps/instructor-web && node --import tsx scripts/student-ui.ts",
     "ui": "npm run build -w apps/server && node --import tsx scripts/ui.ts",
-    "lint": "eslint apps packages/shared scripts"
+    "lint": "eslint apps packages/shared scripts",
+    "ui:cogni": "npm run build && node --import tsx scripts/cogni-ui.ts",
+    "ios:unsigned": "bash scripts/unsigned-ios.sh"
   },
   "overrides": {
     "exceljs": {
-      "unzipper": "0.12.5"
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.28"
+    },
+    "react-native-svg": {
+      "css-select": "7.0.0"
     }
-  },
-  "dependencies": {
-    "expo-system-ui": "~58.0.7"
   }
 }

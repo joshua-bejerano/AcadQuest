@@ -22,12 +22,12 @@ export const limit = Math.min(
   100,
   Math.max(1, Number(process.env.IMPORT_ROWS) || 100),
 );
-export async function template() {
+export async function template(brand = "Cogni") {
   const book = new ExcelJS.Workbook();
   const help = book.addWorksheet("Instructions");
   help.getColumn(1).width = 108;
   for (const text of [
-    "AcadQuest   /   Assessment question import",
+    brand + "   /   Assessment question import",
     "Enter one question per row in Questions. Leave all column headings unchanged.",
     "Blue columns are required. Teal options are conditional. Gray columns are optional.",
     "MCQ requires two to four consecutive, distinct choices. Enter A, B, C or D as the answer.",

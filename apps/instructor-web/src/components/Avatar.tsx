@@ -1,15 +1,22 @@
 import { useEffect, useState } from "react";
 import { api } from "../services/api";
+const requests=new Map<string,Promise<{uri:string}>>();
+function photoRequest(photo:string){
+ const key=api.profile()?.id+":"+photo;
+ let work=requests.get(key);
+ if(!work){
+  work=api.call("photos/"+encodeURIComponent(photo)).finally(()=>requests.delete(key));
+  requests.set(key,work);
+ }
+ return work;
+}
 export function Avatar({ name, photo }: { name: string; photo?: string }) {
   const [image, set] = useState<{ photo: string; uri: string }>();
   useEffect(() => {
     if (!photo) return;
-    const controller = new AbortController();
-    void api
-      .call("photos/" + photo, undefined, true, controller.signal)
-      .then(({ uri }) => set({ photo, uri }))
-      .catch(() => {});
-    return () => controller.abort();
+    let live=true;
+    void photoRequest(photo).then(({uri})=>{if(live)set({photo,uri})}).catch(()=>{});
+    return ()=>{live=false};
   }, [photo]);
   return (
     <span className="avatar" aria-hidden>
@@ -25,7 +32,7 @@ export function Avatar({ name, photo }: { name: string; photo?: string }) {
           }}
         />
       ) : (
-        name.slice(0, 1).toUpperCase()
+        name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join("").toUpperCase()
       )}
     </span>
   );

@@ -1,7 +1,6 @@
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { mark } from "../packages/shared/brand.ts";
-import { blues, colors } from "../packages/shared/design.ts";
+import { cogni, logoSvg } from "../apps/mobile/src/cogni.ts";
 
 const dir = "docs/google-play";
 mkdirSync(dir, { recursive: true });
@@ -9,7 +8,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ viewport: { width: 512, height: 512 } });
   await page.setContent(
-    `<style>body{margin:0;background:${colors.canvas};display:grid;height:100vh;place-items:center}svg{width:73%}</style>${mark.light}`,
+    `<style>body{margin:0;background:${cogni.neutral};display:grid;height:100vh;place-items:center}svg{width:73%}</style>${logoSvg("mark", "navy")}`,
   );
   // Re-encode as a 32-bit PNG for the store icon.
   const png = await page.screenshot();
@@ -34,10 +33,10 @@ try {
     @font-face{font-family:Figtree;src:url(data:font/woff2;base64,${font})}
     body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;gap:50px;
       color:white;font:90px Figtree;letter-spacing:-4px;
-      background:radial-gradient(ellipse at 15% 0,${blues.ocean},transparent 70%),linear-gradient(145deg,${blues.prussian},${blues.midnight})}
-    svg{width:215px;filter:drop-shadow(0 22px 22px #00162e55)}
-    small{display:block;font-size:28px;color:${blues.ice};letter-spacing:-.4px;margin-top:6px}
-  </style>${mark.dark}<div>AcadQuest<small>Lessons, activities and assessments</small></div>`);
+      background:radial-gradient(ellipse at 15% 0,${cogni.blue},transparent 70%),linear-gradient(145deg,${cogni.navy},${"#061636"})}
+    svg{width:660px;filter:drop-shadow(0 22px 22px #00162e55)}
+    small{display:block;font-size:28px;color:${cogni.light};letter-spacing:-.4px;margin-top:6px}
+  </style><div style="text-align:center">${logoSvg("logo", "dark")}<small>Lessons, activities and assessments</small></div>`);
   await page.evaluate(() => document.fonts.ready.then(() => true));
   await page.screenshot({ path: dir + "/feature.png" });
 } finally {

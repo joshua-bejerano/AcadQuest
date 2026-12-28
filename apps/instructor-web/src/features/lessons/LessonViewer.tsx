@@ -1,11 +1,15 @@
+import {Select} from "./../../components/Fields";
 import { useEffect, useRef, useState } from "react";
 import type { Room } from "../../../../../packages/shared";
 import { useLessonFile } from "../../../../../packages/shared/useLessonFile";
 import { api } from "../../services/api";
 import { FileText, FileType2 } from "lucide-react";
+import {Media,Tile,Collection} from "../../components/Discovery";
+import {href} from "../../routes/routes";
 import { currentAppearance } from "../../theme";
 export function LessonViewer({ room, id }: { room: Room; id: string }) {
   const lesson = room.lessons.find((l) => l.id === id);
+  const [more,setMore]=useState(false);
   const [selected, select] = useState("");
   const extra = lesson?.supplements?.find((x) => x.file === selected);
   const name = extra?.fileName || lesson?.fileName;
@@ -52,10 +56,11 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
     );
   return (
     <section className="lessonViewer">
+      {!lesson.file&&<Media name={lesson.title} kind="Lessons"/>}
       <small>{[room.name, lesson.term].filter(Boolean).join(" · ")}</small>
-      {lesson.body && <p className="lessonDescriptionFull">{lesson.body}</p>}
+      {lesson.body && <div><p className="lessonDescriptionFull">{!more&&lesson.body.length>450?lesson.body.slice(0,450)+"…":lesson.body}</p>{lesson.body.length>450&&<button aria-expanded={more} onClick={()=>setMore(!more)}>{more?"Show less":"Show more"}</button>}</div>}
       {!!lesson.supplements?.length && (
-        <select
+        <Select
           aria-label="Learning material"
           value={extra?.file || ""}
           onChange={(e) => select(e.target.value)}
@@ -66,7 +71,7 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
               {f.fileName}
             </option>
           ))}
-        </select>
+        </Select>
       )}
       {lesson.file && (
         <div className="materialHeading">
@@ -100,6 +105,7 @@ export function LessonViewer({ room, id }: { room: Room; id: string }) {
           Loading lesson…
         </div>
       )}
+      {room.lessons.length>1&&<Collection title="More lessons" url={href("Lessons",room.id)}>{room.lessons.filter(l=>l.id!==id).map(l=><Tile key={l.id} kind="Lessons" name={l.title} detail={l.term||room.name} url={href("Lesson viewer",room.id,l.id)}/>)}</Collection>}
     </section>
   );
 }

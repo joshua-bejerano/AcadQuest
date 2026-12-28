@@ -9,6 +9,7 @@ import { withFile, type Change } from "../../../../packages/shared/uploads";
 import { api } from "../services/api";
 import { confirmAction, confirmDiscard } from "../components/Controls";
 import { UploadField } from "../components/UploadField";
+import {Media,Clay} from "../components/Discovery";
 import { LessonViewer } from "../features/lessons/LessonViewer";
 import type { Actions } from "./learning";
 
@@ -56,7 +57,8 @@ export function Lesson({
   const available = statusOf(lesson, now) === "Available";
   return (
     <>
-      <div className="spread">
+      <div className="lessonLayout"><div>{available ? <LessonViewer room={room} id={lesson.id} />:<Media name={lesson.title} kind="Lessons"/>}</div>
+      <aside className="summaryPanel"><Clay name="lesson"/><h2>{room.name}</h2><p>{room.instructor}</p>
         <p>{windowLabel(lesson, now)}</p>
         {lesson.done.length ? (
           <strong>Completed</strong>
@@ -79,8 +81,7 @@ export function Lesson({
             </button>
           )
         )}
-      </div>
-      {available && <LessonViewer room={room} id={lesson.id} />}
+      </aside></div>
     </>
   );
 }
@@ -116,7 +117,7 @@ export function Activity({
   return (
     <div className="studyColumns">
       <section className="studyCard">
-        <h2>Activity details</h2>
+        <Media name={t.title} kind="Activities"/><h2>Activity details</h2>
         <p>{[t.term, windowLabel(t, now)].filter(Boolean).join(" · ")}</p>
         {t.due && <strong>Due {displayTime(t.due)}</strong>}
         {available && (
@@ -255,26 +256,26 @@ export function Attempt({
   const available = statusOf(q, now) === "Available";
   if (!a)
     return (
-      <section className="studyCard">
+      <div className="detailHero"><Media name={q.title} kind="Assessments"/><section className="summaryPanel">
         <h2>
           {q.type || "Quiz"} · {q.questionCount} questions
         </h2>
         <p>{windowLabel(q, now)}</p>
         <p>Passing threshold · {q.pass}%</p>
         <p>The timer continues if you leave this page.</p>
-        <button
+        <div className="checkout"><button
           className="primary"
           disabled={busy || !available}
           onClick={() => act("start")}
         >
           Start · {q.seconds} seconds
-        </button>
-      </section>
+        </button></div>
+      </section></div>
     );
   if (a.score !== undefined)
     return (
       <section className="studyCard">
-        <h2>
+        <Clay name="diploma"/><h2>
           Submitted · {a.score} / {a.order.length}
         </h2>
         <strong>

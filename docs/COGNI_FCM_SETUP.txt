@@ -1,0 +1,236 @@
+COGNI REMOTE NOTIFICATION SETUP
+
+The phone registers an Expo push token with the Cogni API. The running API
+sends notifications to Expo Push Service. Expo uses FCM v1 on Android and
+APNs on iOS. Socket.IO keeps open conversations up to date. No additional
+Firebase JS SDK, local polling service or background JS task is required.
+
+1. Confirm access and identifiers
+
+You need access to the Expo project, a Firebase/Google Cloud project, the
+backend deployment and, for iOS, an Apple Developer team. Use actual phones
+with network access and signed native builds for final testing. Run npm ci
+at the repository root once, then run mobile commands from apps/mobile.
+
+  cd "/Users/joshuabejerano/Documents/VS Code/AcadQuest/apps/mobile"
+  npx eas-cli@latest login
+  npx eas-cli@latest project:info
+  npx expo config --type public
+
+Check these values before creating anything.
+
+  Display name         Cogni
+  Expo slug            acadquest
+  Android package      com.acadquest.student
+  iOS bundle ID        com.acadquest.student
+  Expo project ID      7bfd1d6c-ad04-4d22-baf2-6c5ddf282ecc
+
+app.json already sets extra.eas.projectId. app.config.ts can override it with
+EAS_PROJECT_ID. Remove stale overrides in local and EAS environments. This
+UUID is different from the Firebase project ID, project number and app ID.
+
+2. Prepare Firebase and the Android CLIENT file
+
+At https://console.firebase.google.com/ select the team's existing Firebase
+project, or click Create a project if none exists. Enter a project name,
+accept the required terms, choose whether to enable Analytics and finish.
+Open Project settings, General, Your apps. Select the existing Android app
+or Add app, Android. Enter exactly com.acadquest.student. A nickname such as
+Cogni Android is optional. Register the app. Download google-services.json.
+Skip the manual Gradle snippets in Firebase. Expo prebuild handles integration.
+
+This client file contains Android project configuration and is bundled into
+the app. It must never contain a private key. From apps/mobile check that the
+download includes the correct client before copying it into the ignored path.
+
+  node -e 'const f=require(process.env.HOME+"/Downloads/google-services.json"); if(f.private_key || !f.client?.some(c=>c.client_info.android_client_info?.package_name==="com.acadquest.student")) throw Error("Wrong client file"); console.log("Android client matches")'
+  cp "$HOME/Downloads/google-services.json" ./google-services.json
+  git check-ignore google-services.json
+
+Keep the original safe. Do not commit the local copy. For local prebuild,
+app.config.ts reads GOOGLE_SERVICES_JSON as a file path or falls back to
+./google-services.json. Unset an obsolete path with unset GOOGLE_SERVICES_JSON.
+The config is optional for UI work. A build without it cannot register FCM
+on this project.
+
+For EAS cloud builds, open the linked project on expo.dev, Environment
+variables. Create a file variable named GOOGLE_SERVICES_JSON. Upload the
+Android client file, select Secret visibility and assign it to both preview
+and production, or repeat for each environment. The build machine supplies
+the file path to Expo. A file variable keeps the file out of Git but the
+Android client configuration is still part of the finished app. Verify that
+EXPO_PUBLIC_API_URL is also set in each environment per COGNI_BUILD_GUIDE.txt.
+
+3. Enable FCM v1 and create the PRIVATE sending credential
+
+Open https://console.cloud.google.com/ and choose the same project as in
+step 2. Go to APIs & Services, Library. Find Firebase Cloud Messaging API
+and enable it. In Firebase, Project settings, Cloud Messaging, check that
+Firebase Cloud Messaging API (V1) is enabled. Do not use a legacy server key.
+
+In Google Cloud open IAM & Admin, Service Accounts. Create a dedicated service
+account for Expo push in this project. Grant Firebase Cloud Messaging API
+Admin (roles/firebasecloudmessaging.admin) on the matching project. Avoid
+project Owner or Editor. Open that service account, Keys, Add key, Create
+new key, JSON, Create. If policy blocks key creation, ask the project's IAM
+administrator for an approved credential. Never disable organization controls.
+Store this file securely OUTSIDE the repository. It contains a private key.
+
+Alternatively, the Firebase Project settings, Service accounts, Firebase
+Admin SDK page can generate a private key for an authorized service account.
+Use one credential. Confirm its project and sending permission before upload.
+
+  google-services.json         Android client configuration for step 2
+  Service account key JSON     Private sender credential for EAS only
+
+Never use the second file as google-services.json or GOOGLE_SERVICES_JSON.
+Never put a service key, APNs key or Expo access token in the app, source
+control, screenshots, EXPO_PUBLIC_ variables or support logs. If exposed,
+revoke the credential, replace it and review access logs.
+
+4. Give Expo permission to send Android pushes
+
+  npx eas-cli@latest credentials --platform android
+
+Select production and the matching application identifier. Choose Google
+Service Account, Manage your Google Service Account Key for Push Notifications
+(FCM V1), Set up a key, then Upload a new service account key. Enter the
+absolute path of the PRIVATE JSON from step 3. Verify the linked credential
+under the project's Android credentials on expo.dev, Service credentials,
+FCM V1 service account key. Confirm preview uses the same package and key.
+This is separate from the keystore and Google Play submission service account.
+Changing only the sender credential in EAS normally needs no new binary.
+
+5. Set up iOS APNs
+
+In Apple Developer, Certificates, Identifiers & Profiles, Identifiers, open
+the explicit App ID com.acadquest.student. Enable Push Notifications and save.
+Check your Apple team before generating or reusing credentials. From apps/mobile
+
+  npx eas-cli@latest credentials --platform ios
+
+Choose the target profile and correct team. Under Push Notifications, select
+an existing authorized APNs push key or let EAS create and assign one. If using
+an existing private .p8 file, provide the correct Key ID and Team ID via the
+credential prompt only. Keep the .p8 secure outside the project. Check the
+assignment on expo.dev. Do not revoke keys shared by other apps.
+
+Refresh provisioning profiles after enabling push. app.config.ts supplies
+aps-environment development for local Debug and production for EAS preview
+and production. The signed app and provisioning profile must agree. An
+unsigned IPA cannot test APNs. To inspect a signed IPA on macOS, save it as
+~/Downloads/Cogni.ipa and run
+
+  stage="$(mktemp -d)"
+  unzip -q "$HOME/Downloads/Cogni.ipa" -d "$stage"
+  codesign -d --entitlements :- "$stage/Payload/Cogni.app" 2>/dev/null | plutil -extract aps-environment raw -
+
+Visible alerts use OS delivery. The app requests alert, sound and badge
+permission at runtime. Background JS execution is unnecessary for delivery.
+
+6. Build and register phones
+
+expo-notifications is installed. The plugin in app.config.ts sets channel
+default, color #4F6BFF and assets/notification-icon.png, the white monochrome
+Android status icon. The Android library manifest contributes POST_NOTIFICATIONS
+during the final Gradle merge. Android 13+ needs runtime permission. The app
+creates the high-importance Cogni updates channel before the prompt. Android
+8+ users can change its importance or sound in system settings.
+
+After changing native files or plugins, rebuild and install. Use the build
+guide for prerequisites, API origin and iPhone registration. From apps/mobile
+
+  npm run android:apk
+  npx eas-cli@latest build --platform ios --profile preview
+
+Or follow the local prebuild and run commands in COGNI_BUILD_GUIDE.txt. Expo
+Go skips remote registration. Reloading JS cannot add native configuration.
+
+Launch Cogni, sign in and allow notifications. If already denied, enable
+notifications and the channel in device Settings, then reopen Cogni.
+src/notifications.ts gets the Expo token with the linked project ID and
+keeps an installation UUID in SecureStore. It submits token, installation
+and account to POST /api/v1/push/register with the signed-in session. It
+checks again on foreground and native token changes. Denial triggers
+/push/unregister. Logout deletes the session. Reassignment removes old
+ownership of the same installation or token. Multiple phones can register.
+
+7. Run and observe the existing backend
+
+Deploy the matching apps/server code with a reachable HTTPS origin and a
+MongoDB replica set supporting transactions. Configure MONGO_URI and JWT_SECRET
+in the server's secret store and configure the existing email service for new
+accounts. If Expo enhanced push security is enabled, create an authorized
+Expo access token and set EXPO_ACCESS_TOKEN ONLY on the server. Restart it.
+The server needs outbound HTTPS access to exp.host. It needs neither the
+Firebase private key nor the Apple key.
+
+For local testing with an existing private root .env, in a second terminal
+
+  cd "/Users/joshuabejerano/Documents/VS Code/AcadQuest"
+  npm run api
+
+Point a development app at that reachable server. Keep the API process running.
+apps/server/main.ts starts the worker. No second worker command is required.
+In an authorized MongoDB console against the app database, check counts only.
+
+  db.sessions.countDocuments({pushToken: {$exists: true}, end: {$gt: new Date()}})
+  db.pushJobs.countDocuments({})
+  db.pushJobs.countDocuments({ticket: {$exists: true}})
+
+Do not share raw tokens, sessions, messages or job contents. The queue may be
+empty when idle. Persisted chat and class changes enqueue jobs. Existing
+events include lessons, activities, quizzes, grades, merits, rewards and
+assignment due changes. The worker checks upcoming eligible deadlines each
+minute for reminders in the final hour. It rechecks access, blocks, read
+state and notification preferences. No synthetic announcements are generated.
+
+The worker polls pushJobs every two seconds. A successful Expo ticket means
+Expo accepted the request. Receipt polling begins about 15 minutes later.
+A successful receipt indicates provider acceptance and cannot prove that a
+person saw a notification. Missing receipts are polled again. Transient errors
+use bounded retries. DeviceNotRegistered detaches stale tokens. Jobs expire
+after 24 hours. Check server warnings for provider rejection or retry limits.
+
+8. Test end to end on both platforms
+
+Use two different test accounts, sender and recipient. Repeat each case on
+Android and iOS. Record device, OS, build, event time, delivery, tap target
+and badge. Keep the recipient signed in. For each case send a fresh message
+from the other account or publish a visible lesson to an enrolled student.
+
+  Foreground   On Dashboard expect one permitted banner and updated unread
+               counts. In the open conversation expect live text without a
+               duplicate foreground banner.
+  Background   Go Home, send a message and tap the notification.
+  Locked       Lock the screen, send another message and check privacy previews.
+  Terminated   End the app normally without Android Force stop. Send another
+               event. Tap the system notification to cold-start the app.
+
+Verify the correct conversation, class, lesson or activity opens after session
+restoration. The app checks the user and allowed route, consumes the last
+response and ignores repeated taps. Read the conversation and check the inbox
+and icon badge on supported launchers. Badge counts track unread messages.
+Try muted messages, hidden previews, disabled class notifications, denied OS
+permission, logout, account switching and two devices for the same account.
+Check that an old account's alerts do not open private content in a new one.
+
+If delivery fails, first check network access, Focus or Do Not Disturb,
+battery restrictions, notification settings, Google Play services on Android,
+device time and an active session. Android Force stop can block delivery until
+manual relaunch. OS policy, termination, network loss and TTL can delay or
+drop notifications. A banner alone cannot verify receipts or deep links.
+
+No registration usually means a missing client file, stale build, wrong
+project ID, expired session or permission problem. For sender mismatch check
+that both Google files belong to the same Firebase project and rebuild if
+the client file changed. For InvalidCredentials check EAS key assignment,
+FCM v1 permission, Apple team and provisioning. For 401 check enhanced push
+security. For 429 let the worker back off. Open the app again after correcting
+credentials and repeat the device tests.
+
+Setup references
+https://firebase.google.com/docs/android/setup
+https://docs.expo.dev/push-notifications/fcm-credentials/
+https://docs.expo.dev/push-notifications/push-notifications-setup/
+https://docs.expo.dev/push-notifications/sending-notifications/

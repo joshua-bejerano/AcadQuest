@@ -10,9 +10,12 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - run: node scripts/release.test.mjs
       - run: cd apps/mobile && npx expo export --platform all
         env:
-          EXPO_PUBLIC_API_URL: https://classes.example.org
+          EXPO_PUBLIC_API_URL: https://acadquest-fq5h.onrender.com
+          EXPO_PUBLIC_APP_URL: https://acadquest.dpdns.org

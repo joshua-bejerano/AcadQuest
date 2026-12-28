@@ -1,7 +1,14 @@
+import { withFile, type Attachment } from "../../../packages/shared/uploads";
 import React, { useEffect, useState } from "react";
 import Constants from "expo-constants";
-import { AppState, Platform, useColorScheme } from "react-native";
+import {
+  Appearance as NativeAppearance,
+  AppState,
+  Platform,
+  useColorScheme,
+} from "react-native";
 import * as secure from "expo-secure-store";
+import { usePushRegistration } from "./notifications";
 import * as Notifications from "expo-notifications";
 import { client } from "../../../packages/shared/client";
 import type { Room } from "../../../packages/shared/index";
@@ -17,7 +24,8 @@ export const serverUrl = apiUrl(
 );
 const portal = new URL(serverUrl);
 if (__DEV__ && portal.port === "4000") portal.port = "5173";
-export const portalOrigin = portal.origin;
+export const portalOrigin =
+  (!__DEV__ && process.env.EXPO_PUBLIC_APP_URL) || portal.origin;
 // A local development server must never receive the hosted refresh token.
 const refreshKey =
   __DEV__ && portal.protocol === "http:"
@@ -28,16 +36,9 @@ export const api = client(serverUrl, {
   set: (s) =>
     s ? secure.setItemAsync(refreshKey, s) : secure.deleteItemAsync(refreshKey),
 });
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
 function useSession() {
   const systemColor = useColorScheme();
+  const [appearanceReady, markReady] = useState(false);
   const [photo, setPhoto] = useState<string>();
   const [admin, setAdmin] = useState(false);
   const [teacher, setTeacher] = useState(false);
@@ -63,12 +64,23 @@ function useSession() {
   }
   function setAppearance(value: Appearance) {
     setAppearanceState(value);
-    applyAppearance(value);
     void secure
       .setItemAsync("appearance", value)
       .catch(() => say("Could not save your appearance on this device."));
   }
-  async function restoreAccount(credentials?: object) {
+  // Keep the selected picture only in memory during a warm email handoff.
+  const pendingPhoto = React.useRef<
+    { email: string; image: Attachment; expires: number } | undefined
+  >(undefined);
+  function stagePhoto(email: string, image?: Attachment) {
+    pendingPhoto.current = image
+      ? { email, image, expires: Date.now() + 30 * 60_000 }
+      : undefined;
+  }
+  async function restoreAccount(
+    credentials?: object,
+    confirmedAddress?: string,
+  ) {
     const session = await api.login(credentials);
     selectRoom(
       (await secure.getItemAsync("class." + session.id).catch(() => null)) ||
@@ -77,23 +89,61 @@ function useSession() {
     setAdmin(!!session.admin);
     setTeacher(session.teacher);
     setUser(session.name);
+    const pending = pendingPhoto.current;
+    pendingPhoto.current = undefined;
     setPhoto(session.photo);
+    if (
+      pending &&
+      !session.photo &&
+      pending.expires > Date.now() &&
+      pending.email === confirmedAddress?.toLowerCase()
+    ) {
+      try {
+        const result = await api.call(
+          "settings/photo",
+          withFile({}, pending.image, () => {}),
+        );
+        if (api.profile()?.id === session.id) setPhoto(result.photo);
+      } catch {
+        say("Photo upload failed. Add it again from your profile.");
+      }
+    }
     setAccount(session.id);
     if (!session.admin) setAppearance(session.appearance ?? "system");
   }
   React.useMemo(() => applyAppearance(appearance), [appearance, systemColor]);
+  React.useLayoutEffect(() => {
+    if (appearanceReady && Platform.OS === "ios")
+      NativeAppearance.setColorScheme(
+        appearance === "system" ? "unspecified" : appearance,
+      );
+  }, [appearance, appearanceReady]);
   function select(id: string) {
     selectRoom(id);
-    if (account && id)
-      void secure
-        .setItemAsync("class." + account, id)
-        .catch(() => say("Could not remember this class on this device."));
+    if (account)
+      void (
+        id
+          ? secure.setItemAsync("class." + account, id)
+          : secure.deleteItemAsync("class." + account)
+      ).catch(() => say("Could not remember this class on this device."));
   }
   const pending = React.useRef(false);
   const version = React.useRef(0);
+  const photos = React.useMemo(
+    () => new Map<string, Promise<string>>(),
+    [account],
+  );
+  const [directoryVersion, refreshDirectory] = React.useReducer(
+    (value: number) => value + 1,
+    0,
+  );
+  const recentSearches = React.useRef<string[]>([]);
   const teachingRevision = React.useRef(0);
-  const pushToken = React.useRef<string | null>(null);
-  async function run(fn: () => Promise<unknown>, after?: () => void) {
+  async function run(
+    fn: () => Promise<unknown>,
+    after?: () => void,
+    refreshRooms = true,
+  ) {
     if (pending.current) return;
     pending.current = true;
     const request = ++version.current;
@@ -102,7 +152,7 @@ function useSession() {
     try {
       await fn();
       after?.();
-      if (api.isAuthenticated() && !api.isTeacher()) {
+      if (refreshRooms && api.isAuthenticated() && !api.isTeacher()) {
         try {
           const next = await api.rooms();
           if (version.current === request) setRooms(next);
@@ -132,11 +182,13 @@ function useSession() {
   useEffect(() => {
     void (async () => {
       try {
-        const stored = await secure.getItemAsync("appearance");
+        const stored = await secure
+          .getItemAsync("appearance")
+          .catch(() => null);
         if (stored === "system" || stored === "light" || stored === "dark") {
-          applyAppearance(stored);
           setAppearanceState(stored);
         }
+        markReady(true);
         if (await secure.getItemAsync(refreshKey))
           await run(async () => restoreAccount());
       } catch (e) {
@@ -149,39 +201,7 @@ function useSession() {
     })();
   }, []);
 
-  useEffect(() => {
-    if (!account || Platform.OS === "web") return;
-    let active = true;
-    void (async () => {
-      try {
-        if (Platform.OS === "android")
-          await Notifications.setNotificationChannelAsync("default", {
-            name: "AcadQuest updates",
-            importance: Notifications.AndroidImportance.DEFAULT,
-          });
-        const current = await Notifications.getPermissionsAsync();
-        const permission =
-          current.status === "granted"
-            ? current
-            : await Notifications.requestPermissionsAsync();
-        if (!active || permission.status !== "granted") return;
-        const projectId =
-          Constants.expoConfig?.extra?.eas?.projectId ??
-          Constants.easConfig?.projectId;
-        if (!projectId) return;
-        const token = (await Notifications.getExpoPushTokenAsync({ projectId }))
-          .data;
-        if (!active) return;
-        pushToken.current = token;
-        await api.call("push/register", { token });
-      } catch {
-        // Push delivery is optional; sign-in and classroom work remain available.
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [account]);
+  usePushRegistration(account, api);
 
   // Keep open student screens in sync without interrupting answers or form state.
   useEffect(() => {
@@ -206,6 +226,15 @@ function useSession() {
         fetching = false;
       }
     };
+    const received = Notifications.addNotificationReceivedListener((n) => {
+      const data = n.request.content.data;
+      if (
+        data?.userId === account &&
+        typeof data.url === "string" &&
+        !data.url.startsWith("/conversation")
+      )
+        void sync();
+    });
     const timer = setInterval(sync, 15000);
     const listener = AppState.addEventListener("change", (state) => {
       if (state === "active") void sync();
@@ -213,27 +242,23 @@ function useSession() {
     return () => {
       live = false;
       listener.remove();
+      received.remove();
       clearInterval(timer);
     };
   }, [account, teacher]);
   async function signOut() {
     version.current++;
-    if (pushToken.current)
-      await api
-        .call("push/unregister", { token: pushToken.current })
-        .catch(() => {});
-    pushToken.current = null;
     await api.logout();
     clearAccount();
   }
   async function deleteAccount(password: string) {
-    version.current++;
-    const result = await api.deleteAccount(password);
-    clearAccount();
-    await secure.deleteItemAsync("class." + account).catch(() => {});
-    return result;
+    return api.deleteAccount(password);
   }
   function clearAccount() {
+    pendingPhoto.current = undefined;
+    void Notifications.dismissAllNotificationsAsync().catch(() => {});
+    void Notifications.setBadgeCountAsync(0).catch(() => {});
+    recentSearches.current = [];
     setRooms([]);
     setUser("");
     setPhoto(undefined);
@@ -251,9 +276,14 @@ function useSession() {
     photo,
     setPhoto,
     clearAccount,
+    photos,
+    directoryVersion,
+    refreshDirectory,
+    recentSearches,
     teachingRevision,
     teacher,
     admin,
+    appearanceReady,
     appearance,
     setAppearance,
     signOut,
@@ -272,6 +302,7 @@ function useSession() {
     market,
     switchMarket,
     run,
+    stagePhoto,
     restoreAccount,
     updateName: setUser,
   };

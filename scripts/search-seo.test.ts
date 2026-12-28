@@ -23,13 +23,13 @@ assert.equal(source.shortcuts?.length, 1);
 assert.equal(source.shortcuts?.[0].label, "Lessons");
 
 const landing = renderDocument("Landing");
-assert.match(landing, /<title>AcadQuest — Learning Workspace<\/title>/);
+assert.match(landing, /<title>Cogni — Learning Workspace<\/title>/);
 assert.match(landing, /name="description"/);
 assert.match(landing, /rel="canonical" href="https:/);
 assert.match(landing, /property="og:title"/);
 assert.match(landing, /name="twitter:card"/);
 assert.match(landing, /application\/ld\+json/);
-assert.match(landing, /Learning with AcadQuest/);
+assert.match(landing, /Learning with Cogni/);
 
 const privatePage = renderDocument("Grades");
 assert.match(privatePage, /noindex,nofollow,noarchive/);

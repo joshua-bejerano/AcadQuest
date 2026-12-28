@@ -1,14 +1,12 @@
+import {RewardImage} from "./RewardImage";
+import { ClassSelector } from "./Selection";
 import { QuickPress } from "./QuickActions";
 import { tint } from "./Illustrations";
 import { useDockInset } from "./GlassDock";
 import { studentTasks } from "../../../packages/shared/student";
 import { Shortcuts } from "./Shortcuts";
-import { SearchBar, SearchSurface } from "./Search";
-import {
-  workspaceSearch,
-  type Destination,
-} from "../../../packages/shared/search";
-import { PrivacyLink } from "./AccountPrivacy";
+import { SearchBar } from "./Search";
+
 import { useDialog } from "./Sheet";
 import { QuizAttempt } from "./QuizAttempt";
 import { DetailAction, DetailCover } from "./Details";
@@ -29,7 +27,6 @@ import {
   Skeleton,
   GradeLine,
   RewardLine,
-  Wordmark,
   Row,
   Segments,
   s,
@@ -49,25 +46,19 @@ import { Input, Button, usePullToRefresh } from "./controls";
 import { LessonDocument } from "./LessonDocument";
 import {
   Plus,
-  ChevronDown,
   History,
-  ChartNoAxesColumn,
   ChevronRight,
   BookOpen,
   ListChecks,
-  UserRound,
-  Bell,
   Circle,
   CircleCheck,
   ClipboardList,
   GraduationCap,
-  FileText,
   Coins,
   Ticket,
 } from "lucide-react-native";
-import Constants from "expo-constants";
 import React, { useEffect, useState } from "react";
-import { View, ScrollView, Pressable, BackHandler } from "react-native";
+import { View, ScrollView, BackHandler } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, SessionContext } from "./session";
 import { ProfileSettings } from "./ProfileSettings";
@@ -78,8 +69,6 @@ const paths = {
   "All Lessons": "/all-lessons",
   Classes: "/classes",
   "Join a Class": "/join-a-class",
-  "Personal Information": "/personal-information",
-  About: "/about",
   Profile: "/profile",
   Tasks: "/tasks",
   Alerts: "/alerts",
@@ -98,14 +87,6 @@ const paths = {
   Rewards: "/rewards",
 } as const;
 type Screen = keyof typeof paths;
-const searchPages: Partial<Record<Destination["section"], Screen>> = {
-  Classes: "Classroom",
-  Lessons: "Lesson",
-  Assessments: "Quiz",
-  Activities: "Activity",
-  Rewards: "Reward Details",
-};
-
 export function StudentScreen({ page }: { page: Screen }) {
   const dock = useDockInset();
   const notify = useDialog();
@@ -140,7 +121,7 @@ export function StudentScreen({ page }: { page: Screen }) {
   const [fields, set] = useState<Record<string, string>>({}),
     [now, tick] = useState(Date.now()),
     [step, move] = useState(0);
-  const [choose, choosing] = useState(false);
+
   const [membership, setMembership] = useState("All");
   const [lessonFilter, setLessons] = useState("All");
   const active = rooms.filter((x) => x.members[0]?.active);
@@ -402,32 +383,7 @@ export function StudentScreen({ page }: { page: Screen }) {
             "Choose All to see every lesson in this classroom.",
           ],
     );
-  const source = React.useMemo(
-    () =>
-      workspaceSearch(
-        rooms,
-        false,
-        page === "Classes" ? "Classes" : "Dashboard",
-      ),
-    [rooms, page],
-  );
-  const workspace = React.useMemo(
-    () => (page === "Classes" ? workspaceSearch(rooms, false) : undefined),
-    [page, rooms],
-  );
-  const searchBox = (
-    <SearchBar
-      workspace={workspace}
-      source={source}
-      placeholder={page === "Classes" ? "Search classes" : "Search AcadQuest"}
-      select={({ section, id, room }) => {
-        const destination = active.find((x) => x.id === room);
-        if (!destination) return say("This classroom is no longer available.");
-        const screen = searchPages[section];
-        if (screen) open(screen, id, destination);
-      }}
-    />
-  );
+  const searchBox = <SearchBar classes={page === "Classes"} />;
   const next = lessons.filter(
     ({ l }) => !l.done.length && statusOf(l, now) === "Available",
   );
@@ -587,27 +543,6 @@ export function StudentScreen({ page }: { page: Screen }) {
       case "Join a Class":
         return <JoinClass done={() => navigate("Classes")} />;
 
-      case "About":
-        return (
-          <View style={{ alignItems: "center", gap: 16, paddingVertical: 36 }}>
-            <Wordmark size={24} />
-            {note("Student application · " + Constants.expoConfig?.version)}
-            <View
-              style={{
-                width: "100%",
-                borderTopWidth: 1,
-                borderColor: c.line,
-                paddingTop: 24,
-              }}
-            >
-              <Text style={[s.body, { textAlign: "center" }]}>
-                Find class materials, turn in assignments and follow your
-                progress across classes.
-              </Text>
-            </View>
-            <PrivacyLink />
-          </View>
-        );
       case "Profile":
         return <ProfileSettings />;
       case "Tasks":
@@ -725,7 +660,10 @@ export function StudentScreen({ page }: { page: Screen }) {
       (page === "Reward Details" && !r.rewards.some((x) => x.id === item))
     )
       return (
-        <StatePanel error="This item is no longer available." retry={back} />
+        <View style={{ gap: 16 }}>
+          <Text style={s.note}>This item is no longer available.</Text>
+          <Button label="Go back" onPress={back} />
+        </View>
       );
     switch (page) {
       case "My Grades":
@@ -1041,6 +979,7 @@ export function StudentScreen({ page }: { page: Screen }) {
           reward && (
             <>
               <DetailCover
+                product={reward.file}
                 title={reward.title}
                 subtitle={r.name}
                 kind="reward"
@@ -1064,29 +1003,7 @@ export function StudentScreen({ page }: { page: Screen }) {
       case "Rewards":
         return (
           <>
-            {page === "Rewards" &&
-              choose &&
-              group(
-                active.map((x) => (
-                  <Row
-                    key={x.id}
-                    title={x.name}
-                    art="school"
-                    selected={r === x}
-                    open={() => {
-                      select(x.id);
-                      choosing(false);
-                    }}
-                  />
-                )),
-              )}
-            <QuickPress
-              accessibilityRole="button"
-              accessibilityLabel={
-                "View points history, " +
-                balance.available +
-                " points available"
-              }
+            <View
               style={[
                 s.row,
                 {
@@ -1096,14 +1013,13 @@ export function StudentScreen({ page }: { page: Screen }) {
                   borderRadius: 20,
                 },
               ]}
-              onPress={() => switchMarket("History")}
             >
               <Art name="merit" size={60} />
               <View>
                 {note("My Merit Points")}
                 <Text style={s.title}>{balance.available}</Text>
               </View>
-            </QuickPress>
+            </View>
             {note(
               balance.reserved +
                 " reserved · " +
@@ -1116,7 +1032,7 @@ export function StudentScreen({ page }: { page: Screen }) {
             {market === "Available"
               ? group(
                   r.rewards.map((x) => (
-                    <RewardLine
+                    <RewardLine product={x.file?<RewardImage file={x.file} size={78}><Art name="gift" size={78}/></RewardImage>:undefined}
                       key={x.id}
                       title={x.title}
                       cost={x.cost}
@@ -1165,7 +1081,15 @@ export function StudentScreen({ page }: { page: Screen }) {
                           {x.status === "pending" &&
                             button(
                               "Cancel request",
-                              () => act("cancel", x.id),
+                              () =>
+                                notify("Cancel request?", x.title, [
+                                  { text: "Keep request", style: "cancel" },
+                                  {
+                                    text: "Cancel request",
+                                    style: "destructive",
+                                    onPress: () => act("cancel", x.id),
+                                  },
+                                ]),
                               false,
                             )}
                         </View>
@@ -1352,7 +1276,7 @@ export function StudentScreen({ page }: { page: Screen }) {
       edges={hero ? ["left", "right"] : ["top", "left", "right"]}
       style={[s.fill, { backgroundColor: c.canvas }]}
     >
-      <SearchSurface>
+      <View style={s.fill}>
         <StickyHeader overlay={hero} raised={raised}>
           {page === "Profile" ? null : !detail ? (
             <DashboardHeader
@@ -1378,15 +1302,7 @@ export function StudentScreen({ page }: { page: Screen }) {
               }
               title={hero && !raised ? "" : taskView || title || page}
               back={detail ? back : undefined}
-            >
-              {page === "Class rewards" && (
-                <HeaderButton
-                  label="Reward history"
-                  icon={History}
-                  action={() => switchMarket("History")}
-                />
-              )}
-            </PageHeader>
+            />
           )}
           {(!detail || page === "All Lessons" || page === "My Grades") &&
             searchBox}
@@ -1423,13 +1339,6 @@ export function StudentScreen({ page }: { page: Screen }) {
                   action={() => open("Join a Class")}
                 />
               )}
-              {page === "Rewards" && (
-                <HeaderButton
-                  label="Reward history"
-                  icon={History}
-                  action={() => switchMarket("History")}
-                />
-              )}
             </View>
           )}
           {page === "Classes" && rooms.some((x) => !x.members[0].active) && (
@@ -1454,26 +1363,7 @@ export function StudentScreen({ page }: { page: Screen }) {
               {page === "Class rewards" ? (
                 note(r.name)
               ) : (
-                <Pressable
-                  onPress={() => choosing(!choose)}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: choose }}
-                  style={({ pressed }) => [
-                    s.input,
-                    s.row,
-                    {
-                      borderColor: c.border,
-                      transform: [{ scale: pressed ? 0.98 : 1 }],
-                    },
-                    choose && s.focusedInput,
-                  ]}
-                >
-                  <BookOpen color={c.muted} />
-                  <Text numberOfLines={1} style={[s.label, s.fill]}>
-                    {r.name}
-                  </Text>
-                  <ChevronDown color={c.muted} />
-                </Pressable>
+                <ClassSelector rooms={active} value={r.id} onChange={select} />
               )}
               <Segments
                 items={["Available", "Vouchers", "History"]}
@@ -1488,7 +1378,7 @@ export function StudentScreen({ page }: { page: Screen }) {
           {loading ? <Skeleton label="Loading your classes…" /> : content()}
         </ScrollView>
         {footer()}
-      </SearchSurface>
+      </View>
     </SafeAreaView>
   );
 }

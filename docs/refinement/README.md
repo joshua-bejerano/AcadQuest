@@ -1,4 +1,4 @@
-# AcadQuest interface review
+# Cogni interface review
 
 All captures use fictional accounts and isolated local databases. The charts show records created and scored through the API. The browser and phone runs use different courses and dates.
 

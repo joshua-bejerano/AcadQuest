@@ -1,15 +1,14 @@
 import { PrivacyLink, DeleteAccount } from "./AccountPrivacy";
 import { router, useIsFocused } from "expo-router";
-import { Alert, Linking } from "react-native";
+import { useDialog } from "./Sheet";
+import { Linking } from "react-native";
 import {
-  Pencil,
   Settings,
   School,
   ShieldCheck,
   Lock,
   UserRound,
   Bell,
-  Camera,
   SunMoon,
   MessageCircle,
   Info,
@@ -17,7 +16,6 @@ import {
   GraduationCap,
   LogOut,
   Ban,
-  MessagesSquare,
 } from "lucide-react-native";
 import type { Preferences, Person } from "../../../packages/shared/community";
 import {
@@ -54,6 +52,7 @@ export function AccountOptions({ section }: { section: string }) {
     newPassword: "",
     confirmPassword: "",
   });
+  const [address,changeAddress]=React.useState(""),[proof,setProof]=React.useState(""),[sent,confirm]=React.useState("");
   const [issue, setIssue] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const selectedAppearance =
@@ -68,8 +67,17 @@ export function AccountOptions({ section }: { section: string }) {
     if (next === appearance || busy) return;
     if (admin) return setAppearance(next);
     void run(
-      () => api.call("appearance", { appearance: next }),
-      () => setAppearance(next),
+      async () => {
+        setAppearance(next);
+        try {
+          await api.call("appearance", { appearance: next });
+        } catch (error) {
+          setAppearance(appearance);
+          throw error;
+        }
+      },
+      undefined,
+      false,
     );
   }
 
@@ -98,8 +106,9 @@ export function AccountOptions({ section }: { section: string }) {
           newPassword: "",
           confirmPassword: "",
         });
-        setNotice("Password updated.");
+        setNotice("Check your email to confirm your password change.");
       },
+      false,
     );
   }
 
@@ -174,9 +183,18 @@ export function AccountOptions({ section }: { section: string }) {
         </View>
       )}
       {section === "Security" && !admin && (
+        <>
+        <Section label="Change email address">
+         <Input label="New email address" value={address} set={changeAddress}/>
+         <Input label="Confirm current password" password="current-password" value={proof} set={setProof}/>
+         {!!sent&&<Hint>{sent}</Hint>}
+         <Action label="Verify new address" loading={busy} onPress={()=>void run(async()=>{
+          confirm("");await api.call("account/change-email",{email:address.trim(),password:proof});setProof("");confirm("Check your new address for a confirmation link.")
+         },undefined,false)}/>
+        </Section>
         <Section label="Account deletion">
           <DeleteAccount />
-        </Section>
+        </Section></>
       )}
     </View>
   );
@@ -184,6 +202,7 @@ export function AccountOptions({ section }: { section: string }) {
 const open = (section: string) =>
   router.push({ pathname: "/account", params: { section } });
 export function ProfileSettings() {
+  const notify = useDialog();
   const { account, teacher, signOut } = React.useContext(SessionContext)!;
   const { person, loading } = useProfile("users/" + account);
   const { items } = useInbox();
@@ -198,7 +217,7 @@ export function ProfileSettings() {
       </View>
       {person ? (
         <View style={{ gap: 20 }}>
-          <ProfileIdentity person={person} own summary />
+          <ProfileIdentity person={person} summary />
           <Action
             secondary
             label="Edit profile"
@@ -213,11 +232,6 @@ export function ProfileSettings() {
           icon={UserRound}
           label="Personal information"
           onPress={() => router.push("/personal-information")}
-        />
-        <SettingsRow
-          icon={Camera}
-          label="Profile photo"
-          onPress={() => router.push("/profile-photo")}
         />
         <SettingsRow
           icon={Settings}
@@ -245,7 +259,7 @@ export function ProfileSettings() {
           />
           <SettingsRow
             icon={Bell}
-            label="Notifications"
+            label="Class alerts"
             onPress={() => router.push("/alerts")}
           />
         </Section>
@@ -256,25 +270,23 @@ export function ProfileSettings() {
           label="Help and support"
           onPress={() => open("Help and support")}
         />
-        {!teacher && (
-          <SettingsRow
-            icon={Info}
-            label="About AcadQuest"
-            onPress={() => router.push("/about")}
-          />
-        )}
+        <SettingsRow
+          icon={Info}
+          label="About Cogni"
+          onPress={() => router.push("/about")}
+        />
         <SettingsRow
           icon={LogOut}
           label="Log out"
           onPress={() =>
-            Alert.alert("Log out?", undefined, [
+            notify("Log out?", undefined, [
               { text: "Cancel", style: "cancel" },
               {
                 text: "Log out",
                 style: "destructive",
                 onPress: () =>
                   void signOut().catch((e) =>
-                    Alert.alert("Unable to log out", e.message),
+                    notify("Unable to log out", e.message),
                   ),
               },
             ])
@@ -286,55 +298,29 @@ export function ProfileSettings() {
 }
 export function SettingsMenu() {
   return (
-    <>
+    <Section>
       <SettingsRow
-        icon={Pencil}
-        label="Edit profile"
-        hint="Name, biography and academic details"
-        onPress={() => router.push("/edit-profile")}
+        icon={Lock}
+        label="Security"
+        onPress={() => open("Security")}
       />
       <SettingsRow
-        icon={Camera}
-        label="Profile photo"
-        onPress={() => router.push("/profile-photo")}
+        icon={ShieldCheck}
+        label="Privacy"
+        hint="Choose who can see your information"
+        onPress={() => open("Privacy")}
       />
-      <Section>
-        <SettingsRow
-          icon={Lock}
-          label="Security"
-          onPress={() => open("Security")}
-        />
-        <SettingsRow
-          icon={ShieldCheck}
-          label="Privacy"
-          hint="Choose who can see your information"
-          onPress={() => open("Privacy")}
-        />
-        <SettingsRow
-          icon={Bell}
-          label="Notifications"
-          onPress={() => open("Notifications")}
-        />
-        <SettingsRow
-          icon={SunMoon}
-          label="Appearance"
-          onPress={() => open("Appearance")}
-        />
-        <SettingsRow
-          icon={MessagesSquare}
-          label="Messaging preferences"
-          onPress={() => open("Messaging preferences")}
-        />
-      </Section>
-      <Section>
-        <SettingsRow
-          icon={CircleHelp}
-          label="Help and support"
-          onPress={() => open("Help and support")}
-        />
-        <PrivacyLink />
-      </Section>
-    </>
+      <SettingsRow
+        icon={Bell}
+        label="Notifications"
+        onPress={() => open("Notifications")}
+      />
+      <SettingsRow
+        icon={SunMoon}
+        label="Appearance"
+        onPress={() => open("Appearance")}
+      />
+    </Section>
   );
 }
 
@@ -343,7 +329,7 @@ export function Help() {
     <>
       <Hint>
         For sign-in, account or class questions, message a school administrator.
-        Never share your password or verification codes.
+        Never share your password or sign-in links.
       </Hint>
       <Text style={heading}>Find an administrator</Text>
       <Directory initialRole="Administrators" query="" close={(go) => go()} />
@@ -352,7 +338,6 @@ export function Help() {
           Open someone’s profile and tap More options to report abuse or block
           messages. You can review blocked accounts in Privacy.
         </Hint>
-        <PrivacyLink />
         <Hint>{credit}</Hint>
       </Section>
     </>
@@ -360,6 +345,7 @@ export function Help() {
 }
 
 export function PreferencesPage({ section }: { section: string }) {
+  const notify = useDialog();
   const [prefs, set] = React.useState<Preferences>();
   const [busy, wait] = React.useState(false);
   const [attempt, retry] = React.useState(0);
@@ -400,7 +386,7 @@ export function PreferencesPage({ section }: { section: string }) {
       refresh();
     } catch (e) {
       set(prefs);
-      Alert.alert("Changes weren’t saved", (e as Error).message);
+      notify("Changes weren’t saved", (e as Error).message);
     } finally {
       wait(false);
     }
@@ -439,7 +425,7 @@ export function PreferencesPage({ section }: { section: string }) {
   if (section === "Notifications")
     return (
       <>
-        <Hint>Choose which notifications AcadQuest sends to your devices.</Hint>
+        <Hint>Choose which notifications Cogni sends to your devices.</Hint>
         {notifications}
         {previews}
         <Section label="Academics">
@@ -454,41 +440,20 @@ export function PreferencesPage({ section }: { section: string }) {
           label="Device settings"
           onPress={() =>
             void Linking.openSettings().catch(() =>
-              Alert.alert("Open Settings on your device."),
+              notify("Open Settings on your device."),
             )
           }
-        />
-      </>
-    );
-  if (section === "Messaging preferences")
-    return (
-      <>
-        <Hint>
-          Anyone with an active AcadQuest account can message you unless you’ve
-          blocked each other.
-        </Hint>
-        {receipts}
-        {online}
-        <Section label="Notifications">
-          {notifications}
-          {previews}
-        </Section>
-        <SettingsRow
-          icon={Ban}
-          label="Blocked accounts"
-          onPress={() => open("Blocked accounts")}
         />
       </>
     );
   return (
     <>
       <Hint>
-        Control how your information is shared with other people on AcadQuest.
+        Control how your information is shared with other people on Cogni.
       </Hint>
       <Text style={heading}>Messages</Text>
       {receipts}
       {online}
-      {previews}
       <Section label="Profile discovery">
         {toggle(
           "discoverable",
@@ -519,16 +484,24 @@ export function PreferencesPage({ section }: { section: string }) {
   );
 }
 export function Blocks() {
+  const { refreshDirectory } = React.useContext(SessionContext)!;
+  const notify = useDialog();
   const [rows, set] = React.useState<Person[]>();
   const [attempt, retry] = React.useState(0);
   const [error, fail] = React.useState("");
   const { refresh } = useInbox();
   React.useEffect(() => {
     fail("");
+    const controller = new AbortController();
     void api
-      .call("blocks")
-      .then(set)
-      .catch((e) => fail(e.message));
+      .call("blocks", undefined, true, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) set(items);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) fail(e.message);
+      });
+    return () => controller.abort();
   }, [attempt]);
   if (error)
     return (
@@ -548,7 +521,7 @@ export function Blocks() {
             secondary
             label="Unblock"
             onPress={() =>
-              Alert.alert(
+              notify(
                 "Unblock " + row.name + "?",
                 "You’ll be able to exchange messages again.",
                 [
@@ -560,11 +533,10 @@ export function Blocks() {
                         .call("users/" + row.id + "/block", { block: false })
                         .then(() => {
                           set((items) => items?.filter((x) => x.id !== row.id));
+                          refreshDirectory();
                           refresh();
                         })
-                        .catch((e) =>
-                          Alert.alert("Couldn’t unblock", e.message),
-                        ),
+                        .catch((e) => notify("Couldn’t unblock", e.message)),
                   },
                 ],
               )

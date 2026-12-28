@@ -12,3 +12,7 @@
 **/*.pem
 **/*.key
 **/*.log
+!apps/mobile/assets/clay/**
+!apps/mobile/assets/brand/logo-light.png
+!apps/mobile/assets/icon.png
+!apps/mobile/assets/icon-dark.png

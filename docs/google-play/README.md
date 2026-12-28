@@ -12,13 +12,13 @@ Run commands from the repository root with the root lockfile. The Expo project i
 
 ## Listing copy
 
-**AcadQuest**
+**Cogni**
 
 Manage classes, complete activities and track learning progress.
 
-AcadQuest brings students and instructors together in one classroom workspace. Join a class by invitation, read lessons, submit activities and take quizzes or exams. Review feedback, track grades and redeem classroom rewards.
+Cogni brings students and instructors together in one classroom workspace. Join a class by invitation, read lessons, submit activities and take quizzes or exams. Review feedback, track grades and redeem classroom rewards.
 
-Instructors organize classes, manage enrollment, publish lessons and assessments, record attendance and review submissions. An internet connection and an AcadQuest account are required. Instructors approve student enrollment.
+Instructors organize classes, manage enrollment, publish lessons and assessments, record attendance and review submissions. An internet connection and an Cogni account are required. Instructors approve student enrollment.
 
 **Support** · bejerano.joshua.aldana@gmail.com (web setting `VITE_SUPPORT_EMAIL`)
 

@@ -26,7 +26,9 @@ export async function imports(api: Router) {
     next();
   });
   api.get("/assessments/import/template", async (_, res) =>
-    res.attachment(templateName).send(await template()),
+    res
+      .attachment(templateName)
+      .send(await template(res.locals.exportBrand)),
   );
   const path = "/assessments/:id/import/";
   const max = Math.min(
@@ -98,20 +100,18 @@ export async function imports(api: Router) {
         { session },
       );
       check(result.modifiedCount, "Draft changed. Reload and preview again.");
-      await db
-        .collection("importAudit")
-        .insertOne(
-          {
-            owner,
-            draft,
-            hash: p.hash,
-            mode: p.mode,
-            version: p.version + 1,
-            time: new Date(),
-            count: p.questions.length,
-          },
-          { session },
-        );
+      await db.collection("importAudit").insertOne(
+        {
+          owner,
+          draft,
+          hash: p.hash,
+          mode: p.mode,
+          version: p.version + 1,
+          time: new Date(),
+          count: p.questions.length,
+        },
+        { session },
+      );
     });
     res.json({ ok: true });
   });

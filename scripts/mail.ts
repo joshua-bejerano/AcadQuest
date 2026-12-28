@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { setEmailSenderForTests } from "../apps/server/email.ts";
 
-// Capture only at the SMTP boundary. No test messages leave the machine.
+// Capture only at the Resend boundary. No test messages leave the machine.
 export function captureMail() {
-  process.env.GMAIL_USER = "test@example.org";
-  process.env.GMAIL_APP_PASSWORD = "abcdefghijklmnop";
-  process.env.EMAIL_FROM_ADDRESS = "test@example.org";
-  process.env.EMAIL_FROM_NAME = "AcadQuest";
-  delete process.env.EMAIL_VERIFICATION_URL;
+  process.env.RESEND_API_KEY = "test-only";
+  process.env.RESEND_FROM_EMAIL = "test@example.org";
   const links = new Map<string, URL>();
-  const messages: { to: string; subject: string; text: string; html: string }[] = [];
+  const messages: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }[] = [];
   let fail = false;
   setEmailSenderForTests(async (message) => {
     if (fail) return false;
@@ -18,7 +20,11 @@ export function captureMail() {
     if (!href) return true;
     assert(href && message.text.includes(href));
     const link = new URL(href);
-    assert.match(link.hash, /^#[a-f0-9]{64}$/);
+    if (link.pathname === "/support") return true;
+    assert.match(
+      link.hash,
+      /^#(?:(login|reset|email|password)\.)?[a-f0-9]{64}$/,
+    );
     if (message.subject.startsWith("Verify"))
       assert.equal(link.pathname, "/verify-email");
     if (message.subject.includes("deletion"))

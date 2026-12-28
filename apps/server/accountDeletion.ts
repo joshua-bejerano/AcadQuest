@@ -15,7 +15,7 @@ type Account = {
 // Only an operator can designate a successor, and only for a verified request.
 // Shared classes and other students' submissions must survive instructor departure.
 export async function deleteAccount(
-  request: { account: Account } | { pendingId: string; successorId: string },
+  request: { account: Account; confirmationHash?:string } | { pendingId: string; successorId: string },
 ) {
   const db = mongoose.connection.db!;
   const users = db.collection<Account>("users");
@@ -26,12 +26,13 @@ export async function deleteAccount(
       id,
       admin: { $ne: true },
       ...("account" in request
-        ? { password: request.account.password }
+        ? { password: request.account.password, ...(request.confirmationHash&&{"links.delete.hash":request.confirmationHash,"links.delete.expires":{$gt:new Date()},deletionRequestedAt:{$exists:false}}) }
         : { teacher: true, deletionRequestedAt: { $exists: true } }),
     };
     const account = await users.findOne(target, { session });
     check(account, "Account unavailable or credentials changed.");
     await db.collection("sessions").deleteMany({ user: id }, { session });
+    await db.collection("accountDeletionTokens").deleteMany({user:id},{session});
     const owned = { "data.owner": id };
     if ("successorId" in request) {
       const successor = await users.findOne(
@@ -61,7 +62,7 @@ export async function deleteAccount(
       if (!account.deletionRequestedAt)
         await users.updateOne(
           target,
-          { $set: { deletionRequestedAt: new Date() } },
+          { $set: { deletionRequestedAt: new Date() },$unset:{verification:"",links:""} },
           { session },
         );
       return { pending: true };

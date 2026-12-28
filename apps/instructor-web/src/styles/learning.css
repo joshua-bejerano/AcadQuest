@@ -1,0 +1,64 @@
+.portal:is([data-page="Lesson viewer"],[data-page=Classroom],[data-detail]) main{max-width:1120px}
+.detailHero,.lessonLayout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);align-items:start;gap:clamp(24px,5vw,80px)}
+.detailHero>.subjectCover,.detailHero>.media,.lessonViewer>.media,.studyCard>.media{aspect-ratio:1.85;height:auto}
+.summaryPanel,.studyAttempt>aside,.portal[data-page=Activities] .studyColumns>.studyCard:last-child{box-shadow:var(--float);border-radius:var(--curve);padding:24px;background:var(--paper);position:sticky;top:110px;display:grid;gap:16px;align-content:start;align-self:start}
+.classroomMeta strong{font-size:22px}
+.classroomNav,.studyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:16px}
+.classroomNavItem,.studyTile{display:flex;gap:10px;align-items:center;padding:16px 0;border-radius:0;background:none;border-bottom:var(--rule);justify-content:flex-start;text-decoration:none}
+.classroomNavItem small{margin-left:auto}
+.classroomNavItem .art{width:36px}
+.classroomMetrics{display:flex;gap:28px}.classroomMetric strong{font-size:25px}
+.studyRow{color:inherit;text-decoration:none}
+.lessonViewer{min-width:0;grid-template-columns:minmax(0,1fr)}
+.lessonViewer .rail{--count:3}
+.lessonViewer>.collection{padding-top:24px;border-top:var(--rule);margin-top:18px}
+.lessonDescriptionFull,.studyText{font-size:16px;line-height:1.6;margin:12px 0}
+.lessonReader.expanded{z-index:30}
+.list,.editor{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.editor{width:min(100%,940px);margin-inline:auto}
+.editorActions{flex-wrap:wrap}
+.table{overflow:auto;max-width:100%;scrollbar-width:thin}
+table{border-collapse:collapse;text-align:left;width:100%;font-size:14px}
+th,td{border-bottom:var(--rule);padding:16px 12px;min-width:100px;vertical-align:middle}
+thead th{color:var(--muted);font-size:13px;white-space:nowrap}
+thead button{background:none;padding:0;min-height:32px;text-align:left}
+thead button svg.lucide{width:15px}
+tbody tr:hover,tr[data-self=true]{background:var(--surface)}
+td button,th button{font-size:14px;min-height:36px;padding:7px 12px}
+.table .subjectCover{width:54px;border-radius:12px}
+.table .classLink{background:none;padding:0;text-align:left}
+.records>.spread{gap:16px}
+.records .search input,.searchField input:not([type=checkbox],[type=radio]){border:0;background:none;padding:0;min-height:40px}
+.records .searchWrap{max-width:420px}
+.listings article h3{margin-top:10px}
+@media(max-width:860px){
+.detailHero,.lessonLayout{grid-template-columns:minmax(0,1fr);gap:18px}
+.summaryPanel,.studyAttempt>aside,.portal[data-page=Activities] .studyColumns>.studyCard:last-child{position:static;padding:20px}
+.lessonViewer .rail{--count:2.2}
+.classroomNav{grid-template-columns:repeat(2,minmax(0,1fr))}.classroomNavItem{gap:6px;font-size:14px}
+.classroomNavItem .art{width:30px}
+.detailHero>.subjectCover,.detailHero>.media,.lessonViewer>.media,.studyCard>.media{aspect-ratio:1.14}
+.lessonLayout aside{grid-row:1}
+}
+@media(max-width:760px){
+.lessonLayout .summaryPanel,.checkout{position:fixed;inset:auto 0 0;top:auto;z-index:8;display:flex;justify-content:space-between;align-items:center;gap:12px;border-radius:0;border-top:var(--rule);background:var(--paper);box-shadow:none;padding:14px 20px max(14px,env(safe-area-inset-bottom));font-size:14px}
+.lessonLayout .summaryPanel :is(.art,h2,p:nth-of-type(1)){display:none}
+.lessonLayout .summaryPanel .primary{flex:none}
+}
+.checkout{display:grid;gap:12px}
+.checkout button{flex:1;width:100%}
+.calendarTrigger{border:var(--edge);background:var(--canvas);font-weight:500}
+.calendar{position:relative;display:flex;gap:32px;text-align:center;margin:16px 0}
+.calendar section{flex:1}
+.calendar h3{line-height:40px;margin-bottom:12px}
+.calendar>.round{position:absolute;top:0}
+.calendar .next{right:0}.calendar .prev{left:0}
+.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;row-gap:4px}
+.month button{border:1px solid transparent;padding:0;background:none;aspect-ratio:1;min-height:0;max-height:52px}
+.month button:hover{border-color:var(--ink)}
+.month [data-between=true]{background:var(--surface);border-radius:0}
+.month [aria-pressed=true]{background:var(--ink);color:var(--canvas)}
+dialog:has(.calendar){width:min(850px,96vw)}
+dialog:has(.calendar) .twoFields{margin-bottom:20px}
+dialog:has(.calendarTrigger)>.formActions{margin-top:20px}
+@media(max-width:760px){.checkout{display:flex}dialog:has(.calendar){width:100%}}

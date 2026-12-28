@@ -14,3 +14,12 @@ dist/
 **/*.jks
 **/*.aab
 **/*.apk
+
+**/*.ipa
+**/*.mobileprovision
+**/*.p8
+**/*.p12
+**/*.pem
+**/*.key
+**/google-services.json
+**/GoogleService-Info.plist

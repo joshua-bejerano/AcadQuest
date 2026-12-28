@@ -108,7 +108,7 @@ export async function banks(api: Router) {
   api.get("/banks/template/:format", async (req, res) => {
     const format = z.enum(formats).parse(req.params.format);
     res
-      .attachment("AcadQuest-Questions." + format)
+      .attachment(res.locals.exportBrand + "-Questions." + format)
       .type("application/octet-stream")
       .send(await bankTemplate(format));
   });

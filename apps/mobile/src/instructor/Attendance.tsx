@@ -1,7 +1,7 @@
 import { Avatar } from "../Headers";
 import { useNavigationGuard } from "../../navigation";
 import { useContext, useState } from "react";
-import { View, Platform, Pressable, useWindowDimensions } from "react-native";
+import { View, Pressable, useWindowDimensions } from "react-native";
 import { usePreventRemove } from "expo-router";
 import {
   Check,
@@ -14,7 +14,7 @@ import {
   FileSpreadsheet,
   FileText,
 } from "lucide-react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import {DatePicker,ClockPicker} from "../DatePicker";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -35,7 +35,7 @@ import { academicZone } from "../../../../packages/shared/access";
 import { api } from "../session";
 import { RequestState } from "./RecordSheet";
 import { Sheet, useDialog, usePrompt } from "../Sheet";
-import { Button, Card, Input, Options, Summary } from "../controls";
+import { Button, Card, Options, Summary } from "../controls";
 import { Text } from "../../Type";
 import { palette as c, Row, s } from "../../ui";
 import type { Action } from "./Management";
@@ -228,7 +228,10 @@ export function Attendance({
       roll.historyDate,
       roll.historyStudent,
     );
-    const file = new File(Paths.cache, randomUUID() + "-" + report.name);
+    const file = new File(
+      Paths.cache,
+      randomUUID() + "-Cogni-attendance." + format,
+    );
     try {
       if (!(await Sharing.isAvailableAsync()))
         throw Error("File sharing is unavailable on this device.");
@@ -254,20 +257,10 @@ export function Attendance({
       values={roll.records ? roll.totals : roll.counts}
     />
   );
-  const datePicker = (
-    <DateTimePicker
-      mode="date"
-      value={calendar}
-      display={Platform.OS === "android" ? "default" : "spinner"}
-      themeVariant={c.mode}
-      onDismiss={() => pick("")}
-      onValueChange={(_, date) => {
-        if (!date) return;
-        if (Platform.OS === "android") changeDate(dateValue(date));
-        else setCalendar(date);
-      }}
-    />
-  );
+  const [clock,setClock]=useState<{label:string;time:string}>();
+  function timeField(label:string,value:string){
+   return <Pressable accessibilityRole="button" onPress={()=>setClock({label,time:value||"09:00"})} style={[s.input,s.fill]}><Text style={s.note}>{label}</Text><Text style={s.body}>{value||"Choose time"}</Text></Pressable>
+  }
   const scheduleForm = (
     <>
       <Text style={s.note}>Set class times · {academicZone}</Text>
@@ -286,14 +279,8 @@ export function Attendance({
       {roll.slots.length < 14 && (
         <>
           <Options items={weekdays} value={day} set={setDay} />
-          <View style={s.row}>
-            <View style={s.fill}>
-              <Input label="Starts (HH:mm)" value={start} set={setStart} />
-            </View>
-            <View style={s.fill}>
-              <Input label="Ends (HH:mm)" value={end} set={setEnd} />
-            </View>
-          </View>
+          <View style={s.row}>{timeField("Starts",start)}{timeField("Ends",end)}</View>
+          {clock&&<Sheet title={clock.label} close={()=>setClock(undefined)}><ClockPicker value={clock.time} set={time=>setClock({...clock,time})}/><Button primary label="Apply" onPress={()=>{(clock.label==="Starts"?setStart:setEnd)(clock.time);setClock(undefined)}}/></Sheet>}
           {!!error && (
             <Text accessibilityRole="alert" style={{ color: c.danger }}>
               {error}
@@ -549,19 +536,7 @@ export function Attendance({
                       ))}
                     </Sheet>
                   )}
-                  {picker === "Calendar" &&
-                    (Platform.OS === "android" ? (
-                      datePicker
-                    ) : (
-                      <Sheet title="Class date" close={() => pick("")}>
-                        {datePicker}
-                        <Button
-                          label="Choose date"
-                          primary
-                          onPress={() => changeDate(dateValue(calendar))}
-                        />
-                      </Sheet>
-                    ))}
+                  {picker==="Calendar"&&<DatePicker title="Class date" value={dateValue(calendar)} close={()=>pick("")} apply={changeDate}/>}
                 </>
               )}
               {!roll.slot && (

@@ -337,7 +337,7 @@ export default function Landing({ downloads }: { downloads: ReactNode }) {
       <div className="aq-top" id="overview">
         <a href="#overview" className="aq-logo">
           <img src={markUrl.white} alt="" />
-          AcadQuest
+          Cogni
         </a>
         <nav aria-label="Product">
           <a href="#overview">Overview</a>
@@ -379,7 +379,7 @@ export default function Landing({ downloads }: { downloads: ReactNode }) {
                   <p>
                     Lessons, quizzes, grades and rewards.
                     <br />
-                    Together in AcadQuest.
+                    Together in Cogni.
                   </p>
                   <Actions />
                 </div>
@@ -412,7 +412,7 @@ export default function Landing({ downloads }: { downloads: ReactNode }) {
           <div
             className="aq-fan"
             role="img"
-            aria-label="AcadQuest class list, Color and Contrast lesson, and timed midterm quiz"
+            aria-label="Cogni class list, Color and Contrast lesson, and timed midterm quiz"
           >
             <Phone screen="classes" />
             <Phone screen="reading" />
@@ -443,7 +443,7 @@ export default function Landing({ downloads }: { downloads: ReactNode }) {
         </section>
         <Features />
         <section className="aq-final" id="download" data-scene="">
-          <img className="aq-symbol" src={markUrl.white} alt="AcadQuest" />
+          <img className="aq-symbol" src={markUrl.white} alt="Cogni" />
           <h2 className="aq-title">Ready for class?</h2>
           <Actions />
           {downloads}

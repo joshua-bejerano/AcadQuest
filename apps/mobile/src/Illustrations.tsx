@@ -1,4 +1,4 @@
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {subjects} from "../../../packages/shared/subjects";
 import { StyleSheet, View } from "react-native";
 import { Clay, type Illustration } from "./Category";
 import { pastels, radius, ratio as ratios } from "./design";
@@ -17,25 +17,6 @@ const defaults = {
   reward: "gift",
 } as const;
 export type CoverKind = keyof typeof defaults;
-const subjects: [RegExp, Illustration][] = [
-  [
-    /python|javascript|coding|programming|computer|algorithm|software|web dev|information tech|database|digital|system|network|robot/i,
-    "laptop",
-  ],
-  [
-    /biolog|physics|chemist|science|cells?|genetic|atom|laboratory|ecolog/i,
-    "microscope",
-  ],
-  [/\barts?\b|colou?r|perspective|design|typography|drawing|paint/i, "palette"],
-  [
-    /math|calculus|algebra|geometry|number|arithmetic|fraction|equation/i,
-    "calculator",
-  ],
-  [/econom|statistic|finance|data analy|business|accounting/i, "chart"],
-  [/geograph|history|world|social studies|culture|earth/i, "globe"],
-  [/writing|essay|composition|grammar/i, "pencil"],
-  [/reading|english|literature|language|filipino/i, "books"],
-];
 export function subject(name: string, kind: CoverKind = "class"): Illustration {
   if (kind !== "lesson" && kind !== "class") return defaults[kind];
   return (
@@ -78,7 +59,6 @@ export function IllustrationCover({
   badge?: boolean;
   small?: boolean;
 }) {
-  const safe = useSafeAreaInsets();
   const icon = subject(name, kind);
   return (
     <View
@@ -113,14 +93,14 @@ export function IllustrationCover({
           {
             alignItems: "center",
             justifyContent: "center",
-            paddingTop: edge ? safe.top : badge ? 30 : 0,
+            paddingTop: badge ? 30 : 0,
             paddingBottom: edge ? radius.sheet : 0,
           },
         ]}
       >
         <View
           style={{
-            height: small ? "78%" : "72%",
+            height: small ? "78%" : edge ? "60%" : "72%",
             aspectRatio: 1,
             transform: [{ rotate: kind === "lesson" ? "-6deg" : "4deg" }],
           }}

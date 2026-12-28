@@ -14,7 +14,7 @@ import {
   isLiquidGlassAvailable,
 } from "expo-glass-effect";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { palette as c } from "../palette";
+import { ThemeMode, palette as c } from "../palette";
 import { layout, radius, glass, motion } from "./design";
 
 // Only the tail of a scrolling page needs to clear the floating controls.
@@ -50,7 +50,7 @@ export function GlassDock({
   }, [index, position, reduce]);
   const stride = glass.button + glass.gap;
   const safe = useSafeAreaInsets();
-  const dark = c.mode === "dark";
+  const dark = useContext(ThemeMode) === "dark";
   const [opaque, setOpaque] = useState(false);
   useEffect(() => {
     if (Platform.OS !== "ios") return;
@@ -197,7 +197,7 @@ export function GlassDock({
                       style={[
                         StyleSheet.absoluteFill,
                         styles.round,
-                        { backgroundColor: fill.selection },
+                        { backgroundColor: fill.indicator },
                       ]}
                     />
                   </Animated.View>

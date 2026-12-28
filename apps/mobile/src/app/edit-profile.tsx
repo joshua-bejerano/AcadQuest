@@ -1,10 +1,19 @@
 import { useContext, useEffect, useState } from "react";
+import { router, useNavigation } from "expo-router";
+import { Camera } from "lucide-react-native";
+import { useToast } from "../Sheet";
 import { View } from "react-native";
 import type { PersonalDetails } from "../../../../packages/shared/community";
 import { api, SessionContext } from "../session";
 import { CommunityScreen, useBack } from "../CommunityScreen";
 import { PersonalFields, phoneIssue } from "../PersonalDetails";
-import { Action, Hint, Segmented, title } from "../CommunityControls";
+import {
+  Action,
+  Hint,
+  Segmented,
+  SettingsRow,
+  title,
+} from "../CommunityControls";
 import { Button, Input } from "../controls";
 import { Text } from "../../Type";
 import { Skeleton, palette as c, s } from "../../ui";
@@ -17,6 +26,8 @@ export default function EditProfile() {
   const { teacher, admin, updateName, teachingRevision } =
     useContext(SessionContext)!;
   const back = useBack();
+  const navigation = useNavigation();
+  const toast = useToast();
   const [details, change] = useState<Settings>();
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -48,7 +59,9 @@ export default function EditProfile() {
       });
       updateName(details.name.trim());
       teachingRevision.current++;
-      back();
+      toast("Profile updated");
+      if (navigation.isFocused()) back();
+      else wait(false);
     } catch (e) {
       fail((e as Error).message);
       wait(false);
@@ -59,6 +72,11 @@ export default function EditProfile() {
       <Text style={title}>Edit profile</Text>
       {details ? (
         <View style={{ gap: 18 }} pointerEvents={busy ? "none" : "auto"}>
+          <SettingsRow
+            label="Profile photo"
+            icon={Camera}
+            onPress={() => router.push("/profile-photo")}
+          />
           <Input
             accountField
             label="Full name"

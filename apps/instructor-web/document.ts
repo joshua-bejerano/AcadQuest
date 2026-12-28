@@ -26,44 +26,49 @@ const publicPages = new Set<Page>([
 ]);
 const descriptions: Record<Page, string> = {
   Landing:
-    "AcadQuest helps students and instructors organize classes, lessons, activities, assessments, grades, and rewards.",
+    "Cogni helps students and instructors organize classes, lessons, activities, assessments, grades, and rewards.",
   About:
-    "Learn about AcadQuest, a learning workspace for students and instructors.",
+    "Learn about Cogni, a learning workspace for students and instructors.",
   Support:
-    "Find help with AcadQuest student and instructor accounts and learning tools.",
-  Privacy: "Read how AcadQuest handles account and learning information.",
-  Terms: "Review the terms for using AcadQuest.",
-  Login: "Sign in to your AcadQuest student or instructor account.",
-  "Verify email": "Verify your AcadQuest account email address.",
-  Dashboard: "Your private AcadQuest instructor dashboard.",
-  "Student dashboard": "Your private AcadQuest student dashboard.",
-  Search: "Search your private AcadQuest classes and learning materials.",
-  Analytics: "Private classroom analytics in AcadQuest.",
-  Classes: "Manage your private AcadQuest classes.",
-  Classroom: "View a private AcadQuest classroom.",
-  Lessons: "Browse lessons in your private AcadQuest workspace.",
-  "New lesson": "Create a lesson in your private AcadQuest workspace.",
-  "Lesson viewer": "View a lesson in your private AcadQuest workspace.",
-  "Lesson editor": "Edit a lesson in your private AcadQuest workspace.",
-  Assessments: "View assessments in your private AcadQuest workspace.",
-  "Question Banks": "Manage private assessment question banks in AcadQuest.",
+    "Find help with Cogni student and instructor accounts and learning tools.",
+  Privacy: "Read how Cogni handles account and learning information.",
+  Terms: "Review the terms for using Cogni.",
+  Login: "Sign in to your Cogni student or instructor account.",
+  "Verify email": "Verify your Cogni account email address.",
+  Dashboard: "Your private Cogni instructor dashboard.",
+  "Student dashboard": "Your private Cogni student dashboard.",
+  Messages: "Private messages in Cogni.",
+  Profile: "Your Cogni profile.",
+  Person: "Cogni member profile.",
+  "Shared profile": "Shared Cogni member profile.",
+  Search: "Search your private Cogni classes and learning materials.",
+  Analytics: "Private classroom analytics in Cogni.",
+  Classes: "Manage your private Cogni classes.",
+  Classroom: "View a private Cogni classroom.",
+  Lessons: "Browse lessons in your private Cogni workspace.",
+  "New lesson": "Create a lesson in your private Cogni workspace.",
+  "Lesson viewer": "View a lesson in your private Cogni workspace.",
+  "Lesson editor": "Edit a lesson in your private Cogni workspace.",
+  Assessments: "View assessments in your private Cogni workspace.",
+  "Question Banks": "Manage private assessment question banks in Cogni.",
   "Create assessment":
-    "Create an assessment in your private AcadQuest workspace.",
+    "Create an assessment in your private Cogni workspace.",
   "Assessment editor":
-    "Edit an assessment in your private AcadQuest workspace.",
-  "Assessment results": "View private assessment results in AcadQuest.",
-  Activities: "View activities in your private AcadQuest workspace.",
-  Submissions: "Review private student submissions in AcadQuest.",
-  Students: "Manage students in your private AcadQuest classes.",
-  Attendance: "Manage attendance in your private AcadQuest classes.",
-  Grades: "View private grades in AcadQuest.",
-  Rewards: "View rewards in your private AcadQuest workspace.",
-  "Redemption requests": "Review private reward requests in AcadQuest.",
-  Settings: "Manage your private AcadQuest account settings.",
-  "Delete account": "Manage deletion of your AcadQuest account.",
+    "Edit an assessment in your private Cogni workspace.",
+  "Assessment results": "View private assessment results in Cogni.",
+  Activities: "View activities in your private Cogni workspace.",
+  Submissions: "Review private student submissions in Cogni.",
+  Students: "Manage students in your private Cogni classes.",
+  Attendance: "Manage attendance in your private Cogni classes.",
+  Grades: "View private grades in Cogni.",
+  Rewards: "View rewards in your private Cogni workspace.",
+  "Redemption requests": "Review private reward requests in Cogni.",
+  Settings: "Manage your private Cogni account settings.",
+  "Delete account": "Manage deletion of your Cogni account.",
 };
 export function siteOrigin() {
   const value =
+    process.env.APP_URL?.trim() ||
     process.env.PUBLIC_SITE_URL?.trim() ||
     process.env.CLIENT_URL?.trim() ||
     "https://acadquest.dpdns.org";
@@ -98,14 +103,14 @@ export function renderDocument(
   const canonical = origin + (path === "/" ? "/" : path.replace(/\/$/, ""));
   const title =
     page === "Landing"
-      ? "AcadQuest — Learning Workspace"
-      : page + " · AcadQuest";
+      ? "Cogni — Learning Workspace"
+      : page + " · Cogni";
   const description = descriptions[page];
   const indexable = publicPages.has(page);
   const organization = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "AcadQuest",
+    name: "Cogni",
     url: origin + "/",
     description: descriptions.Landing,
   };
@@ -115,7 +120,7 @@ export function renderDocument(
       ? h(
           "main",
           { className: "seoLanding" },
-          h("h1", null, "Learning with AcadQuest"),
+          h("h1", null, "Learning with Cogni"),
           h("p", null, descriptions.Landing),
         )
       : infoPage && publicPages.has(page)
@@ -145,7 +150,7 @@ export function renderDocument(
                 h(
                   "a",
                   { href: "/delete-account" },
-                  "Delete your AcadQuest account",
+                  "Delete your Cogni account",
                 ),
               ),
           )
@@ -162,7 +167,7 @@ export function renderDocument(
           h("meta", { charSet: "utf-8" }),
           h("meta", {
             name: "viewport",
-            content: "width=device-width,initial-scale=1",
+            content: "width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content",
           }),
           h("meta", { name: "description", content: description }),
           h("meta", {
@@ -171,7 +176,7 @@ export function renderDocument(
           }),
           h("link", { rel: "canonical", href: canonical }),
           h("meta", { property: "og:type", content: "website" }),
-          h("meta", { property: "og:site_name", content: "AcadQuest" }),
+          h("meta", { property: "og:site_name", content: "Cogni" }),
           h("meta", { property: "og:title", content: title }),
           h("meta", { property: "og:description", content: description }),
           h("meta", { property: "og:url", content: canonical }),
@@ -183,6 +188,8 @@ export function renderDocument(
             type: "image/svg+xml",
             href: markUrl.light,
           }),
+          h("link",{rel:"manifest",href:"/manifest.webmanifest"}),
+          h("link",{rel:"apple-touch-icon",href:"/brand/icon.png"}),
           h("title", null, title),
           indexable &&
             page === "Landing" &&

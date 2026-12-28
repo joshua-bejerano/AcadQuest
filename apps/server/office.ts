@@ -29,7 +29,7 @@ export function wordPreview(id: string, bytes: Buffer) {
   return job;
 }
 async function convert(bytes: Buffer) {
-  const dir = await mkdtemp(join(tmpdir(), "acadquest-word-"));
+  const dir = await mkdtemp(join(tmpdir(), "cogni-word-"));
   try {
     await writeFile(join(dir, "lesson.docx"), bytes, { mode: 0o600 });
     // Each request gets an isolated profile so conversions cannot attach to an open Office session.

@@ -1,6 +1,6 @@
 import { useContext, useState } from "react";
-import { Keyboard, Platform, Pressable, View } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { Keyboard, Pressable, View } from "react-native";
+import {DatePicker} from "./DatePicker";
 import { CalendarDays, ChevronDown, X } from "lucide-react-native";
 import {
   genders,
@@ -8,7 +8,8 @@ import {
   dateString,
   type PersonalDetails,
 } from "../../../packages/shared/community";
-import { Button, Input } from "./controls";
+import { AuthField } from "./AuthField";
+import { Input } from "./controls";
 import { useActionSheet } from "./QuickActions";
 import { Text } from "../Type";
 import { s, palette as c } from "../ui";
@@ -25,10 +26,12 @@ export function PersonalFields({
   value,
   set,
   submitted,
+  registration,
 }: {
   value: PersonalDetails;
   set: (value: PersonalDetails) => void;
   submitted: boolean;
+  registration?: boolean;
 }) {
   const colors = communityColors[useContext(ThemeMode)];
   const { sheet, show } = useActionSheet();
@@ -36,15 +39,10 @@ export function PersonalFields({
   const birthday = value.birthday
     ? new Date(value.birthday + "T12:00:00")
     : undefined;
-  function commit(day: Date) {
-    set({ ...value, birthday: dateString(day) });
-    select(undefined);
-  }
-  const android = Platform.OS === "android";
   return (
     <View style={{ gap: 16 }}>
       <View style={{ gap: 4, marginTop: 8 }}>
-        <Text style={s.heading}>Personal information</Text>
+        {!registration && <Text style={s.heading}>Personal information</Text>}
         <Text style={[s.note, { color: colors.muted }]}>
           These details are optional and private by default. Choose what to
           share in Privacy.
@@ -85,31 +83,7 @@ export function PersonalFields({
             </Pressable>
           )}
         </View>
-        {date && (
-          <>
-            <DateTimePicker
-              mode="date"
-              minimumDate={new Date(1900, 0, 1)}
-              maximumDate={new Date()}
-              value={date}
-              display={android ? "default" : "spinner"}
-              themeVariant={c.mode}
-              style={{ width: "100%" }}
-              onDismiss={() => select(undefined)}
-              onValueChange={(_, day) => (android ? commit(day) : select(day))}
-            />
-            {!android && (
-              <View style={s.row}>
-                <View style={s.fill}>
-                  <Button label="Cancel" onPress={() => select(undefined)} />
-                </View>
-                <View style={s.fill}>
-                  <Button primary label="Done" onPress={() => commit(date)} />
-                </View>
-              </View>
-            )}
-          </>
-        )}
+        {date&&<DatePicker title="Birthday" value={dateString(date)} max={dateString(new Date())} close={()=>select(undefined)} apply={birthday=>{set({...value,birthday});select(undefined)}}/>}
       </View>
       <View style={{ gap: 8 }}>
         <Text style={s.label}>Gender</Text>
@@ -143,23 +117,47 @@ export function PersonalFields({
           <ChevronDown color={c.ink} size={20} />
         </Pressable>
       </View>
-      <Input
-        accountField
-        label="Address"
-        maxLength={300}
-        value={value.address}
-        set={(address) => set({ ...value, address })}
-      />
-      <Input
-        accountField
-        label="Contact number"
-        phone
-        maxLength={32}
-        value={value.contactNumber}
-        set={(contactNumber) => set({ ...value, contactNumber })}
-        issue={phoneIssue(value)}
-        submitted={submitted}
-      />
+      {registration ? (
+        <>
+          <AuthField
+            label="Address"
+            maxLength={300}
+            autoCapitalize="words"
+            autoComplete="street-address"
+            value={value.address}
+            onChangeText={(address) => set({ ...value, address })}
+          />
+          <AuthField
+            label="Contact number"
+            maxLength={32}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            value={value.contactNumber}
+            onChangeText={(contactNumber) => set({ ...value, contactNumber })}
+            issue={submitted ? phoneIssue(value) : ""}
+          />
+        </>
+      ) : (
+        <>
+          <Input
+            accountField
+            label="Address"
+            maxLength={300}
+            value={value.address}
+            set={(address) => set({ ...value, address })}
+          />
+          <Input
+            accountField
+            label="Contact number"
+            phone
+            maxLength={32}
+            value={value.contactNumber}
+            set={(contactNumber) => set({ ...value, contactNumber })}
+            issue={phoneIssue(value)}
+            submitted={submitted}
+          />
+        </>
+      )}
       {sheet}
     </View>
   );

@@ -11,6 +11,44 @@ export function documents(root = resolve(import.meta.dirname, "dist")) {
   const web = express();
   const entry = builtEntry(root);
   web.disable("x-powered-by");
+  web.use("/brand", express.static(resolve(root, "brand")));
+  web.get("/manifest.webmanifest", (_req, res) =>
+    res.sendFile(resolve(root, "manifest.webmanifest")),
+  );
+  const paths = ["/verify-email", "/delete-account"];
+  const application = "com.acadquest.student";
+  web.get("/.well-known/assetlinks.json", (_req, res) => {
+    const fingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS || "")
+      .split(",")
+      .map((v) => v.trim())
+      .filter((v) => /^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/i.test(v));
+    res.json(
+      fingerprints.length
+        ? [
+            {
+              relation: ["delegate_permission/common.handle_all_urls"],
+              target: {
+                namespace: "android_app",
+                package_name: application,
+                sha256_cert_fingerprints: fingerprints,
+              },
+            },
+          ]
+        : [],
+    );
+  });
+  web.get("/.well-known/apple-app-site-association", (_req, res) => {
+    const team = process.env.IOS_TEAM_ID;
+    res.json({
+      applinks: {
+        apps: [],
+        details:
+          team && /^[A-Z0-9]{10}$/.test(team)
+            ? [{ appID: team + "." + application, paths }]
+            : [],
+      },
+    });
+  });
   web.get("/robots.txt", (_req, res) => {
     res.type("text/plain").send(robotsTxt());
   });

@@ -1,0 +1,233 @@
+COGNI MOBILE BUILD GUIDE
+
+See BUILD_AND_DEPLOY.md at the repository root for current release settings,
+email links and the tested unsigned export. Run npm run ios:unsigned from
+the repository root to create apps/mobile/build/sideload/Cogni-unsigned.ipa.
+The manual example below uses a separate output directory.
+
+Choose an output
+  Android preview APK     Install directly on an Android phone.
+  Android production AAB  Upload to Google Play for testing or distribution.
+  Signed iOS preview IPA  Install on iPhones included in the provisioning profile.
+  Unsigned iOS IPA        Package a device build for inspection or later signing.
+                          A standard iPhone will refuse to install it.
+
+1. Prepare the project
+
+Use a terminal with Git, Node.js and npm. Node 26 is the version used in this
+workspace. Run these commands from a clean checkout. Change the first path if
+your copy is elsewhere. npm ci replaces installed dependencies from the lockfile.
+
+  cd "/Users/joshuabejerano/Documents/VS Code/AcadQuest"
+  npm ci
+  cd apps/mobile
+
+Run all remaining commands from apps/mobile unless a step says otherwise.
+This is an npm workspace. Keep packages/shared in the checkout. Expo SDK 58
+reads app.json and app.config.ts together. Both native identifiers are
+com.acadquest.student. The Expo slug and URL scheme are acadquest. Leave these
+and the linked EAS project intact to preserve updates and access to accounts.
+
+Set the public address of the deployed backend. Substitute your actual HTTPS
+origin. Omit paths including /api/v1. The mobile client adds the API path.
+
+  export EXPO_PUBLIC_API_URL="https://your-api.example.org"
+  npx expo config --type public
+  npx tsc --noEmit
+  npm run lint
+
+This shell export lasts for this terminal only. For local builds you can also
+set EXPO_PUBLIC_API_URL in the ignored apps/mobile/.env.local. Check for an
+override in .env.development.local. The development value metro uses the
+Metro host on port 4000 and cannot be used in Release. Never put secrets in
+EXPO_PUBLIC_ variables. Finish COGNI_FCM_SETUP.txt before building for push.
+
+2. Connect EAS for cloud builds
+
+Create an Expo account and get access to the team's existing project. Run
+
+  npx eas-cli@latest login
+  npx eas-cli@latest whoami
+  npx eas-cli@latest project:info
+
+Expect 7bfd1d6c-ad04-4d22-baf2-6c5ddf282ecc. Remove a stale EAS_PROJECT_ID
+override if different. If access fails, check team membership before building.
+Do not create a second project. The committed eas.json already defines both
+profiles. No build:configure or init is needed.
+
+On expo.dev open that project, Environment variables. Add or update the plain
+text EXPO_PUBLIC_API_URL for both preview and production. Use the correct
+HTTPS origin for each environment. Add GOOGLE_SERVICES_JSON as a file variable
+for Android per the FCM guide. Ignored local files and shell exports do not
+automatically reach the cloud builder. Check the chosen environment before
+an upload. Cloud builds upload the project to Expo.
+
+This project uses generated native folders. With ios/ and android/ ignored,
+EAS prebuilds them on its build machine. You do not need Xcode or Android
+Studio for cloud builds. Do not hand-edit Info.plist or AndroidManifest.xml.
+
+3. Installable Android APK
+
+  npm run android:apk
+
+This runs npx eas-cli@latest build --platform android --profile preview.
+The preview profile uses internal distribution and buildType apk. Choose the
+existing Android keystore for updates. For a brand-new package only, EAS can
+generate one. Back up the signing key securely. Wait for the build to finish
+and open the build URL printed in the terminal. To find builds later, run
+
+  npx eas-cli@latest build:list --platform android
+
+Open the preview URL on your Android phone, download the APK, temporarily
+allow installation from that browser if asked, install and open Cogni. Or
+download the file as Cogni.apk on a computer with Android platform-tools,
+enable USB debugging, connect the phone and approve the computer. Run
+
+  adb devices
+  adb install -r "$HOME/Downloads/Cogni.apk"
+
+The preview contains its JS bundle and works without Metro. If Android reports
+a signature mismatch, use the original signing key. Uninstalling an old copy
+can erase local data. Check package name and version code for a downgrade error.
+
+4. Optional Android App Bundle for Play
+
+  npm run android:aab
+
+This runs npx eas-cli@latest build --platform android --profile production.
+Use the Play app's upload key. Android production auto-increments the remote
+version code. Download the .aab from the completed EAS build page. In Google
+Play Console select the existing app, Testing, Internal testing, create a
+release, upload the AAB and review the checks before rollout. An AAB cannot
+be sideloaded as an APK. Install through the tester link after rollout.
+The Play upload key, Google Play submission access and FCM credentials serve
+different purposes.
+
+5. Optional signed iOS IPA for iPhones
+
+Use a paid Apple Developer team with access to the existing App ID and Push
+Notifications capability. Enable APNs per the FCM guide. Register each test
+device before signing.
+
+  npx eas-cli@latest device:create
+  npx eas-cli@latest device:list
+  npx eas-cli@latest build --platform ios --profile preview
+
+Open the registration link in Safari on each phone and follow the profile
+prompts. During build, sign in to Apple when requested, select the correct
+team, existing distribution certificate or an authorized new one, and an
+ad hoc profile covering those device IDs. Allow EAS to manage signing if
+appropriate. Regenerate a stale profile when adding a device or capability.
+Open the resulting internal distribution link in Safari on a registered
+phone, tap Install and follow the device prompts. Use Settings, Privacy &
+Security, Developer Mode if required. Download the signed IPA from the
+build page for your records. The production iOS profile is for store
+distribution and TestFlight, not direct ad hoc installation.
+
+6. Local native development and prebuild
+
+For iOS use macOS with a compatible full Xcode, iOS device SDK, command line
+tools and CocoaPods. Open Xcode once to accept its license and install tools.
+For Android install Android Studio, the SDK and platform-tools, set ANDROID_HOME
+to your SDK directory and use the JDK supported by the generated Gradle
+project. Check your machine with the commands for your target.
+
+  xcodebuild -version
+  pod --version
+  java -version
+  adb devices
+
+For an iPhone, connect and trust the device, enable Developer Mode and select
+an authorized team for signing. For an Android phone, enable USB debugging.
+Run one pair of commands for your target.
+
+  npx expo prebuild --platform ios
+  npx expo run:ios --device
+
+  npx expo prebuild --platform android
+  npx expo run:android --device
+
+These compile the project's own Debug app and start Metro. Keep Metro running.
+To restart Metro use npx expo start. There is no development profile in
+eas.json. A simulator can help with layout, but a simulator .app cannot be
+packaged as an iPhone IPA. Expo Go uses its own native configuration.
+
+Repeat prebuild and rebuild after changes to plugins, native packages,
+entitlements, identifiers, icons or Firebase files. If native output is stale,
+back up any local native work first. The following commands delete and
+regenerate the selected native project. Run only the one you need.
+
+  npx expo prebuild --clean --platform ios
+  npx expo prebuild --clean --platform android
+
+For local signed Android artifacts with the EAS workflow, use macOS or Linux,
+install the Android toolchain and log in to EAS. Supply the public API origin
+and local google-services.json from the FCM guide. Cloud secret variables
+are unavailable to local builds. Use the absolute client file path so the
+temporary build workspace can find the ignored file. From apps/mobile run
+the setup commands and choose one of the two builds.
+
+  export GOOGLE_SERVICES_JSON="$PWD/google-services.json"
+  mkdir -p build
+  npx eas-cli@latest build --local --platform android --profile preview --output "$PWD/build/Cogni.apk"
+  npx eas-cli@latest build --local --platform android --profile production --output "$PWD/build/Cogni.aab"
+
+After local Android builds, run unset GOOGLE_SERVICES_JSON before switching
+back to cloud builds.
+
+For a signed local iOS ad hoc IPA, prepare signing as in step 5 on a Mac and run
+
+  mkdir -p build
+  npx eas-cli@latest build --local --platform ios --profile preview --output "$PWD/build/Cogni-signed.ipa"
+
+7. Unsigned iPhone IPA on macOS
+
+Set the HTTPS origin as in step 1. Run from apps/mobile. Stop at any failed
+command. Prebuild installs pods. Use the workspace, scheme Cogni and a generic
+iOS device. Release embeds JS. Debug normally needs Metro.
+
+  npx expo prebuild --platform ios
+  xcodebuild -list -workspace ios/Cogni.xcworkspace
+  mkdir -p build
+  xcodebuild -workspace ios/Cogni.xcworkspace -scheme Cogni -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$PWD/build/ios" CODE_SIGNING_ALLOWED=NO build
+
+After BUILD SUCCEEDED check the product. Expect iphoneos and true for the
+status bar setting.
+
+  app="$PWD/build/ios/Build/Products/Release-iphoneos/Cogni.app"
+  plutil -extract DTPlatformName raw "$app/Info.plist"
+  plutil -extract UIViewControllerBasedStatusBarAppearance raw "$app/Info.plist"
+
+Package the device .app under Payload at the root of the archive.
+
+  stage="$(mktemp -d)"
+  mkdir "$stage/Payload"
+  ditto "$app" "$stage/Payload/Cogni.app"
+  ditto -c -k --keepParent "$stage/Payload" "$PWD/build/Cogni-unsigned.ipa"
+  unzip -l build/Cogni-unsigned.ipa | grep 'Payload/Cogni.app/Info.plist'
+
+The output is apps/mobile/build/Cogni-unsigned.ipa. Packaging does not sign
+the app or authorize push. For a real iPhone, use step 5 or a signed local
+build. The application and embedded code require valid signatures and a
+matching provisioning profile with the correct entitlements.
+
+8. Troubleshooting
+
+If pods are missing, run (cd ios && pod install) from apps/mobile. If the
+device SDK is missing, check xcode-select -p and install the iOS platform
+in Xcode. For Gradle errors check java -version, SDK licenses and free disk.
+If release configuration fails before upload, verify the HTTPS origin both
+locally and in EAS. If login fails only on phones, confirm the phone can reach
+the server. Localhost on a phone points to the phone. Deploy the updated
+/login handler for mobile phone sign-in and configure the existing mailer
+for email verification links.
+
+If a system bar warning appears, inspect the installed build and the plist
+above. Metro cannot replace Expo Go's Info.plist. Test an explicit light
+theme on a dark device and the reverse, including restart, login and sheets.
+
+Build references
+https://docs.expo.dev/build-reference/apk/
+https://docs.expo.dev/build/internal-distribution/
+https://docs.expo.dev/build-reference/local-builds/
+https://developer.apple.com/documentation/xcode/distributing-your-app-to-registered-devices

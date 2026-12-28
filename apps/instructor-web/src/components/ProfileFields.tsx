@@ -1,3 +1,4 @@
+import {Select,DateField} from "./Fields";
 import {
   genders,
   dateString,
@@ -28,7 +29,7 @@ export function ProfileFields({
       <small>These fields are optional and private by default.</small>
       <label>
         Birthday
-        <input
+        <DateField
           type="date"
           name="birthday"
           autoComplete="bday"
@@ -40,12 +41,12 @@ export function ProfileFields({
       {errors.birthday && <small role="alert">{errors.birthday}</small>}
       <label>
         Gender
-        <select name="gender" defaultValue={values.gender ?? ""}>
+        <Select name="gender" defaultValue={values.gender ?? ""}>
           <option value="">Select gender</option>
           {genders.map((g) => (
             <option key={g}>{g}</option>
           ))}
-        </select>
+        </Select>
       </label>
       <label>
         Address

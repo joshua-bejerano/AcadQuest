@@ -1,3 +1,4 @@
+import {Select,DateField} from "./Fields";
 import {
   fieldIssue,
   academicPeriods,
@@ -117,6 +118,8 @@ export function ActionForm({
         if (k === "file")
           return (
             <UploadField
+              accept={fields.includes("cost")?".jpg,.jpeg,.png":undefined}
+              label={fields.includes("cost")?"Reward photo (optional)":undefined}
               onIssue={warnFile}
               key={k}
               existing={initial.file}
@@ -133,10 +136,10 @@ export function ActionForm({
           return (
             <label key={k}>
               Publication
-              <select name="draft" defaultValue={initial.draft || "no"}>
+              <Select name="draft" defaultValue={initial.draft || "no"}>
                 <option value="no">Publish on schedule</option>
                 <option value="yes">Draft</option>
-              </select>
+              </Select>
             </label>
           );
 
@@ -174,21 +177,21 @@ export function ActionForm({
             {["instructions", "criteria", "feedback"].includes(k) ? (
               <textarea {...props} maxLength={5000} />
             ) : k === "year" || k === "semester" ? (
-              <select {...props}>
+              <Select {...props}>
                 <option value="">None</option>
                 {academicPeriods(k, initial[k]).map((period) => (
                   <option key={period}>{period}</option>
                 ))}
-              </select>
+              </Select>
             ) : k === "term" ? (
-              <select {...props}>
+              <Select {...props}>
                 <option value="">No term</option>
                 {terms.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
-              </select>
+              </Select>
             ) : (
-              <input
+              <DateField
                 {...props}
                 type={
                   ["due", "start", "end"].includes(k)

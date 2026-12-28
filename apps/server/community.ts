@@ -237,25 +237,7 @@ export async function community(
       const id: string = res.locals.user.id;
       check(req.file || req.body?.removeFile === true, "Choose a photo.");
       if (req.file) {
-        try {
-          const image = sharp(req.file.buffer, {
-            limitInputPixels: 50000000,
-            failOn: "error",
-          });
-          const { format } = await image.metadata();
-          if (!["jpeg", "png", "webp", "heif"].includes(format ?? ""))
-            throw Error();
-          // Decode, strip embedded metadata and store only a bounded, square rendition.
-          req.file.buffer = await image
-            .autoOrient()
-            .resize(512, 512, { fit: "cover" })
-            .jpeg({ quality: 82 })
-            .toBuffer();
-          req.file.originalname = "profile.jpg";
-          req.file.mimetype = "image/jpeg";
-        } catch {
-          throw new Invalid("Choose a valid photo up to 8 MB.");
-        }
+        await normalizePhoto(req.file);
       }
       const photo = await mongoose.connection.transaction(async (session) => {
         const user = await members().findOne(
@@ -460,4 +442,26 @@ export async function community(
       canMessage: !own,
     });
   });
+}
+
+export async function normalizePhoto(file:Express.Multer.File,product=false){
+        try {
+          const image = sharp(file.buffer, {
+            limitInputPixels: 50000000,
+            failOn: "error",
+          });
+          const { format } = await image.metadata();
+          if (!["jpeg", "png", "webp", "heif"].includes(format ?? ""))
+            throw Error();
+          // Decode, strip embedded metadata and store only a bounded, square rendition.
+          file.buffer = await image
+            .autoOrient()
+            .resize(512, 512, { fit: product?"contain":"cover",background:"#ffffff" })
+            .jpeg({ quality: 82 })
+            .toBuffer();
+          file.originalname = product?"reward.jpg":"profile.jpg";
+          file.mimetype = "image/jpeg";
+        } catch {
+          throw new Invalid("Choose a valid photo up to 8 MB.");
+        }
 }

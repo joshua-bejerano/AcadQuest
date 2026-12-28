@@ -2,11 +2,14 @@ import { InboxProvider } from "../Inbox";
 import { DialogProvider, ReduceMotion } from "../Sheet";
 import { TabDestination, NavigationFrame } from "../../navigation";
 import React from "react";
-import { Linking } from "react-native";
+import Constants from "expo-constants";
+import { NavigationBar } from "expo-navigation-bar";
+import { Linking, Platform } from "react-native";
 import { Stack, router } from "expo-router";
-import * as Notifications from "expo-notifications";
+import { useNotificationTaps } from "../notifications";
 import { StatusBar } from "expo-status-bar";
-import { statusContent } from "../design";
+import * as SplashScreen from "expo-splash-screen";
+import { ThemeMode, statusBarStyle } from "../../palette";
 import { SessionProvider, SessionContext } from "../session";
 import { Skeleton, palette as c } from "../../ui";
 import {
@@ -17,9 +20,22 @@ import {
   Figtree_700Bold,
 } from "@expo-google-fonts/figtree";
 
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// Expo Go owns its iOS controllers and plist. Even setting hidden=false
+// asks react-native-screens to take over status bar appearance.
+const nativeIOS =
+  Platform.OS === "ios" && Constants.executionEnvironment !== "storeClient";
+
 function Navigation({ fontsReady }: { fontsReady: boolean }) {
-  const { authenticated, account, teacher, loading } =
-    React.useContext(SessionContext)!;
+  const {
+    authenticated,
+    account,
+    teacher,
+    switchMarket,
+    loading,
+    appearanceReady,
+  } = React.useContext(SessionContext)!;
   // Protected routes redirect signed-out visitors. Resume a shared profile after sign-in.
   const pendingProfile = React.useRef("");
   const initialLink = React.useRef(true);
@@ -67,114 +83,144 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
     [authenticated, teacher],
   );
   const reduceMotion = React.useContext(ReduceMotion);
-  const status = <StatusBar style={statusContent(c.canvas)} />;
+  const barStyle = statusBarStyle(React.useContext(ThemeMode));
+  const painted = appearanceReady && fontsReady;
+  const ready = !loading && painted;
   React.useEffect(() => {
-    if (!authenticated) return;
-    const open = (notification: Notifications.Notification) => {
-      const url = notification.request.content.data?.url;
-      if (typeof url === "string" && url.startsWith("/"))
-        router.push(url as never);
-      Notifications.clearLastNotificationResponse();
-    };
-    const last = Notifications.getLastNotificationResponse();
-    if (last?.notification) open(last.notification);
-    const subscription = Notifications.addNotificationResponseReceivedListener(
-      (response) => open(response.notification),
-    );
-    return () => subscription.remove();
-  }, [authenticated]);
-  if (loading || !fontsReady)
-    return (
-      <>
-        {status}
-        <Skeleton label="Preparing AcadQuest…" />
-      </>
-    );
+    if (!painted) return;
+    const frame = requestAnimationFrame(() => SplashScreen.hide());
+    return () => cancelAnimationFrame(frame);
+  }, [painted]);
+  useNotificationTaps(account, ready, teacher, switchMarket);
   // Change navigators only at session boundaries. A shared detail route
   // must never be the surviving fallback when a dashboard disappears.
   const entry = !authenticated ? "welcome" : teacher ? "instructor" : "(tabs)";
   return (
     <TabDestination.Provider value={destination}>
-      {status}
-      <InboxProvider key={account || entry}>
-        <NavigationFrame key={entry} instructor={teacher}>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: c.canvas },
-              animation: reduceMotion ? "none" : "default",
-              gestureEnabled: false,
-            }}
-          >
-            <Stack.Protected redirectTo={entry} guard={!authenticated}>
-              <Stack.Screen name="welcome" />
-            </Stack.Protected>
-            <Stack.Protected
-              redirectTo={entry}
-              guard={authenticated && !teacher}
+      {(nativeIOS || Platform.OS === "android") && (
+        <StatusBar style={barStyle} hidden={!painted} animated={false} />
+      )}
+      {Platform.OS === "android" && <NavigationBar style={barStyle} />}
+      {!ready ? (
+        <Skeleton label="Preparing Cogni…" />
+      ) : (
+        <InboxProvider key={account || entry}>
+          <NavigationFrame key={entry} instructor={teacher}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                ...(nativeIOS && {
+                  statusBarStyle: barStyle,
+                  statusBarHidden: false,
+                  statusBarAnimation: "none" as const,
+                }),
+                contentStyle: { backgroundColor: c.canvas },
+                animation: reduceMotion ? "none" : "default",
+                gestureEnabled: false,
+              }}
             >
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="grades" />
-              <Stack.Screen name="assessments" />
-              <Stack.Screen name="all-lessons" />
-              <Stack.Screen name="reward-details" />
-              <Stack.Screen name="alerts" />
-              <Stack.Screen name="lesson" />
-              <Stack.Screen name="join-a-class" />
-              <Stack.Screen name="activities" />
-              <Stack.Screen name="activity" />
-              <Stack.Screen name="classroom" />
-              <Stack.Screen name="students" />
-              <Stack.Screen name="class-rewards" />
-              <Stack.Screen name="my-grades" />
-              <Stack.Screen name="lessons" />
-              <Stack.Screen name="quiz" />
-              <Stack.Screen name="about" />
-            </Stack.Protected>
-            <Stack.Protected
-              redirectTo={entry}
-              guard={authenticated && teacher}
-            >
-              <Stack.Screen name="instructor" />
-              <Stack.Screen name="teaching-class" />
-              <Stack.Screen name="teaching-lesson" />
-            </Stack.Protected>
-            <Stack.Protected redirectTo={entry} guard={authenticated}>
-              <Stack.Screen name="search" />
-              <Stack.Screen
-                name="personal-information"
-                options={{ gestureEnabled: true }}
-              />
-              <Stack.Screen name="account" options={{ gestureEnabled: true }} />
-              <Stack.Screen
-                name="user"
-                options={{
-                  presentation: "formSheet",
-                  sheetCornerRadius: 28,
-                  sheetAllowedDetents: [0.94],
-                  gestureEnabled: true,
-                }}
-              />
-              <Stack.Screen
-                name="messages"
-                options={{ gestureEnabled: true }}
-              />
-              <Stack.Screen
-                name="conversation"
-                options={{ gestureEnabled: true }}
-              />
-              <Stack.Screen
-                name="edit-profile"
-                options={{ gestureEnabled: true }}
-              />
-              <Stack.Screen
-                name="profile-photo"
-                options={{ presentation: "modal", gestureEnabled: true }}
-              />
-            </Stack.Protected>
-          </Stack>
-        </NavigationFrame>
-      </InboxProvider>
+              <Stack.Protected redirectTo={entry} guard={!authenticated}>
+                <Stack.Screen name="welcome" />
+              </Stack.Protected>
+              <Stack.Protected
+                redirectTo={entry}
+                guard={authenticated && !teacher}
+              >
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen
+                  name="grades"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen name="assessments" />
+                <Stack.Screen
+                  name="all-lessons"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="reward-details"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="alerts"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="lesson"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen name="join-a-class" />
+                <Stack.Screen
+                  name="activities"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen name="activity" />
+                <Stack.Screen
+                  name="classroom"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="students"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="class-rewards"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="my-grades"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="lessons"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen name="quiz" />
+              </Stack.Protected>
+              <Stack.Protected
+                redirectTo={entry}
+                guard={authenticated && teacher}
+              >
+                <Stack.Screen name="instructor" />
+                <Stack.Screen name="teaching-class" />
+                <Stack.Screen name="teaching-lesson" />
+              </Stack.Protected>
+              <Stack.Protected redirectTo={entry} guard={authenticated}>
+                <Stack.Screen name="about" options={{ gestureEnabled: true }} />
+                <Stack.Screen
+                  name="search"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="personal-information"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="account"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen name="user" options={{ gestureEnabled: true }} />
+                <Stack.Screen
+                  name="messages"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="conversation"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="edit-profile"
+                  options={{ gestureEnabled: true }}
+                />
+                <Stack.Screen
+                  name="profile-photo"
+                  options={{ gestureEnabled: true }}
+                />
+              </Stack.Protected>
+              <Stack.Screen name="confirm-link" />
+            </Stack>
+          </NavigationFrame>
+        </InboxProvider>
+      )}
     </TabDestination.Provider>
   );
 }

@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   type ScrollView,
   StyleSheet,
@@ -168,6 +167,8 @@ export function NavigationFrame({
     [
       "/user",
       "/account",
+      "/confirm-link",
+      "/about",
       "/personal-information",
       "/conversation",
       "/messages",
@@ -180,6 +181,7 @@ export function NavigationFrame({
       "/quiz",
       "/reward-details",
       "/join-a-class",
+      "/search",
     ].includes(path) ||
     (path === "/teaching-class" && !params.section);
   const showDock = !!user && !typing && !hideTabs;
@@ -188,11 +190,13 @@ export function NavigationFrame({
     <NavigationGuard.Provider value={guard}>
       <KeyboardAvoidingView
         enabled={!!user}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         style={{ flex: 1, backgroundColor: c.canvas }}
       >
         <DockClearance.Provider
-          value={showDock ? dockBottom(insets.bottom) + glass.height : 0}
+          value={
+            showDock ? dockBottom(insets.bottom) + glass.height : insets.bottom
+          }
         >
           <BlurTargetView ref={target} style={{ flex: 1 }}>
             {children}
@@ -201,7 +205,7 @@ export function NavigationFrame({
         {showDock && (
           <GlassDock target={target} index={selection} count={items.length}>
             {items.map((name, i) => {
-              const active = i === index;
+              const active = i === selection;
               const group =
                 name === "Home" || name === "Dashboard" || name === "Profile"
                   ? undefined

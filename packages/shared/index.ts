@@ -97,7 +97,7 @@ export type Room = {
         feedback?: string;
       })[];
     })[];
-  rewards: { id: string; title: string; cost: number }[];
+  rewards: { id: string; title: string; cost: number; file?:string; fileName?:string; fileHidden?:boolean }[];
   claims: Claim[];
   ledger: {
     student: string;

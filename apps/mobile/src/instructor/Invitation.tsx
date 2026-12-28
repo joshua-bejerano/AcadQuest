@@ -33,7 +33,7 @@ export function Invitation({ r, run }: { r: Room; run: Run }) {
       if (!qr.current) return reject(Error("The QR code is not ready yet."));
       qr.current.toDataURL(resolve);
     });
-    const file = new File(Paths.cache, "acadquest-classroom-qr.png");
+    const file = new File(Paths.cache, "cogni-classroom-qr.png");
     try {
       await file.write(image, { encoding: "base64" });
       await Sharing.shareAsync(file.uri, {

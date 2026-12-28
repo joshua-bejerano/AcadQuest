@@ -31,7 +31,17 @@ export default function Messages() {
     start(!compose);
   }
   return (
-    <View style={[s.fill, { paddingTop: safe.top, backgroundColor: c.canvas }]}>
+    <View
+      style={[
+        s.fill,
+        {
+          paddingTop: safe.top,
+          paddingLeft: safe.left,
+          paddingRight: safe.right,
+          backgroundColor: c.canvas,
+        },
+      ]}
+    >
       <View
         style={[
           pageFrame,
@@ -54,11 +64,13 @@ export default function Messages() {
             icon={ArrowLeft}
             action={compose ? toggle : back}
           />
-          <HeaderButton
-            label={compose ? "Close" : "New message"}
-            icon={compose ? X : SquarePen}
-            action={toggle}
-          />
+          {!compose && (
+            <HeaderButton
+              label="New message"
+              icon={SquarePen}
+              action={toggle}
+            />
+          )}
         </View>
         <Text style={title}>{compose ? "New message" : "Messages"}</Text>
         <View
@@ -114,14 +126,11 @@ export default function Messages() {
         ListHeaderComponent={
           compose ? (
             <View style={{ gap: 12 }}>
-              <Text style={s.note}>Search for anyone on AcadQuest.</Text>
+              <Text style={s.note}>Search for anyone on Cogni.</Text>
               <Directory
                 contacts
                 query={query.trim()}
-                close={(navigate) => {
-                  toggle();
-                  navigate();
-                }}
+                close={(navigate) => navigate()}
               />
             </View>
           ) : error ? (
@@ -142,7 +151,7 @@ export default function Messages() {
               <Text style={s.note}>
                 {search
                   ? "Try a different name or message."
-                  : "Find someone on AcadQuest to start a private conversation."}
+                  : "Find someone on Cogni to start a private conversation."}
               </Text>
               {!search && <Action label="Find someone" onPress={toggle} />}
             </View>

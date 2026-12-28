@@ -2640,3 +2640,5 @@ main:has(.editor) > .pageHeading {
   width: 100%;
   padding: 10px 14px;
 }
+
+.previewDesktop .brandMark{display:none}

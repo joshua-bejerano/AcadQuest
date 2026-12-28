@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../session";
+import { api, SessionContext } from "../session";
 import type { Room } from "../../../../packages/shared";
 import { LessonDocument } from "../LessonDocument";
 import { PageHeader } from "../Headers";
@@ -11,6 +11,7 @@ import { Text } from "../../Type";
 import { Button } from "../controls";
 
 export default function TeachingLesson() {
+  const { teachingRevision } = useContext(SessionContext)!;
   const { roomId, item } = useLocalSearchParams<{
     roomId: string;
     item: string;
@@ -45,8 +46,13 @@ export default function TeachingLesson() {
         room={room}
         lesson={lesson}
         refresh={async () => {
+          teachingRevision.current++;
           const updated = (await api.rooms()).find((r) => r.id === roomId);
-          if (!updated) throw Error("Classroom unavailable.");
+          if (!updated?.lessons.some((lesson) => lesson.id === item)) {
+            fail("This lesson is unavailable.");
+            setRoom(undefined);
+            return;
+          }
           setRoom(updated);
         }}
       />

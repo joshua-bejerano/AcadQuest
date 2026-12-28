@@ -55,10 +55,8 @@ try {
   const studentName =
     "Sam María Esperanza Isabel Concepción de los Reyes Santos Muñoz";
   mail.fail(true);
-  await assert.rejects(
-    s.call("register", { ...details, name: studentName }),
-    /send the verification/,
-  );
+  assert((await s.call("register",{...details,name:studentName})).pending);
+  await new Promise(resolve=>setTimeout(resolve,50));
   assert.equal(
     await mongoose.connection
       .db!.collection("users")
@@ -78,11 +76,8 @@ try {
     name: "New name",
   };
   const continued = await s.call("register", duplicate);
-  assert(continued.pending && continued.existing);
-  await assert.rejects(
-    s.call("register", { ...duplicate, password: randomUUID() }),
-    /already registered/,
-  );
+  assert.deepEqual(continued,{pending:true,retryAfter:60});
+  assert.deepEqual(await s.call("register",{...duplicate,password:randomUUID()}),continued);
   assert.equal((await users.findOne({ id: pending.id }))?.name, studentName);
   assert.equal(mail.link(details.email).hash.slice(1), firstToken);
   await assert.rejects(s.login(details), /Verify your email/);
@@ -94,7 +89,7 @@ try {
   );
   const resend = () => s.call("verification/resend", { email: details.email });
   const verify = (token: string) => s.call("verify-email", { token });
-  await assert.rejects(resend(), /Please wait/);
+  assert.equal((await resend()).retryAfter,60);
   assert.equal((await verify("invalid")).status, "invalid");
   await users.updateOne(
     { email: details.email },
@@ -107,14 +102,16 @@ try {
   );
   assert.equal((await verify(firstToken)).status, "expired");
   mail.fail(true);
-  await assert.rejects(resend(), /send the verification/);
+  assert.equal((await resend()).retryAfter,60);
+  await new Promise(resolve=>setTimeout(resolve,50));
   assert.equal(
     (await users.findOne({ email: details.email }))?.verification.hash,
     pending.verification.hash,
   );
   mail.fail(false);
-  const sent = await Promise.allSettled([resend(), resend()]);
-  assert.equal(sent.filter((x) => x.status === "fulfilled").length, 1);
+  const count=mail.messages.length;
+  await Promise.all([resend(),resend()]);
+  assert.equal(mail.messages.length,count+1);
   const token = mail.link(details.email).hash.slice(1);
   assert.notEqual(token, firstToken);
   assert.equal((await verify(firstToken)).status, "invalid");
@@ -127,7 +124,7 @@ try {
     (await users.findOne({ email: details.email }))?.verification,
     undefined,
   );
-  await assert.rejects(s.call("register", duplicate), /already registered/);
+  assert.deepEqual(await s.call("register",duplicate),continued);
   assert.equal((await s.login(details)).teacher, false);
   const browser = client(url);
   assert.equal((await browser.login(details)).teacher, false);

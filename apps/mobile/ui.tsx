@@ -1,11 +1,10 @@
 import { QuickPress, type QuickAction } from "./src/QuickActions";
-import { useContext, useState, useRef, useEffect } from "react";
+import { useContext, useState } from "react";
 import { Text } from "./Type";
 import { Wordmark } from "./src/Brand";
 export { BrandMark, Wordmark } from "./src/Brand";
 import {
   ActivityIndicator,
-  ScrollView,
   View,
   Pressable,
   StyleSheet,
@@ -61,7 +60,7 @@ export function Art({ name, size = 48 }: { name: ArtName; size?: number }) {
 }
 export function Skeleton({
   inline = false,
-  label = "Preparing AcadQuest…",
+  label = "Preparing Cogni…",
 }: {
   inline?: boolean;
   label?: string;
@@ -389,77 +388,7 @@ export function Row({
     </Target>
   );
 }
-export function Segments({
-  items,
-  value,
-  onChange,
-}: {
-  items: string[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const positions = useRef(new Map<string, { x: number; width: number }>());
-  const viewport = useRef(0);
-  function reveal(label: string) {
-    const item = positions.current.get(label);
-    if (item && viewport.current)
-      scroller.current?.scrollTo({
-        x: Math.max(0, item.x - (viewport.current - item.width) / 2),
-        animated: false,
-      });
-  }
-  useEffect(() => reveal(value), [value]);
-  return (
-    <ScrollView
-      ref={scroller}
-      onLayout={(event) => {
-        viewport.current = event.nativeEvent.layout.width;
-        reveal(value);
-      }}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ flexGrow: 0 }}
-      contentContainerStyle={{ gap: 8 }}
-    >
-      {items.map((x) => (
-        <Pressable
-          key={x}
-          onLayout={(event) => {
-            positions.current.set(x, event.nativeEvent.layout);
-            if (x === value) reveal(x);
-          }}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: value === x }}
-          onPress={() => onChange(x)}
-          style={({ pressed }) => ({
-            minHeight: d.control,
-            justifyContent: "center",
-            paddingHorizontal: 16,
-            borderWidth: 1,
-            borderRadius: radius.pill,
-            borderColor: value === x ? c.accent : c.border,
-            backgroundColor:
-              value === x || pressed ? c.selected : "transparent",
-          })}
-        >
-          <Text
-            style={[
-              s.label,
-              {
-                fontSize: 14,
-                color: value === x ? c.accent : c.ink,
-              },
-            ]}
-          >
-            {x}
-          </Text>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-}
-
+export {Segments} from "./src/Selection";
 export function Subject({ name, size = 46 }: { name: string; size?: number }) {
   return <Clay name={subject(name)} size={size} />;
 }
@@ -515,7 +444,7 @@ export function GradeLine({ room, open }: { room: Room; open: () => void }) {
     </QuickPress>
   );
 }
-export function RewardLine({
+export function RewardLine({product,
   title,
   cost,
   eligible,
@@ -523,7 +452,7 @@ export function RewardLine({
 }: {
   title: string;
   cost: number;
-  eligible: boolean;
+  eligible: boolean;product?:React.ReactNode;
   open: () => void;
 }) {
   return (
@@ -546,7 +475,7 @@ export function RewardLine({
           borderRadius: d.cardRadius,
         }}
       >
-        <Art name="gift" size={78} />
+        {product??<Art name="gift" size={78} />}
       </View>
       <View style={[s.fill, { gap: 4 }]}>
         <Text style={s.label} numberOfLines={2}>

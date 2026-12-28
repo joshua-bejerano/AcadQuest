@@ -10,6 +10,7 @@ import { useDialog } from "../Sheet";
 import { router } from "expo-router";
 import { Thumbnail } from "../../Discovery";
 import { Avatar } from "../Headers";
+import { RewardImage } from "../RewardImage";
 import { Category } from "../Category";
 import { Disclosure } from "../Classroom";
 import { VisibilityControls, availability } from "./Visibility";
@@ -456,9 +457,9 @@ export function Rewards({
       <RecordSheet
         primary
         title="New reward"
-        fields={["title", "cost"]}
+        fields={["title", "cost","file"]}
         submit="Offer reward"
-        save={(d, done) => act("reward", d, done)}
+        save={(d, done,wrap) => act("reward", wrap(d), done)}
       />
       {reviewing && claims}
       {r.rewards.map((x) => (
@@ -471,7 +472,7 @@ export function Rewards({
               run: () => act("retireReward", { id: x.id }),
             },
           ])}
-          leading={<Category name="Reward" />}
+          leading={<RewardImage file={x.file} size={44}><Category name="Reward" /></RewardImage>}
           key={x.id}
           title={x.title}
           detail={x.cost + " pts"}
@@ -479,10 +480,10 @@ export function Rewards({
         >
           <RecordSheet
             title="Edit reward"
-            fields={["title", "cost"]}
-            initial={{ title: x.title, cost: String(x.cost) }}
+            fields={["title", "cost","file"]}
+            initial={{ title: x.title, cost: String(x.cost),file:x.fileName||"" }}
             submit="Save changes"
-            save={(d, done) => act("updateReward", { ...d, id: x.id }, done)}
+            save={(d, done,wrap) => act("updateReward", wrap({ ...d, id: x.id }), done)}
           />
           <Button
             label={"Retire " + x.title + " · " + x.cost + " pts"}

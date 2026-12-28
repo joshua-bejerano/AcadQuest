@@ -1,15 +1,6 @@
-# AcadQuest design playbook
+# Cogni mobile design playbook
 
-The Expo app and public website share the AcadQuest identity. Mobile theme tokens are independent of the authenticated web palette.
-
-## Identity
-
-Use `BrandMark` or `Wordmark` from [Brand.tsx](src/Brand.tsx). Three offset trapezoids create a modular ascending path with deliberate open space. Keep the mark monochromatic: black in light mode and white in dark mode.
-
-- The mark uses a square 100-unit view box. Allow clear space of at least 20% of its width on all sides. Use a 32-point mark in headers.
-- Use the brandmark throughout the mobile app, including welcome, authentication, loading, About, compact headers and splash screens.
-- [Brand artwork](assets/brand) contains transparent SVG and PNG marks in light, dark and single-color forms. Preserve the view box and aspect ratio. App icons use a black mark on white or a white mark on black.
-- Keep the opaque 1024-pixel application icons, Android background, transparent adaptive foreground, monochrome mask and transparent splash images in sync with the vectors. Expo reads these from [app.json](app.json) and [app.config.ts](app.config.ts). Regenerate native resources after changing them.
+Use `BrandMark` and `Wordmark` from [Brand.tsx](src/Brand.tsx). Preserve the orbital silhouette, transparent counters and aspect ratio. [cogni.ts](src/cogni.ts) defines the paths and colors. Run `node --import tsx scripts/brand-assets.ts` from the repository root to regenerate [brand artwork](assets/brand), icons and splash assets.
 
 ## Color and interaction
 
@@ -21,18 +12,18 @@ Use `BrandMark` or `Wordmark` from [Brand.tsx](src/Brand.tsx). Three offset trap
 | Card and secondary action    | #FFFFFF | #1C1C1C |
 | Input and raised sheet       | #FFFFFF | #252525 |
 | Border                       | #C1CDDE | #333333 |
-| Primary text                 | #222222 | #F5F5F5 |
+| Primary text                 | #1F2937 | #F5F5F5 |
 | Secondary text               | #45556B | #A1A1A1 |
-| Primary action               | #2457C5 | #2457C5 |
+| Primary action               | #4F6BFF | #4F6BFF |
 | Pressed primary              | #1A439D | #1A439D |
-| Link, focus and active label | #2457C5 | #A4C8FF |
-| Selection                    | #E6EFFF | #333333 |
+| Link, focus and active label | #0B1F44 | #A7B7FF |
+| Selection                    | #E9EDFF | #333333 |
 | Disabled fill                | #E3EAF5 | #252525 |
 
 - Use `Button` for actions. Pair enabled blue and destructive fills with white text. Keep loading actions legible and block repeat taps. Use the disabled text and fill pair for unavailable actions. Outline secondary actions and use a selected surface for press feedback.
 - Use `Segments` for filters. Indicate selection with fill, border and accessibility state. Preserve horizontal scrolling for long labels. Give inputs a visible focus ring and a text explanation for validation errors.
 - Aim for at least 4.5 to 1 for text and 3 to 1 for essential control boundaries and focus indicators. Check disabled and pressed states on the surface that hosts them.
-- The root status bar derives its foreground from canvas luminance during startup and navigation. Focused detail covers derive it from their subject tint. Reserve the top inset above artwork. Keep raised headers opaque, and ensure each cover and its raised header use compatible status content. Readers and search keep the top inset on a themed surface.
+- The root layout sets Expo and native stack status content from ThemeMode. Hide the launch bar until the theme is ready. In image headers, inset the controls and extend the image to the top edge. Avoid screen-specific overrides.
 
 ## Illustration and layout
 
@@ -48,7 +39,7 @@ The 60-point dock has five equal slots with 32-point transparent clay icons. The
 
 Keep the floating dock inset by at least 12 points at the bottom and 14 at the sides. Reserve its height at the end of scrollable content via `useDockInset`. Use the system glass or blur material where supported and respect reduced transparency.
 
-Wait for fonts and session restoration before mounting the navigator. Use [root route guards](src/app/_layout.tsx) as the single authority for sign-in and sign-out. The student Home dashboard and instructor Dashboard each use their index tab. Sign-out clears the stack and restores Welcome. Search is a signed-in detail opened by submitting a query. Cold starts from stale search URLs resolve through the dashboard guards.
+Wait for fonts and session restoration before mounting the navigator. Use [root route guards](src/app/_layout.tsx) as the single authority for sign-in and sign-out. The student Home dashboard and instructor Dashboard each use their index tab. Sign-out clears the stack and restores Welcome. Search is a signed-in detail opened from the shared search bar. Cold starts from stale search URLs resolve through the dashboard guards.
 
 ## Welcome and motion
 

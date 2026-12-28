@@ -87,7 +87,11 @@ export function MessageBubble({
             </Text>
           </View>
           {item.failure ? (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={retry}>
+            <Pressable
+              accessibilityRole="button"
+              style={{ minHeight: 44, justifyContent: "center" }}
+              onPress={retry}
+            >
               <Text style={[t.caption, { color: c.danger }]}>
                 {item.failure} · Tap to retry
               </Text>

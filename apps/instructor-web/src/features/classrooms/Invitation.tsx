@@ -39,7 +39,7 @@ export function Invitation({
       );
       const link = document.createElement("a");
       link.href = url;
-      link.download = `acadquest-${room.name.replace(/[^a-z0-9-]+/gi, "-")}.svg`;
+      link.download = `cogni-${room.name.replace(/[^a-z0-9-]+/gi, "-")}.svg`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice("QR code downloaded.");
@@ -90,7 +90,7 @@ export function Invitation({
             "image/png",
           );
         });
-        file = new File([blob], "acadquest-classroom.png", {
+        file = new File([blob], "cogni-classroom.png", {
           type: "image/png",
         });
       } finally {

@@ -162,6 +162,7 @@ export function RecordSheet({
             <View key={k} style={{ gap: 4 }}>
               {k === "file" ? (
                 <MaterialPicker
+                  accept={fields.includes("cost")?".jpg,.jpeg,.png":undefined}
                   error={fileIssue}
                   warn={warnFile}
                   existing={initial.file}

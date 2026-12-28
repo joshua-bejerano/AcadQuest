@@ -400,7 +400,7 @@ export function WelcomeSlides() {
             onPress={() => setPaused((p) => !p)}
             style={styles.target}
           >
-            <PauseIcon size={17} color={c.muted} fill={c.muted} />
+            <PauseIcon size={17} color={c.muted} />
           </Pressable>
         )}
       </View>

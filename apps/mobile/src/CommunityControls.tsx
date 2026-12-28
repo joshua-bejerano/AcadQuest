@@ -1,17 +1,12 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Animated,
-  Pressable,
-  View,
-  ActivityIndicator,
-  ScrollView,
-} from "react-native";
+import { useContext, type ReactNode } from "react";
+import { Animated, Pressable, View, ActivityIndicator } from "react-native";
 import { ChevronRight, Check, type LucideIcon } from "lucide-react-native";
 import { Text } from "../Type";
 import { s, palette as c } from "../ui";
-import { communityColors } from "./design";
+import { communityColors, symbols } from "./design";
 import { ThemeMode } from "../palette";
-import { ReduceMotion } from "./Sheet";
+import { useSlide } from "./Selection";
+export { Segmented, Pills } from "./Selection";
 import * as Haptics from "expo-haptics";
 
 export const title = {
@@ -98,131 +93,6 @@ export function Action({
     </Pressable>
   );
 }
-function useSlide(value: number) {
-  const reduced = useContext(ReduceMotion);
-  const offset = useRef(new Animated.Value(value)).current;
-  useEffect(() => {
-    const slide = Animated.timing(offset, {
-      toValue: value,
-      duration: reduced ? 0 : 170,
-      useNativeDriver: true,
-    });
-    slide.start();
-    return () => slide.stop();
-  }, [value, reduced, offset]);
-  return offset;
-}
-type Options = {
-  items: string[];
-  value: string;
-  onChange: (value: string) => void;
-};
-export function Segmented({ items, value, onChange }: Options) {
-  const colors = communityColors[useContext(ThemeMode)];
-  const [width, measure] = useState(0);
-  const unit = Math.max(0, width - 8) / items.length;
-  const offset = useSlide(items.indexOf(value));
-  return (
-    <View
-      onLayout={(e) => measure(e.nativeEvent.layout.width)}
-      style={{
-        backgroundColor: colors.secondary,
-        borderRadius: 40,
-        padding: 4,
-        flexDirection: "row",
-      }}
-    >
-      {!!unit && (
-        <Animated.View
-          style={{
-            position: "absolute",
-            left: 4,
-            top: 4,
-            bottom: 4,
-            width: unit,
-            borderRadius: 40,
-            backgroundColor: c.paper,
-            shadowColor: c.shadow,
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.14,
-            shadowRadius: 5,
-            elevation: 2,
-            transform: [{ translateX: Animated.multiply(offset, unit) }],
-          }}
-        />
-      )}
-      {items.map((item) => (
-        <Pressable
-          key={item}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: item === value }}
-          onPress={() => {
-            if (value !== item) {
-              void Haptics.selectionAsync().catch(() => {});
-              onChange(item);
-            }
-          }}
-          style={{
-            flex: 1,
-            minHeight: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingHorizontal: 4,
-            zIndex: 1,
-          }}
-        >
-          <Text
-            style={[
-              s.label,
-              {
-                fontSize: 15,
-                textAlign: "center",
-                fontWeight: item === value ? "600" : "500",
-              },
-            ]}
-          >
-            {item}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-export function Pills({ items, value, onChange }: Options) {
-  const colors = communityColors[useContext(ThemeMode)];
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="always"
-      contentContainerStyle={{ gap: 8 }}
-    >
-      {items.map((item) => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: value === item }}
-          key={item}
-          onPress={() => onChange(item)}
-          style={{
-            paddingHorizontal: 16,
-            minHeight: 44,
-            justifyContent: "center",
-            borderRadius: 30,
-            borderColor: item === value ? c.ink : colors.divider,
-            borderWidth: item === value ? 2 : 1,
-            backgroundColor: item === value ? colors.surface : c.paper,
-          }}
-        >
-          <Text
-            style={{ fontSize: 15, fontWeight: item === value ? "600" : "500" }}
-          >
-            {item}
-          </Text>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-}
 export function SettingsRow({
   icon: Icon,
   label,
@@ -244,14 +114,16 @@ export function SettingsRow({
         { minHeight: 48, gap: 16, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <Icon color={c.ink} size={24} strokeWidth={1.55} />
+      <Icon color={c.ink} size={24} strokeWidth={symbols.stroke} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={[s.label, { fontWeight: hint ? "600" : "500" }]}>
           {label}
         </Text>
         {!!hint && <Hint>{hint}</Hint>}
       </View>
-      {!!onPress && <ChevronRight size={19} color={c.ink} strokeWidth={1.5} />}
+      {!!onPress && (
+        <ChevronRight size={19} color={c.ink} strokeWidth={symbols.stroke} />
+      )}
     </Pressable>
   );
 }

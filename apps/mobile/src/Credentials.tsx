@@ -1,304 +1,550 @@
-import { PersonalFields, phoneIssue } from "./PersonalDetails";
-import type { PersonalDetails } from "../../../packages/shared/community";
-import { useVerification } from "../../../packages/shared/useVerification";
-import { PrivacyLink } from "./AccountPrivacy";
-import { Welcome } from "../welcome";
-import { useDialog } from "./Sheet";
+import { useIsFocused } from "expo-router";
 import { useContext, useState } from "react";
-import { View, Pressable, TextInput } from "react-native";
-import { Eye, EyeOff } from "lucide-react-native";
-import { credentialIssue } from "../../../packages/shared/recordFields";
+import {
+  ActivityIndicator,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ArrowLeft, Camera, X } from "lucide-react-native";
+import {
+  validPhone,
+  type PersonalDetails,
+} from "../../../packages/shared/community";
+import { credentialIssue as issue } from "../../../packages/shared/recordFields";
+import { type Attachment } from "../../../packages/shared/uploads";
+import { useVerification } from "../../../packages/shared/useVerification";
+import { Welcome } from "../welcome";
 import { Text } from "../Type";
-import { palette as c, s } from "../ui";
+import { palette as c } from "../palette";
+import { cogni } from "./cogni";
+import { BrandMark } from "./Brand";
+import { PrivacyLink } from "./AccountPrivacy";
+import { AuthField } from "./AuthField";
+import { Overlay } from "./Overlay";
+import { PersonalFields, phoneIssue } from "./PersonalDetails";
+import { pickProfileImage } from "./profileImage";
+import { useDialog } from "./Sheet";
 import { api, SessionContext } from "./session";
-import { Button } from "./controls";
+
+const headings = {
+  entry: "Log in or sign up",
+  password: "Enter your password",
+  signup: "Create your account",
+  details: "Personal information",
+  photo: "Add a profile photo",
+  verify: "Check your email",
+};
+type Step = keyof typeof headings;
+const registration: Step[] = ["signup", "details", "photo"];
+const navButton = {
+  width: 44,
+  height: 44,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+
 export function Credentials() {
+  const focused = useIsFocused();
+  const [open, show] = useState(false);
+  return (
+    <>
+      <Welcome start={() => show(true)} />
+      {focused && open && <AuthSheet close={() => show(false)} />}
+    </>
+  );
+}
+
+function AuthSheet({ close }: { close: () => void }) {
+  const safe = useSafeAreaInsets();
   const notify = useDialog();
   const verification = useVerification(api);
-  const { run, restoreAccount, say, message, busy } =
+  const { run, restoreAccount, say, message, busy, stagePhoto } =
     useContext(SessionContext)!;
-
+  const [step, setStep] = useState<Step>("entry");
+  const [identifier, identify] = useState("");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
   const [details, changeDetails] = useState<PersonalDetails>({});
-  const [login, showLogin] = useState(false);
-  const [fields, set] = useState<Record<string, string>>({});
-  const [signup, toggle] = useState(false),
-    [visible, reveal] = useState(false);
-  const button = (label: string, onPress: () => void, primary = true) => (
-    <Button
-      {...{ label, onPress, primary }}
-      disabled={busy}
-      loading={primary && busy}
-    />
-  );
+  const [picture, choose] = useState<Attachment>();
+  const [picking, setPicking] = useState(false);
   const [attempted, validate] = useState(false);
-  function authIssue(key: string) {
-    return credentialIssue(key.toLowerCase(), fields[key] || "");
+  const locked = busy || verification.sending || picking;
+  const account = identifier.trim();
+  const phone = validPhone(account);
+  const index = registration.indexOf(step);
+  const note = {
+    color: c.muted,
+    fontSize: 16,
+    lineHeight: 22,
+    textAlign: "center",
+  } as const;
+
+  function go(next: Step) {
+    Keyboard.dismiss();
+    say("");
+    validate(false);
+    setStep(next);
   }
-  const [activeField, focusField] = useState("");
-  return (
-    <Welcome
-      start={() => showLogin(true)}
-      back={
-        login
-          ? () => {
-              if (busy) return;
-              if (verification.email) return verification.back();
-              if (signup) toggle(false);
-              else showLogin(false);
-              validate(false);
-              set({});
-              changeDetails({});
-              say("");
-              reveal(false);
-            }
-          : undefined
-      }
-    >
-      {verification.email ? (
-        <>
-          <Text
-            accessibilityRole="header"
-            style={[s.title, { textAlign: "center" }]}
-          >
-            Check your email
-          </Text>
-          <Text style={s.body}>
-            Use the latest verification link for{" "}
-            {verification.email.replace(/^(.).*@/, "$1•••@")}, then return here
-            to sign in.
-          </Text>
-          <Text style={s.note}>
-            Check your spam folder if it hasn’t arrived.
-          </Text>
-          {!!verification.notice && (
-            <Text accessibilityRole="alert" style={s.note}>
-              {verification.notice}
-            </Text>
-          )}
-          <Button
-            primary
-            label="Back to sign in"
-            disabled={verification.sending}
-            onPress={verification.back}
-          />
-          <Button
-            label={verification.label}
-            onPress={verification.resend}
-            disabled={verification.disabled}
-            loading={verification.sending}
-          />
-        </>
-      ) : (
-        <>
-          <Text
-            accessibilityRole="header"
-            style={[s.title, { textAlign: signup ? "left" : "center" }]}
-          >
-            {signup ? "Create your account" : "Welcome back"}
-          </Text>
-          <Text
-            style={[
-              s.note,
-              {
-                textAlign: signup ? "left" : "center",
-                marginBottom: 8,
-                fontSize: 15,
-                lineHeight: 21,
-              },
-            ]}
-          >
-            {signup
-              ? "Use at least 10 characters for your password. We’ll email you a link to finish registration."
-              : "Sign in to continue to AcadQuest."}
-          </Text>
-          <View style={{ gap: 8 }}>
-            {(signup
-              ? ["Name", "Email", "Password"]
-              : ["Email", "Password"]
-            ).map((k) => {
-              return (
-                <View key={k} style={{ gap: 4 }}>
-                  <View
-                    style={[
-                      s.row,
-                      {
-                        paddingHorizontal: 14,
-                        backgroundColor: c.field,
-                        borderColor:
-                          attempted && authIssue(k) ? c.danger : c.strong,
-                        borderRadius: 12,
-                        borderWidth: 1,
-                      },
-                      activeField === k && s.focusedInput,
-                    ]}
-                  >
-                    <View style={{ flex: 1 }}>
-                      {(!!fields[k] || activeField === k) && (
-                        <Text
-                          style={[
-                            s.note,
-                            { fontSize: 12, lineHeight: 16, paddingTop: 6 },
-                          ]}
-                        >
-                          {k}
-                        </Text>
-                      )}
-                      <TextInput
-                        selectionColor={c.accent}
-                        accessibilityLabel={k}
-                        onFocus={() => focusField(k)}
-                        onBlur={() => focusField("")}
-                        style={[
-                          s.input,
-                          {
-                            minHeight: fields[k] || activeField === k ? 34 : 56,
-                            padding: 0,
-                            outlineStyle: "solid",
-                            outlineWidth: 0,
-                            borderWidth: 0,
-                          },
-                        ]}
-                        placeholder={
-                          activeField === k
-                            ? ""
-                            : k === "Email"
-                              ? "Email address"
-                              : k
-                        }
-                        placeholderTextColor={c.muted}
-                        keyboardAppearance={c.mode}
-                        keyboardType={
-                          k === "Email" ? "email-address" : "default"
-                        }
-                        secureTextEntry={k === "Password" && !visible}
-                        autoCapitalize={k === "Name" ? "words" : "none"}
-                        autoCorrect={false}
-                        autoComplete={
-                          k === "Email"
-                            ? "email"
-                            : k === "Password"
-                              ? signup
-                                ? "new-password"
-                                : "current-password"
-                              : "name"
-                        }
-                        value={fields[k] || ""}
-                        onChangeText={(v) => set((old) => ({ ...old, [k]: v }))}
-                      />
-                    </View>
-                    {k === "Password" && (
-                      <Pressable
-                        accessibilityLabel={
-                          visible ? "Hide password" : "Show password"
-                        }
-                        accessibilityRole="button"
-                        hitSlop={12}
-                        onPress={() => reveal(!visible)}
-                      >
-                        {visible ? (
-                          <EyeOff color={c.muted} />
-                        ) : (
-                          <Eye color={c.muted} />
-                        )}
-                      </Pressable>
-                    )}
-                  </View>
-                  {attempted && !!authIssue(k) && (
-                    <Text accessibilityRole="alert" style={{ color: c.danger }}>
-                      {authIssue(k)}
-                    </Text>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-          {signup && (
-            <PersonalFields
-              value={details}
-              set={changeDetails}
-              submitted={attempted}
-            />
-          )}
-          {!!message && (
-            <Text accessibilityRole="alert" style={{ color: c.danger }}>
-              {message}
-            </Text>
-          )}
-          {button(signup ? "Register" : "Sign in", () => {
-            validate(true);
-            if (
-              (signup
-                ? ["Name", "Email", "Password"]
-                : ["Email", "Password"]
-              ).some(authIssue) ||
-              (signup && phoneIssue(details))
-            )
-              return;
-            return run(async () => {
-              const d = {
-                email: fields.Email?.trim(),
-                password: fields.Password,
-              };
-              const signedIn = await verification.attempt(d.email, () =>
-                signup
-                  ? api.call(
-                      "register",
-                      { ...d, name: fields.Name, ...details },
-                      false,
-                    )
-                  : restoreAccount(d),
-              );
-              toggle(false);
-              reveal(false);
-              changeDetails({});
-              set(signedIn ? {} : { Email: d.email });
-              validate(false);
-            });
-          })}
-          {!signup && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Forgot password?"
-              onPress={() =>
-                notify(
-                  "Password help",
-                  "Contact your school administrator for help recovering your account.",
-                )
-              }
-              hitSlop={8}
-            >
-              <Text
-                style={{
-                  color: c.accent,
-                  textAlign: "center",
-                  fontSize: 15,
-                  marginBottom: 6,
-                }}
-              >
-                Forgot password?
-              </Text>
-            </Pressable>
-          )}
-          {!signup && (
-            <Text style={[s.note, { textAlign: "center", marginTop: 10 }]}>
-              New to AcadQuest?
-            </Text>
-          )}
-          {button(
-            signup ? "I have an account" : "Create account",
-            () => {
-              reveal(false);
-              validate(false);
-              set({});
-              changeDetails({});
-              toggle(!signup);
-              say("");
+  function dismiss() {
+    if (locked) return;
+    Keyboard.dismiss();
+    say("");
+    close();
+  }
+  function back() {
+    if (locked) return;
+    if (step === "entry") return dismiss();
+    if (step === "verify") {
+      verification.back();
+      return go("entry");
+    }
+    if (index > 0) return go(registration[index - 1]);
+    setPassword("");
+    choose(undefined);
+    changeDetails({});
+    setName("");
+    go("entry");
+  }
+  function signup() {
+    setEmail(phone ? "" : account);
+    if (phone) changeDetails({ contactNumber: account });
+    setPassword("");
+    go("signup");
+  }
+  async function selectPhoto() {
+    setPicking(true);
+    say("");
+    try {
+      const image = await pickProfileImage("library", notify);
+      if (image) choose(image);
+    } catch (error) {
+      say((error as Error).message);
+    } finally {
+      setPicking(false);
+    }
+  }
+  function request(kind: "login" | "reset") {
+    validate(true);
+    if (phone || issue("email", account)) return;
+    return run(async () => {
+      await verification.request(account, kind);
+      setPassword("");
+      go("verify");
+    });
+  }
+  function submit() {
+    if (locked) return;
+    validate(true);
+    if (step === "entry") {
+      if (!phone && issue("email", account)) return;
+      identify(account);
+      if (phone) return go("password");
+      return request("login");
+    }
+    if (step === "signup") {
+      if (
+        issue("name", name) ||
+        issue("email", email) ||
+        issue("password", password)
+      )
+        return;
+      return go("details");
+    }
+    if (step === "details") {
+      if (!phoneIssue(details)) go("photo");
+      return;
+    }
+    if (step === "password" && issue("password", password)) return;
+    Keyboard.dismiss();
+    return run(async () => {
+      if (step === "photo") {
+        const address = email.trim().toLowerCase();
+        await verification.attempt(address, () =>
+          api.call(
+            "register",
+            {
+              email: address,
+              name: name.trim(),
+              password,
+              ...details,
             },
             false,
-          )}
-        </>
-      )}
-      <PrivacyLink />
-    </Welcome>
+          ),
+        );
+        stagePhoto(address, picture);
+        identify(address);
+        setPassword("");
+        changeDetails({});
+        setName("");
+        return go("verify");
+      }
+      const signedIn = await verification.attempt(account, () =>
+        restoreAccount(
+          phone ? { phone: account, password } : { email: account, password },
+          phone ? undefined : account,
+        ),
+      );
+      setPassword("");
+      if (!signedIn) return go("verify");
+    });
+  }
+  const link = (label: string, action: () => void, disabled = locked) => (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={action}
+      style={{
+        minHeight: 44,
+        justifyContent: "center",
+        opacity: disabled ? 0.55 : 1,
+      }}
+    >
+      <Text
+        style={{
+          textAlign: "center",
+          color: c.ink,
+          fontSize: 16,
+          fontWeight: "600",
+          textDecorationLine: "underline",
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+  const entry = step === "entry";
+  const keyboardInsets = Platform.OS === "ios" && index >= 0;
+  const verify = step === "verify";
+  return (
+    <Overlay close={back}>
+      <KeyboardAvoidingView
+        enabled={!keyboardInsets}
+        behavior="padding"
+        style={{
+          flex: 1,
+          backgroundColor: c.mode === "dark" ? "#000000" : c.line,
+          paddingTop: safe.top + 12,
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: c.canvas,
+            borderTopLeftRadius: 32,
+            borderTopRightRadius: 32,
+            paddingHorizontal: Math.max(safe.left, safe.right),
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 12,
+              height: 62,
+            }}
+          >
+            {!entry && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+                disabled={locked}
+                onPress={back}
+                style={navButton}
+              >
+                <ArrowLeft size={21} color={c.ink} />
+              </Pressable>
+            )}
+            <View style={{ flex: 1 }}>
+              {index >= 0 && (
+                <Text style={note}>
+                  Step {index + 1} of {registration.length}
+                </Text>
+              )}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              disabled={locked}
+              onPress={dismiss}
+              style={navButton}
+            >
+              <X size={21} color={c.ink} />
+            </Pressable>
+          </View>
+          <ScrollView
+            key={step}
+            automaticallyAdjustKeyboardInsets={keyboardInsets}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={
+              Platform.OS === "ios" ? "interactive" : "on-drag"
+            }
+            contentContainerStyle={{
+              flexGrow: 1,
+              justifyContent: entry ? "center" : "flex-start",
+              paddingBottom: Math.max(24, safe.bottom + 12),
+              paddingTop: 12,
+            }}
+          >
+            <View
+              style={{
+                width: "100%",
+                maxWidth: 520,
+                alignSelf: "center",
+                paddingHorizontal: 24,
+                gap: 16,
+              }}
+            >
+              {entry && (
+                <View style={{ alignSelf: "center", marginBottom: 8 }}>
+                  <BrandMark size={92} />
+                </View>
+              )}
+              <Text
+                accessibilityRole="header"
+                style={{
+                  textAlign: "center",
+                  fontWeight: "600",
+                  fontSize: 30,
+                  lineHeight: 36,
+                  letterSpacing: -0.7,
+                  marginBottom: entry ? 20 : 0,
+                }}
+              >
+                {headings[step]}
+              </Text>
+              {entry && (
+                <AuthField
+                  label="Phone number or email"
+                  value={identifier}
+                  onChangeText={identify}
+                  autoComplete="username"
+                  keyboardType="email-address"
+                  returnKeyType="next"
+                  onSubmitEditing={submit}
+                  issue={
+                    attempted && !phone && issue("email", account)
+                      ? "Enter a valid email address or phone number."
+                      : ""
+                  }
+                />
+              )}
+              {step === "password" && <Text style={note}>{account}</Text>}
+              {step === "signup" && (
+                <>
+                  <Text style={note}>
+                    Register as a student. Instructors can sign in with their
+                    school account.
+                  </Text>
+                  <AuthField
+                    label="Full name"
+                    value={name}
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    onChangeText={setName}
+                    issue={attempted ? issue("name", name) : ""}
+                  />
+                  <AuthField
+                    label="Email address"
+                    value={email}
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    onChangeText={setEmail}
+                    issue={attempted ? issue("email", email) : ""}
+                  />
+                </>
+              )}
+              {(step === "password" || step === "signup") && (
+                <>
+                  <AuthField
+                    label="Password"
+                    password
+                    autoComplete={
+                      step === "signup" ? "new-password" : "current-password"
+                    }
+                    value={password}
+                    onChangeText={setPassword}
+                    editable={!busy}
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
+                    issue={attempted ? issue("password", password) : ""}
+                  />
+                  {step === "signup" && (
+                    <Text style={note}>Use at least 10 characters.</Text>
+                  )}
+                </>
+              )}
+              {step === "details" && (
+                <PersonalFields
+                  registration
+                  value={details}
+                  set={changeDetails}
+                  submitted={attempted}
+                />
+              )}
+              {step === "photo" && (
+                <>
+                  <Text style={note}>
+                    Choose a photo now or add one later from your profile.
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose profile photo"
+                    disabled={locked}
+                    onPress={selectPhoto}
+                    style={{
+                      alignSelf: "center",
+                      backgroundColor: c.group,
+                      borderRadius: 56,
+                      width: 112,
+                      height: 112,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {picture ? (
+                      <Image
+                        source={{ uri: picture.uri }}
+                        style={{ width: 112, height: 112, borderRadius: 56 }}
+                      />
+                    ) : (
+                      <Camera size={32} color={c.ink} />
+                    )}
+                  </Pressable>
+                  {picture
+                    ? link("Remove photo", () => choose(undefined))
+                    : link("Choose photo", selectPhoto)}
+                  <Text style={note}>
+                    We’ll email you a link to verify your address.
+                  </Text>
+                </>
+              )}
+              {verify && (
+                <>
+                  <Text style={note}>
+                    If eligible, a{" "}
+                    {verification.purpose === "verify"
+                      ? "verification"
+                      : verification.purpose === "login"
+                        ? "sign-in"
+                        : "password reset"}{" "}
+                    link will be sent to{" "}
+                    {verification.email.replace(/^(.).*@/, "$1•••@")}. Open it
+                    within 30 minutes.
+                  </Text>
+                  {!!picture && (
+                    <Text style={note}>
+                      Log in here to save your photo. Closing this sheet
+                      discards the selection.
+                    </Text>
+                  )}
+                  {!!verification.notice && (
+                    <Text accessibilityRole="alert" style={note}>
+                      {verification.notice}
+                    </Text>
+                  )}
+                </>
+              )}
+              {!!message && (
+                <Text
+                  accessibilityRole="alert"
+                  style={{ color: c.danger, fontSize: 15 }}
+                >
+                  {message}
+                </Text>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ busy, disabled: locked }}
+                disabled={locked}
+                onPress={verify ? back : submit}
+                style={({ pressed }) => ({
+                  backgroundColor: cogni.blue,
+                  minHeight: 54,
+                  borderRadius: 14,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  opacity: pressed || locked ? 0.78 : 1,
+                })}
+              >
+                {busy ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text
+                    style={{
+                      fontSize: 17,
+                      fontWeight: "600",
+                      color: "#FFFFFF",
+                    }}
+                  >
+                    {verify
+                      ? "Change email"
+                      : step === "photo"
+                        ? "Create account"
+                        : step === "password"
+                          ? "Log in"
+                          : entry && !phone
+                            ? "Continue with email"
+                            : "Continue"}
+                  </Text>
+                )}
+              </Pressable>
+              {entry && (
+                <>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <View
+                      style={{ flex: 1, height: 1, backgroundColor: c.line }}
+                    />
+                    <Text style={note}>or</Text>
+                    <View
+                      style={{ flex: 1, height: 1, backgroundColor: c.line }}
+                    />
+                  </View>
+                  {!phone &&
+                    link("Use password", () => {
+                      validate(true);
+                      if (!issue("email", account)) go("password");
+                    })}
+                  {link("Create account", signup)}
+                </>
+              )}
+              {step === "password" && (
+                <>
+                  {link("Forgot password?", () => {
+                    if (phone) {
+                      identify("");
+                      go("entry");
+                      say("Enter your email address to recover your account.");
+                      return;
+                    }
+                    void request("reset");
+                  })}
+                  {link("Create account", signup)}
+                </>
+              )}
+              {verify &&
+                link(
+                  verification.label,
+                  verification.resend,
+                  verification.disabled,
+                )}
+              {(entry || step === "photo") && <PrivacyLink />}
+            </View>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Overlay>
   );
 }

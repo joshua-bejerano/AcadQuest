@@ -69,7 +69,7 @@ try {
   const confirm = (email: string) =>
     api
       .post("/api/v1/account/confirm-deletion")
-      .send({ token: mail.link(email).hash.slice(1) });
+      .send({ confirm:true, token: mail.link(email).hash.slice(1) });
   await confirm(student.email).expect(200, { pending: false });
   await roster(learner.token).expect(401);
   assert.equal(await db.collection("materials").countDocuments(), 0);

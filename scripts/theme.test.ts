@@ -148,7 +148,7 @@ assert.equal(palette.border, "#333333");
 const mobilePrimary = palette.primary;
 assert.equal(palette, sharedPalette);
 updatePalette("light", "light");
-assert.equal(palette.ink, "#222222");
+assert.equal(palette.ink, "#1F2937");
 assert.equal(palette.primary, mobilePrimary);
 
 const { pdfViewerHtml } = await import("../apps/server/pdf-viewer.ts");

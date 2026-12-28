@@ -1,3 +1,4 @@
+import { ClassSelector } from "../Selection";
 import { QuickPress } from "../QuickActions";
 import type { Destination } from "../../../../packages/shared/search";
 import { displayTime } from "../../../../packages/shared/access";
@@ -122,17 +123,13 @@ export function AnalyticsFilters({
   room: string;
   filter: (room: string, term: string) => void;
 }) {
-  const names = ["All classes", ...rooms.map((r, i) => i + 1 + ". " + r.name)];
-  const selected = names[rooms.findIndex((r) => r.id === room) + 1];
   return (
     <>
-      <Options
-        items={names}
-        value={selected}
-        set={(v) => {
-          if (v !== selected)
-            filter(rooms[names.indexOf(v) - 1]?.id || "", term);
-        }}
+      <ClassSelector
+        rooms={rooms}
+        all
+        value={room}
+        onChange={(id) => filter(id, term)}
       />
       <Options
         items={["All terms", ...terms]}

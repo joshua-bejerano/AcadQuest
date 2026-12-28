@@ -1,9 +1,9 @@
 import { useContext, useState, useEffect } from "react";
-import { View, Share, Alert } from "react-native";
-import { router, useIsFocused } from "expo-router";
+import { View, Share } from "react-native";
+import { useDialog } from "./Sheet";
+import { useIsFocused } from "expo-router";
 import { createURL } from "expo-linking";
 import {
-  Award,
   BookOpen,
   Building2,
   CalendarDays,
@@ -62,6 +62,7 @@ export function useProfile(path: string) {
   };
 }
 export function ShareProfile({ person }: { person: PublicProfile }) {
+  const notify = useDialog();
   return (
     <HeaderButton
       subtle
@@ -72,9 +73,9 @@ export function ShareProfile({ person }: { person: PublicProfile }) {
           const url = createURL("user", {
             queryParams: { profile: person.profileKey },
           });
-          await Share.share({ message: person.name + " on AcadQuest\n" + url });
+          await Share.share({ message: person.name + " on Cogni\n" + url });
         } catch {
-          Alert.alert("Couldn’t share profile", "Please try again.");
+          notify("Couldn’t share profile", "Please try again.");
         }
       }}
     />
@@ -112,7 +113,15 @@ export function ProfileContent({ person }: { person: PublicProfile }) {
   ] as const;
   return (
     <View style={{ gap: 28 }}>
-      <ProfileIdentity person={person} own={own} />
+      {own ? (
+        person.bio ? (
+          <Section label="About me">
+            <Text>{person.bio}</Text>
+          </Section>
+        ) : null
+      ) : (
+        <ProfileIdentity person={person} />
+      )}
       {(own || academic.some(([, , v]) => v) || person.joined) && (
         <Section label="Academic information">
           {academic.map(([icon, label, value]) =>
@@ -138,7 +147,9 @@ export function ProfileContent({ person }: { person: PublicProfile }) {
         </Section>
       )}
       {(own || details.some(([, , v]) => v)) && (
-        <Section label="Personal information">
+        <Section
+          label={own ? "Contact and personal details" : "Personal information"}
+        >
           {details.map(([icon, label, value]) =>
             value || own ? (
               <SettingsRow
@@ -165,18 +176,6 @@ export function ProfileContent({ person }: { person: PublicProfile }) {
           )}
         </Section>
       )}
-      {person.awards > 0 && (
-        <Section label="Achievements">
-          <SettingsRow
-            icon={Award}
-            label={
-              person.awards +
-              (person.awards === 1 ? " merit award" : " merit awards")
-            }
-            hint="Earned on published assessments"
-          />
-        </Section>
-      )}
     </View>
   );
 }
@@ -184,15 +183,7 @@ export function PersonalInformation() {
   const { account } = useContext(SessionContext)!;
   const { person, loading } = useProfile("users/" + account);
   return (
-    <CommunityScreen
-      actions={person && <ShareProfile person={person} />}
-      footer={
-        <Action
-          label="Edit profile"
-          onPress={() => router.push("/edit-profile")}
-        />
-      }
-    >
+    <CommunityScreen>
       <Text style={title}>Personal information</Text>
       {person ? <ProfileContent person={person} /> : loading}
     </CommunityScreen>

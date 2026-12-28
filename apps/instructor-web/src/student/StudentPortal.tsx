@@ -1,25 +1,30 @@
+import {Select} from "./../components/Fields";
 import { Avatar } from "../components/Avatar";
 import {
   useEffect,
   useMemo,
   useState,
-  useCallback,
+
   type ComponentProps,
   type RefObject,
 } from "react";
-import { Bell, PanelLeft, RefreshCw } from "lucide-react";
+import {AppHeader} from "../layouts/AppHeader";
+import {InboxProvider} from "../pages/Inbox";
+import {Community, communityPage} from "../pages/Community";
+import {Toast,ShareLink} from "../components/Discovery";
+
 import { useRooms } from "./useRooms";
 import {
   assessmentLabel,
   assessmentType,
 } from "../../../../packages/shared/navigation";
-import { workspaceSearch } from "../../../../packages/shared/search";
-import type { Destination } from "../../../../packages/shared/search";
+
+
 import { api } from "../services/api";
 import { applyAppearance, currentAppearance } from "../theme";
-import { Brand, Navigation } from "../layouts/Navigation";
+
 import { Footer } from "../layouts/Footer";
-import { SearchField } from "../components/SearchField";
+
 import { confirmAction } from "../components/Controls";
 import { InfoPage } from "../pages/info/InfoPage";
 import { SettingsPage } from "../pages/settings/SettingsPage";
@@ -33,7 +38,6 @@ import {
   Lessons,
   Grades,
   alertsUrl,
-  destination,
   joinUrl,
   overview,
 } from "./learning";
@@ -72,28 +76,8 @@ export default function StudentPortal({
     !info,
     initialRooms,
   );
-  const fetchSearchPage = useCallback(
-    (query: string, page: number, signal: AbortSignal) =>
-      api.call(
-        "search?q=" + encodeURIComponent(query) + "&page=" + page,
-        undefined,
-        true,
-        signal,
-      ),
-    [],
-  );
   const actions = { run, busy };
   const [appearance, change] = useState(currentAppearance);
-  const source = useMemo(
-    () =>
-      workspaceSearch(
-        rooms || [],
-        false,
-        page === "Classes" ? "Classes" : "Dashboard",
-      ),
-    [rooms, page],
-  );
-
   const active = useMemo(
     () =>
       rooms
@@ -157,7 +141,7 @@ export default function StudentPortal({
   };
   const title = titles[page] || page;
   useEffect(() => {
-    document.title = title + " · AcadQuest";
+    document.title = title + " · Cogni";
   }, [title]);
   const avatar = <Avatar name={profile.name} photo={profile.photo} />;
   const unavailable = (
@@ -205,15 +189,8 @@ export default function StudentPortal({
       return (
         <InfoPage page={page as ComponentProps<typeof InfoPage>["page"]} />
       );
-    if (page === "Search")
-      return (
-        <SearchResultsPage<Destination>
-          fetchPage={fetchSearchPage}
-          select={({ section, room, id }) =>
-            location.assign(destination(section, room, id))
-          }
-        />
-      );
+    if(communityPage(page))return <Community page={page} resource={resource}/>;
+ if(page==="Search")return <SearchResultsPage rooms={active} student/>;
     if (page === "Settings")
       return (
         <SettingsPage
@@ -320,59 +297,11 @@ export default function StudentPortal({
     }
   }
   return (
-    <div className={"shell student " + (collapsed ? "compact" : "")}>
-      <Navigation
-        student
-        brand={<Brand />}
-        parent={parent}
-        onAccount={() => location.assign("/settings")}
-        avatar={avatar}
-        user={profile.name}
-      />
+    <InboxProvider><div className="portal student" data-page={page} data-detail={detail||undefined}>
+ <AppHeader user={profile.name} student parent={parent} rooms={active} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>collapse(!collapsed)} refresh={()=>run(async()=>{})} alerts={()=>location.assign(alertsUrl)} pending={summary.count>0} nested={detail||joining||page==="Classroom"||page==="Person"||page==="Shared profile"}/>
       <div className="workspace">
-        {!info && (
-          <header className="studyTools">
-            <button
-              type="button"
-              disabled={savingNav}
-              aria-expanded={!collapsed}
-              aria-label="Toggle compact navigation"
-              title="Toggle compact navigation"
-              onClick={() => collapse(!collapsed)}
-            >
-              <PanelLeft />
-            </button>
-            <SearchField
-              toolbar
-              placeholder={
-                page === "Classes" ? "Search classes" : "Search AcadQuest"
-              }
-              source={source}
-              label={
-                page === "Classes"
-                  ? "Search classes"
-                  : "Search classes, lessons or tasks"
-              }
-              select={({ section, room, id }) =>
-                location.assign(destination(section, room, id))
-              }
-            />
-            <a href={alertsUrl} aria-label={"Alerts, " + summary.count}>
-              <Bell size={20} />
-              {summary.count}
-            </a>
-            <button
-              aria-label="Refresh"
-              title="Refresh"
-              disabled={busy}
-              onClick={() => run(async () => {})}
-            >
-              <RefreshCw />
-            </button>
-          </header>
-        )}
         <main>
-          {!info && (
+          {!info&&!communityPage(page)&&!["Search","Settings"].includes(page)&&(page!=="Student dashboard"||alerts)&&(
             <div className="spread studyTitle">
               <div>
                 {room && page !== "Classroom" && (
@@ -387,8 +316,9 @@ export default function StudentPortal({
                 {page === "Classroom" && <a href="/classes">All classes</a>}
                 <h1>{title}</h1>
               </div>
+              {(detail||page==="Classroom")&&<ShareLink/>}
               {scoped && !detail && active.length > 0 && (
-                <select
+                <Select
                   aria-label="Classroom"
                   value={room?.id || ""}
                   onChange={(e) => {
@@ -406,16 +336,16 @@ export default function StudentPortal({
                       {x.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          {notice && <p role="status">{notice}</p>}
+          {notice && <Toast message={notice}/>}
           {content()}
         </main>
         <Footer instructor />
       </div>
-    </div>
+    </div></InboxProvider>
   );
 }

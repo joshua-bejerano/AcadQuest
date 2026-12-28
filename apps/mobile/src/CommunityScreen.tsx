@@ -17,25 +17,32 @@ export function useBack() {
 export function CommunityScreen({
   children,
   close = false,
+  fullWidth = false,
   footer,
   actions,
 }: {
   children: ReactNode;
   close?: boolean;
+  fullWidth?: boolean;
   actions?: ReactNode;
   footer?: ReactNode;
 }) {
   const safe = useSafeAreaInsets();
   const back = useBack();
+  const frame = fullWidth ? { width: "100%" as const } : pageFrame;
+  const inset = {
+    paddingLeft: safe.left + contentInset,
+    paddingRight: safe.right + contentInset,
+  };
   return (
     <View style={[s.fill, { backgroundColor: c.canvas, paddingTop: safe.top }]}>
       <View
         style={[
-          pageFrame,
+          frame,
           s.row,
           {
             justifyContent: "space-between",
-            paddingHorizontal: contentInset,
+            ...inset,
             paddingVertical: 8,
           },
         ]}
@@ -56,13 +63,14 @@ export function CommunityScreen({
         {actions}
       </View>
       <ScrollView
+        style={s.fill}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[
-          pageFrame,
+          frame,
           {
             flexGrow: 1,
-            paddingHorizontal: contentInset,
+            ...inset,
             paddingTop: 14,
             paddingBottom: footer ? 32 : safe.bottom + 32,
             gap: 24,
@@ -74,9 +82,9 @@ export function CommunityScreen({
       {footer && (
         <View
           style={[
-            pageFrame,
+            frame,
             {
-              paddingHorizontal: contentInset,
+              ...inset,
               paddingTop: 16,
               borderTopWidth: 1,
               borderColor: communityColors[c.mode].divider,

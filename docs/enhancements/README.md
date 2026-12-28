@@ -1,4 +1,4 @@
-# AcadQuest feature verification
+# Cogni feature verification
 
 ## Where to find the changes
 

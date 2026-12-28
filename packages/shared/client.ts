@@ -71,6 +71,7 @@ export function client(
         ...(data instanceof FormData
           ? {}
           : { "Content-Type": "application/json" }),
+        ...(storage && !data ? { "X-Mobile-App": "Cogni" } : {}),
         Authorization: "Bearer " + (session?.token || ""),
       },
       body: data instanceof FormData ? data : JSON.stringify(data),

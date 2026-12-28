@@ -1,3 +1,4 @@
+import {Select} from "./../../components/Fields";
 import { useAccessFields } from "../../components/AccessFields";
 import { Banks } from "../../pages/banks/Banks";
 import { Dialog, Segments } from "../../components/Controls";
@@ -140,19 +141,19 @@ export function Builder({
             />
             <label>
               Assessment type
-              <select value={type} onChange={(e) => setType(e.target.value)}>
+              <Select value={type} onChange={(e) => setType(e.target.value)}>
                 <option>Quiz</option>
                 <option>Exam</option>
-              </select>
+              </Select>
             </label>
             <label>
               Term
-              <select value={term} onChange={(e) => setTerm(e.target.value)}>
+              <Select value={term} onChange={(e) => setTerm(e.target.value)}>
                 <option value="">Unspecified</option>
                 {terms.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
-              </select>
+              </Select>
             </label>
           </>
         )}

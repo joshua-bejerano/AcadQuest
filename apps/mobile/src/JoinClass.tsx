@@ -48,7 +48,7 @@ export function JoinClass({ done }: { done: () => void }) {
     if (!code) {
       setInvitation(undefined);
       setInvitationError(
-        "That QR code is not a valid AcadQuest classroom invitation.",
+        "That QR code is not a valid Cogni classroom invitation.",
       );
       return;
     }

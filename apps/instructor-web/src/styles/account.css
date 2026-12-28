@@ -1,0 +1,45 @@
+.welcome,.publicInfo{display:flex;flex-direction:column;min-height:100dvh}
+.publicBar{padding:20px var(--pad);border-bottom:var(--rule)}
+.entry{flex:1;display:grid;place-items:center;padding:clamp(32px,7vh,84px) var(--pad)}
+.entry.verification{min-height:100dvh}
+.entry article{width:min(100%,536px);background:var(--paper);border:var(--rule);border-radius:26px;padding:0 32px 32px;box-shadow:var(--float)}
+.authLabel{text-align:center;display:flex;align-items:center;justify-content:center;height:66px;border-bottom:var(--rule);margin:0 -32px 28px;font-weight:700}
+.entry h1{font-size:24px;margin-bottom:8px}
+.entry p{color:var(--muted);margin-bottom:20px}
+.entry form,.verificationBody{gap:14px}
+.verificationBody{display:grid}
+.entry .authField label{display:flex;align-items:center;border:var(--edge);padding-inline:16px;gap:12px;border-radius:12px}
+.entry .authField label:focus-within{outline:2px solid var(--ink);outline-offset:-2px}
+.entry .authField label:has([aria-invalid=true]){border-color:var(--danger)}
+.entry .authField input{border:0;background:none;flex:1;padding:0;min-height:56px}
+.entry .authField button{padding:8px;background:none}
+.entry form>.link{justify-self:start}
+.entry .primary{min-height:50px}
+.profileFields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.profileFields :is(strong,small){grid-column:1/-1}
+@media(max-width:760px){.entry article{padding:0;border:none;box-shadow:none;background:none}.authLabel{margin-inline:0}.profileFields{grid-template-columns:1fr}.entry{align-items:start;padding-block:16px 40px}.welcome .siteFooter{display:none}}
+.settingsLayout{display:grid;grid-template-columns:minmax(252px,28%) minmax(0,1fr);gap:clamp(32px,8vw,140px);min-height:calc(100dvh - 200px)}
+.settingsLayout nav{padding-right:28px;border-right:var(--rule)}
+.settingsLayout h1,.settingsContent>h2{font-size:26px;margin:16px 0 30px}
+.settingsLayout nav button{height:56px;padding:12px;gap:16px;justify-content:start;text-align:left;border-radius:12px;width:100%;background:none;font-weight:500}
+.settingsLayout nav button > :last-child{margin-left:auto;display:none}
+.settingsLayout nav button:is([aria-current],:hover){background:var(--surface);font-weight:600}
+.settingsContent{max-width:695px}
+.settingsContent h3{margin:24px 0 16px}
+.settingsContent>a,.settingsContent>.settingsAccount,.setting form{margin-top:20px;display:grid}
+.setting{padding:23px 0;border-bottom:var(--rule);font-size:16px}
+.setting .spread>div{flex:1}.setting small{margin-top:4px;font-size:14px}
+.setting .link{font-size:14px}
+.setting .avatar{width:86px;font-size:30px}
+.photoPick{position:relative;overflow:hidden}.photoPick input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.photoPick:focus-within{outline:2px solid var(--primary)}
+.switch{background:var(--muted);width:48px;min-height:30px;padding:3px;justify-content:start}
+.switch:before{content:"";width:24px;height:24px;background:var(--canvas);border-radius:50%;transition:transform .18s}
+.switch[aria-checked=true]{background:var(--ink)}
+.switch[aria-checked=true]:before{transform:translateX(18px)}
+.returnSettings{display:none}
+@media(max-width:760px){
+.settingsLayout{display:block}
+.settingsLayout nav{padding:0;border:none}
+.settingsLayout nav button > :last-child,.returnSettings{display:flex}
+.settingsLayout[data-menu=true] .settingsContent,.settingsLayout[data-menu=false] nav{display:none}
+}

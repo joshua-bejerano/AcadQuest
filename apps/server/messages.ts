@@ -18,7 +18,7 @@ import {
   activeAccount,
 } from "./community.ts";
 import { check, Invalid } from "./domain.ts";
-import { sendPush } from "./push.ts";
+import { queuePush } from "./push.ts";
 
 type Thread = {
   _id: string;
@@ -108,7 +108,7 @@ async function participant(
   );
   const peer = await members().findOne(
     { id, ...activeAccount, blocked: { $ne: viewer.id } },
-    { projection: { ...peerFields, pushTokens: 1 }, session },
+    { projection: peerFields, session },
   );
   check(peer, "Conversation unavailable.");
   return peer;
@@ -210,6 +210,12 @@ async function send(viewer: Member, id: string, body: unknown) {
           { session },
         );
       await messages().insertOne({ ...message, thread }, { session });
+      if (peer.privacy?.messageNotifications !== false)
+        await queuePush(
+          [id],
+          { kind: "message", sender: viewer.id, sequence: message.sequence },
+          session,
+        );
       return { message, peer };
     });
   const { message, peer } = await write().catch((error) => {
@@ -221,18 +227,6 @@ async function send(viewer: Member, id: string, body: unknown) {
   if (peer) {
     notify(id);
     notify(viewer.id);
-    if (peer.privacy?.messageNotifications !== false)
-      void sendPush(
-        (peer.pushTokens ?? []).map((to) => ({
-          to,
-          title: peer.privacy?.previews ? viewer.name : "New message",
-          body: peer.privacy?.previews
-            ? message.text.slice(0, 160)
-            : "Open AcadQuest to read your message.",
-          sound: "default",
-          data: { url: "/conversation?id=" + viewer.id },
-        })),
-      );
   }
   return message;
 }
@@ -253,8 +247,7 @@ export function attach(
         null,
         !origin ||
           origins.has(origin) ||
-          origin === "https://" + req.headers.host ||
-          origin === "http://" + req.headers.host,
+          (process.env.NODE_ENV!=="production" && origin === "http://" + req.headers.host),
       );
     },
   }));
@@ -552,6 +545,7 @@ export async function messaging(api: Router) {
         },
         { session },
       );
+      await queuePush([viewer.id], { kind: "badge" }, session);
       return true;
     });
     if (changed) {
