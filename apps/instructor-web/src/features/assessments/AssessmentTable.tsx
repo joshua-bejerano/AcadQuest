@@ -1,3 +1,4 @@
+import {TableFrame,Pagination} from "../../components/DataTable";
 import {
   VisibilityControls,
   VisibilityStatus,
@@ -12,10 +13,10 @@ import React, { useState } from "react";
 import {
   ClipboardCheck,
   FileText,
-  ChevronRight,
+
   Clock,
   CircleCheck,
-  ChevronLeft,
+
 } from "lucide-react";
 import type { Room } from "../../../../../packages/shared";
 import { href, param } from "../../routes/routes";
@@ -112,8 +113,7 @@ export function AssessmentTable({
       </div>
       {status !== "Draft" && (
         <>
-          <div className="table exams" tabIndex={0}>
-            <table>
+          <TableFrame label="assessments" className="exams">
               <thead>
                 <tr>
                   {["Title", "Class", "Closes", "Status", "Actions"].map(
@@ -234,33 +234,13 @@ export function AssessmentTable({
                   </React.Fragment>
                 ))}
               </tbody>
-            </table>
-            {!rows.length && (
-              <div className="empty">No matching assessments</div>
-            )}
-          </div>
+            </TableFrame> {!rows.length && <div className="empty">No matching assessments</div>}
           <div className="spread">
             <small>
               Showing {rows.length ? start + 1 : 0}–
               {Math.min(rows.length, start + 5)} of {rows.length} assessments
             </small>
-            <div className="inline">
-              <button
-                aria-label="Previous"
-                disabled={!start}
-                onClick={() => turn(start / 5 - 1)}
-              >
-                <ChevronLeft />
-              </button>
-              {start / 5 + 1} / {pages}
-              <button
-                aria-label="Next"
-                disabled={start + 5 >= rows.length}
-                onClick={() => turn(start / 5 + 1)}
-              >
-                <ChevronRight />
-              </button>
-            </div>
+            <Pagination page={start/5} pages={pages} move={turn} label="assessments"/>
           </div>
         </>
       )}

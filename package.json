@@ -26,11 +26,12 @@
     "jszip": "^3.10.2"
   },
   "scripts": {
+    "dev:tunnel": "npm run dev:tunnel -w apps/mobile",
     "build": "npm run build -w apps/server && npm run build -w apps/instructor-web",
     "start": "node apps/server/dist/apps/server/main.js",
     "services": "node scripts/services.mjs",
     "test:services":"node scripts/services.test.mjs",
-    "test": "node --import tsx scripts/faculty.test.ts && node --import tsx scripts/test.ts && node --import tsx scripts/origin.test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts && node --import tsx scripts/account-deletion.test.ts && node --import tsx scripts/search-seo.test.ts && node --import tsx scripts/community.test.ts && node --import tsx scripts/links.test.ts && node --import tsx --test apps/mobile/tests/mobile.test.mjs",
+    "test": "node --import tsx scripts/faculty.test.ts && node --import tsx scripts/test.ts && node --import tsx scripts/origin.test.ts && node --import tsx scripts/teaching.test.ts && node --import tsx scripts/mobile-url.test.ts && node --import tsx scripts/session.test.ts && node --import tsx scripts/enhancements.test.ts && node --import tsx scripts/theme.test.ts && node --import tsx scripts/account-deletion.test.ts && node --import tsx scripts/search-seo.test.ts && node --import tsx scripts/community.test.ts && node --import tsx scripts/otp.test.ts && node --import tsx scripts/links.test.ts && node --import tsx --test apps/mobile/tests/mobile.test.mjs",
     "check": "tsc && tsc -p apps/mobile --noEmit",
     "web": "npm run dev -w apps/instructor-web",
     "mobile": "npm start -w apps/mobile",

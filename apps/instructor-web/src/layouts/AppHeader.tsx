@@ -15,7 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 import {
-  groups,
+  adminGroups, groups,
   studentGroups,
   type Group,
 } from "../../../../packages/shared/navigation";
@@ -28,7 +28,7 @@ import { href } from "../routes/routes";
 import { useInbox } from "../pages/Inbox";
 
 export function AppHeader({
-  student = false,
+  admin=false,student = false,
   user,
   parent,
   rooms,
@@ -43,7 +43,7 @@ export function AppHeader({
   pending,
   nested = false,
 }: {
-  student?: boolean;
+  admin?:boolean; student?: boolean;
   user: string;
   parent: string;
   rooms: Room[];
@@ -66,18 +66,19 @@ export function AppHeader({
   const dashboard =
     parent === "Dashboard" && !location.search.includes("view=alerts");
   const home = student ? "/student/dashboard" : "/dashboard";
-  const lists = student ? studentGroups : groups;
+  const lists = student ? studentGroups : admin ? adminGroups : groups;
   const current = parent === "Student dashboard" ? "Dashboard" : parent;
   const active =
     (Object.keys(lists) as Group[]).find((k) =>
       lists[k].some((label) => label === current),
     ) || current;
-  const wide = !compact && !scrolled && (dashboard || current === "Search");
+  const desktop=useViewport("wide");
+  const wide = !compact && (desktop || (!scrolled && (dashboard || current === "Search")));
   const link = (name: string) => {
     const type = name === "Exams" ? "Exam" : name === "Quizzes" ? "Quiz" : "";
     const section = type || name.startsWith("All ") ? "Assessments" : name;
     const id =
-      student || ["Classes", "Analytics", "Question Banks"].includes(section)
+      student || ["Classes", "Analytics", "Question Banks", "Instructors"].includes(section)
         ? undefined
         : room;
     return href(section, id) + (type ? (id ? "&" : "?") + "type=" + type : "");
@@ -93,7 +94,7 @@ export function AppHeader({
   },[]);
   useEffect(() => {
     const onScroll = () =>
-      scroll((prev) => (prev ? scrollY > 28 : scrollY > 128));
+      scroll((prev) => (prev ? scrollY > 8 : scrollY > 112));
     const outside = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) {
         show(undefined);
@@ -168,6 +169,7 @@ export function AppHeader({
   const accountLinks = (
     <>
       {account}
+
       <a href="/profile">
         <UserRound />
         My profile
@@ -242,7 +244,8 @@ export function AppHeader({
         (wide && !minimal ? " wide" : "") +
         (!compact && (dashboard || current === "Search") ? " canExpand" : "") +
         (search ? " searching" : "") +
-        (scrolled ? " scrolled" : "")
+        (scrolled ? " scrolled" : "") +
+        (desktop&&!minimal&&!compact?" responsiveNav":"")
       }
       onBlur={(e) => {
         if (
@@ -270,7 +273,7 @@ export function AppHeader({
         {!minimal && (
           <nav
             aria-label={student ? "Student pages" : "Instructor pages"}
-            className="topTabs"
+            className="topTabs" inert={desktop&&scrolled&&!compact}
           >
             {tabs}
           </nav>

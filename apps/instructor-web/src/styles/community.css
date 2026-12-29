@@ -61,8 +61,11 @@
 @media(max-width:760px){
 .person{display:flex;flex-direction:column;align-items:stretch;margin:0;gap:24px}.identity{position:static}.portrait .avatar{width:132px;font-size:46px}
 .portal[data-page=Messages] .appHeader{display:none}
-.inbox,.inbox[data-details=true]{display:block;height:calc(100dvh - env(safe-area-inset-top));padding-bottom:env(safe-area-inset-bottom)}
-.inbox>section{height:100%;padding:20px}
+.inbox,.inbox[data-details=true]{display:block;height:calc(var(--visible-height,100dvh) - env(safe-area-inset-top));padding-bottom:env(safe-area-inset-bottom)}
+.inbox>section{height:100%;padding:16px}
+.conversations>.spread{position:sticky;top:-16px;z-index:2;background:var(--canvas);padding-block:10px;gap:2px;flex-wrap:nowrap}
+.conversations>.spread .inline{gap:4px}
+.conversations h1{font-size:21px}
 .inbox[data-open=true] .conversations,.inbox[data-open=false]>.empty{display:none}
 .threadTitle{padding:8px 14px;gap:10px}.threadTitle a.round{display:flex}
 .inbox .thread{border:none}
@@ -91,4 +94,15 @@
 .identity .stats>div+div{border-left:none;border-top:var(--rule);padding-top:7px}
 .identity .stats small{display:block}
 .identity>:nth-child(n+5){grid-column:1/-1}
+}
+
+.inbox .routeBack {width:44px;height:44px;flex:0 0 44px;align-items:center;justify-content:center;padding:0}
+.inbox .routeBack svg {width:22px;height:22px;display:block}
+.threadTitle>a:not(.routeBack) {min-width:0}
+@media(max-width:760px){
+ .inbox .routeBack{display:inline-flex}
+ .inbox .conversations>.spread,.inbox .conversations>.spread>.inline{align-items:center;flex-wrap:nowrap}
+ .inbox .conversations>.spread>.inline:last-child{flex:none}
+ .conversations h1{margin:0;line-height:1.2;white-space:nowrap}
+ .inbox .threadTitle,.inbox .conversations{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
 }

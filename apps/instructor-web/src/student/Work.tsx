@@ -244,6 +244,7 @@ export function Attempt({
   busy,
   run,
 }: Omit<Props, "now"> & { quiz: Quiz }) {
+  const [draft,write]=useState<string>();
   const [step, move] = useState(0),
     [now, tick] = useState(Date.now);
   const a = room.attempts.find((x) => x.quiz === q.id);
@@ -262,6 +263,7 @@ export function Attempt({
           {q.type || "Quiz"} · {q.questionCount} questions
         </h2>
         <p>{windowLabel(q, now)}</p>
+
         <p>Passing threshold · {q.pass}%</p>
         <p>The timer continues if you leave this page.</p>
         <div className="checkout"><button
@@ -285,6 +287,7 @@ export function Attempt({
             : "Below passing score"}
         </strong>
         <p>Passing threshold · {q.pass}%</p>
+        {a.review?.map((x,i)=><details key={i}><summary>{x.prompt} · {x.correct?"Correct":"Incorrect"}</summary><p>Your answer · {x.response||"Unanswered"}</p><p>Accepted · {x.expected}</p></details>)}
         {room.ledger.some((e) => e.ref === q.id && e.amount > 0) && (
           <p>1 merit point earned</p>
         )}
@@ -306,6 +309,8 @@ export function Attempt({
         </button>
       </section>
     );
+  const value=draft??String(a.answers[i]??"");
+  const unsaved=question.kind&&value!==String(a.answers[i]??"");
   const answered = Object.keys(a.answers).length,
     total = a.order.length;
   return (
@@ -321,6 +326,9 @@ export function Attempt({
         </div>
         <progress max={total} value={step + 1} aria-label="Question progress" />
         <h2 className="studyText">{question.prompt}</h2>
+        {question.kind&&<div className="stack"><label>Your answer<input maxLength={500} value={value} disabled={busy} onChange={e=>write(e.target.value)}/></label>
+          <button type="button" disabled={busy||!value.trim()||!unsaved} onClick={()=>{write(value.trim());void act("answer",{question:i,answer:value.trim(),version:a.version})}}>Save answer</button>
+          {unsaved&&<button type="button" disabled={busy} onClick={()=>write(undefined)}>Discard edit</button>}</div>}
         {a.choices[i].map((j, k) => (
           <button
             key={j}
@@ -335,21 +343,21 @@ export function Attempt({
           </button>
         ))}
         <div className="spread">
-          <button disabled={!step || busy} onClick={() => move(step - 1)}>
+          <button disabled={!step || busy || !!unsaved} onClick={() => {write(undefined);move(step - 1)}}>
             Previous
           </button>
           {step + 1 < total ? (
             <button
               className="primary"
-              disabled={busy}
-              onClick={() => move(step + 1)}
+              disabled={busy||!!unsaved}
+              onClick={() => {write(undefined);move(step + 1)}}
             >
               Next
             </button>
           ) : (
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy||!!unsaved}
               onClick={async () => {
                 if (
                   await confirmTask("submit",
@@ -377,7 +385,7 @@ export function Attempt({
           {a.order.map((index, n) => (
             <button
               key={index}
-              disabled={busy}
+              disabled={busy||!!unsaved}
               aria-label={
                 "Question " +
                 (n + 1) +
@@ -385,7 +393,7 @@ export function Attempt({
               }
               data-saved={a.answers[index] !== undefined}
               aria-current={step === n ? "step" : undefined}
-              onClick={() => move(n)}
+              onClick={() => {write(undefined);move(n)}}
             >
               {n + 1}
             </button>

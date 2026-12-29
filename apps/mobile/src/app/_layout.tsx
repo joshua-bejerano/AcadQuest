@@ -28,11 +28,13 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 const nativeIOS =
   Platform.OS === "ios" && Constants.executionEnvironment !== "storeClient";
 
+const formRoute = {presentation:"transparentModal", animation:"none", gestureEnabled:false,contentStyle:{backgroundColor:"transparent"}} as const;
+
 function Navigation({ fontsReady }: { fontsReady: boolean }) {
   const {
     authenticated,
     account,
-    teacher,
+    teacher,admin,
     switchMarket,
     loading,
     appearanceReady,
@@ -149,7 +151,7 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
                   name="lesson"
                   options={{ gestureEnabled: true }}
                 />
-                <Stack.Screen name="join-a-class" />
+                <Stack.Screen name="join-a-class" options={formRoute} />
                 <Stack.Screen
                   name="activities"
                   options={{ gestureEnabled: true }}
@@ -185,6 +187,9 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
                 <Stack.Screen name="teaching-class" />
                 <Stack.Screen name="teaching-lesson" />
               </Stack.Protected>
+              <Stack.Protected redirectTo={entry} guard={authenticated && teacher && !!admin}>
+                <Stack.Screen name="instructors" />
+              </Stack.Protected>
               <Stack.Protected redirectTo={entry} guard={authenticated}>
                 <Stack.Screen name="about" options={{ gestureEnabled: true }} />
                 <Stack.Screen
@@ -210,11 +215,11 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
                 />
                 <Stack.Screen
                   name="edit-profile"
-                  options={{ gestureEnabled: true }}
+                  options={formRoute}
                 />
                 <Stack.Screen
                   name="profile-photo"
-                  options={{ gestureEnabled: true }}
+                  options={formRoute}
                 />
               </Stack.Protected>
               <Stack.Screen name="confirm-link" />

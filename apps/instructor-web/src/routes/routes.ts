@@ -29,6 +29,7 @@ export const routes = {
   Activities: "/activities",
   Submissions: "/activities/:id/submissions",
   Students: "/students",
+  Instructors: "/instructors",
   Attendance: "/attendance",
   Grades: "/grades",
   Rewards: "/rewards",

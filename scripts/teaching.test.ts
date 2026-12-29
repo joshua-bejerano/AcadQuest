@@ -55,8 +55,7 @@ try {
   const studentName =
     "Sam María Esperanza Isabel Concepción de los Reyes Santos Muñoz";
   mail.fail(true);
-  assert((await s.call("register",{...details,name:studentName})).pending);
-  await new Promise(resolve=>setTimeout(resolve,50));
+  await assert.rejects(s.call("register",{...details,name:studentName}),/send the verification email/);
   assert.equal(
     await mongoose.connection
       .db!.collection("users")
@@ -102,8 +101,7 @@ try {
   );
   assert.equal((await verify(firstToken)).status, "expired");
   mail.fail(true);
-  assert.equal((await resend()).retryAfter,60);
-  await new Promise(resolve=>setTimeout(resolve,50));
+  await assert.rejects(resend(),/send the verification email/);
   assert.equal(
     (await users.findOne({ email: details.email }))?.verification.hash,
     pending.verification.hash,
@@ -319,6 +317,30 @@ try {
   const quick = { id: (await getRoom()).quizzes[1].id };
   await s.call(path + "start", quick);
   await s.call(path + "submit", { ...quick, version: 0 });
+  const identification={kind:"identification",prompt:"Capital of Japan",choices:[],key:-1,tie:true,accepted:["Tokyo","Tokyo City"]};
+  const exam={title:"Identification",type:"Exam",seconds:60,pass:80,minutes:10,questions:[identification]};
+  await assert.rejects(t.call(path+"quiz",{...exam,questions:[{...identification,accepted:["Tokyo"," tokyo "]}]}));
+  await t.call(path+"quiz",exam);
+  const examId=(await getRoom()).quizzes.at(-1)!.id;
+  await s.call(path+"start",{id:examId});
+  const active=(await s.rooms())[0].quizzes.find(x=>x.id===examId)!;
+  assert(!JSON.stringify(active).includes("Tokyo"));
+  await assert.rejects(s.call(path+"answer",{id:examId,question:0,choice:0,version:0}));
+  await s.call(path+"answer",{id:examId,question:0,answer:"  ToKYo   CITY ",version:0});
+  await s.call(path+"submit",{id:examId,version:1});
+  const result=async()=>(await s.rooms())[0].attempts.find(x=>x.quiz===examId)!;
+  const scored=await result();
+  assert.equal(scored.score,1);assert.equal(scored.tie,1);assert(!scored.review);
+  const mark={id:examId,question:0,student:scored.student,version:1,correct:false};
+  await assert.rejects(s.call(path+"markAnswer",mark));
+  await t.call(path+"markAnswer",mark);
+  assert.equal((await result()).score,0);
+  await assert.rejects(t.call(path+"markAnswer",mark));
+  await t.call(path+"close",{id:examId});
+  assert.equal((await result()).review?.[0].correct,false);
+  await t.call(path+"finalize",{id:examId});
+  await assert.rejects(t.call(path+"markAnswer",{...mark,version:2,correct:true}));
+  await t.call(path+"deleteExam",{id:examId});
   await t.call(path + "activity", {
     title: "Probability journal",
     due: Date.now() - 1000,

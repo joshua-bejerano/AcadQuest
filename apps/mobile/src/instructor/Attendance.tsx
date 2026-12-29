@@ -14,7 +14,7 @@ import {
   FileSpreadsheet,
   FileText,
 } from "lucide-react-native";
-import {DatePicker,ClockPicker} from "../DatePicker";
+import { DatePicker, ClockPicker } from "../DatePicker";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -34,7 +34,7 @@ import { sizes } from "../../../../packages/shared/design";
 import { academicZone } from "../../../../packages/shared/access";
 import { api } from "../session";
 import { RequestState } from "./RecordSheet";
-import { Sheet, useDialog, usePrompt } from "../Sheet";
+import { FormSheet, Sheet, useDialog, usePrompt } from "../Sheet";
 import { Button, Card, Options, Summary } from "../controls";
 import { Text } from "../../Type";
 import { palette as c, Row, s } from "../../ui";
@@ -129,6 +129,7 @@ export function Attendance({
 }) {
   const notify = useDialog();
   const roll = useAttendance(room, target);
+  const [marking, markingOpen] = useState(false);
   const [schedule, manage] = useState(false);
   const [confirmRemoval, prompt] = usePrompt();
   const { error: requestError } = useContext(RequestState);
@@ -257,9 +258,18 @@ export function Attendance({
       values={roll.records ? roll.totals : roll.counts}
     />
   );
-  const [clock,setClock]=useState<{label:string;time:string}>();
-  function timeField(label:string,value:string){
-   return <Pressable accessibilityRole="button" onPress={()=>setClock({label,time:value||"09:00"})} style={[s.input,s.fill]}><Text style={s.note}>{label}</Text><Text style={s.body}>{value||"Choose time"}</Text></Pressable>
+  const [clock, setClock] = useState<{ label: string; time: string }>();
+  function timeField(label: string, value: string) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setClock({ label, time: value || "09:00" })}
+        style={[s.input, s.fill]}
+      >
+        <Text style={s.note}>{label}</Text>
+        <Text style={s.body}>{value || "Choose time"}</Text>
+      </Pressable>
+    );
   }
   const scheduleForm = (
     <>
@@ -279,19 +289,36 @@ export function Attendance({
       {roll.slots.length < 14 && (
         <>
           <Options items={weekdays} value={day} set={setDay} />
-          <View style={s.row}>{timeField("Starts",start)}{timeField("Ends",end)}</View>
-          {clock&&<Sheet title={clock.label} close={()=>setClock(undefined)}><ClockPicker value={clock.time} set={time=>setClock({...clock,time})}/><Button primary label="Apply" onPress={()=>{(clock.label==="Starts"?setStart:setEnd)(clock.time);setClock(undefined)}}/></Sheet>}
+          <View style={s.row}>
+            {timeField("Starts", start)}
+            {timeField("Ends", end)}
+          </View>
+          {clock && (
+            <FormSheet
+              footer={
+                <Button
+                  primary
+                  label="Apply"
+                  onPress={() => {
+                    (clock.label === "Starts" ? setStart : setEnd)(clock.time);
+                    setClock(undefined);
+                  }}
+                />
+              }
+              title={clock.label}
+              close={() => setClock(undefined)}
+            >
+              <ClockPicker
+                value={clock.time}
+                set={(time) => setClock({ ...clock, time })}
+              />
+            </FormSheet>
+          )}
           {!!error && (
             <Text accessibilityRole="alert" style={{ color: c.danger }}>
               {error}
             </Text>
           )}
-          <Button
-            label="Add class time"
-            primary
-            disabled={busy}
-            onPress={addSlot}
-          />
         </>
       )}
     </>
@@ -461,12 +488,30 @@ export function Attendance({
       ) : (
         <>
           {schedule && (
-            <Sheet
+            <FormSheet
+              dirty={
+                day !== weekdays[weekdayOf(roll.date)] ||
+                start !== "09:00" ||
+                end !== "10:00"
+              }
+              footer={
+                roll.slots.length < 14 && (
+                  <Button
+                    label="Add class time"
+                    primary
+                    disabled={busy}
+                    onPress={addSlot}
+                  />
+                )
+              }
               title="Weekly schedule"
               busy={busy}
               prompt={prompt}
               close={() => {
                 manage(false);
+                setDay(weekdays[weekdayOf(roll.date)]);
+                setStart("09:00");
+                setEnd("10:00");
                 warn("");
               }}
             >
@@ -476,21 +521,18 @@ export function Attendance({
                 </Text>
               )}
               {scheduleForm}
-            </Sheet>
+            </FormSheet>
           )}
           {!roll.slots.length && !roll.saved && !roll.dirty && !schedule && (
-            <Card title="Weekly schedule">{scheduleForm}</Card>
+            <Button
+              label="Set weekly schedule"
+              primary
+              onPress={() => manage(true)}
+            />
           )}
           {(!!roll.slots.length || roll.saved || roll.dirty) && (
             <>
-              {roll.reviewing ? (
-                <>
-                  <Text style={s.heading}>Review attendance</Text>
-                  <Text style={s.note}>
-                    {roll.date} · {roll.slot && slotTime(roll.slot)}
-                  </Text>
-                </>
-              ) : (
+              {!roll.reviewing && (
                 <>
                   <View>
                     <Row
@@ -536,7 +578,14 @@ export function Attendance({
                       ))}
                     </Sheet>
                   )}
-                  {picker==="Calendar"&&<DatePicker title="Class date" value={dateValue(calendar)} close={()=>pick("")} apply={changeDate}/>}
+                  {picker === "Calendar" && (
+                    <DatePicker
+                      title="Class date"
+                      value={dateValue(calendar)}
+                      close={() => pick("")}
+                      apply={changeDate}
+                    />
+                  )}
                 </>
               )}
               {!roll.slot && (
@@ -547,138 +596,172 @@ export function Attendance({
               {roll.slot &&
                 (roll.students.length ? (
                   <>
-                    {summary}
-                    <View
-                      style={[
-                        s.row,
-                        { flexWrap: "wrap", justifyContent: "space-between" },
-                      ]}
-                    >
-                      <Text accessibilityRole="header" style={s.heading}>
-                        {roll.students.length}{" "}
-                        {roll.students.length === 1 ? "student" : "students"}
-                      </Text>
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={[
-                          s.note,
-                          roll.saved && !roll.dirty && { color: c.positive },
-                        ]}
+                    <Button
+                      label={roll.saved ? "Edit attendance" : "Mark attendance"}
+                      primary
+                      onPress={() => markingOpen(true)}
+                    />
+                    {marking && (
+                      <FormSheet
+                        busy={busy}
+                        dirty={roll.dirty}
+                        title={
+                          roll.reviewing
+                            ? "Review attendance"
+                            : "Mark attendance"
+                        }
+                        close={() => {
+                          roll.reset();
+                          markingOpen(false);
+                        }}
+                        step={roll.reviewing ? "review" : "mark"}
+                        footer={
+                          roll.reviewing ? (
+                            <Button
+                              label={
+                                roll.saved
+                                  ? "Update attendance"
+                                  : "Save attendance"
+                              }
+                              disabled={!roll.payload || busy}
+                              primary
+                              onPress={() => {
+                                if (roll.payload) {
+                                  act("saveAttendance", roll.payload, () => {
+                                    roll.reset();
+                                    markingOpen(false);
+                                    toTop();
+                                  });
+                                }
+                              }}
+                            />
+                          ) : (
+                            <Button
+                              label="Review attendance"
+                              primary
+                              disabled={busy || !roll.canReview}
+                              onPress={() => {
+                                roll.review(true);
+                              }}
+                            />
+                          )
+                        }
                       >
-                        {roll.progress}
-                      </Text>
-                    </View>
-                    {roll.stale && (
-                      <Text
-                        accessibilityRole="alert"
-                        style={{ color: c.danger }}
-                      >
-                        This session changed. Check your marks, then discard
-                        this draft to load the latest version.
-                      </Text>
-                    )}
-                    {!roll.reviewing && (
-                      <>
-                        <Text style={s.label}>
-                          {roll.remaining
-                            ? "Mark unmarked students"
-                            : "Mark everyone"}
+                        {!!requestError && (
+                          <Text
+                            accessibilityRole="alert"
+                            style={{ color: c.danger }}
+                          >
+                            {requestError}
+                          </Text>
+                        )}
+                        <Text style={s.note}>
+                          {roll.date} · {slotTime(roll.slot)}
                         </Text>
-                        <Choices
-                          {...choiceProps}
-                          name="Bulk marking"
-                          choose={bulk}
-                        />
-                      </>
-                    )}
-                    {roll.students.map((id) => {
-                      const name = roll.names.get(id) || "Former student";
-                      const status = roll.values[id];
-                      const Icon = icon[status];
-                      return (
+                        {roll.reviewing && (
+                          <Button
+                            label="Edit marks"
+                            onPress={() => roll.review(false)}
+                          />
+                        )}
+                        {summary}
                         <View
-                          key={id}
                           style={[
-                            roll.reviewing && s.row,
+                            s.row,
                             {
-                              borderTopWidth: 1,
-                              borderColor: c.line,
-                              paddingTop: 12,
-                              gap: 8,
+                              flexWrap: "wrap",
+                              justifyContent: "space-between",
                             },
                           ]}
                         >
-                          <View style={[s.row, roll.reviewing && s.fill]}>
-                            <Avatar
-                              name={name}
-                              photo={
-                                room.members.find((m) => m.id === id)?.photo
-                              }
-                              size={36}
-                            />
-                            <Text style={s.label}>{name}</Text>
-                          </View>
-                          {roll.reviewing ? (
-                            <View style={[s.row, { gap: 6 }]}>
-                              <Icon size={16} color={c[tone[status]]} />
-                              <Text
-                                style={[s.note, { color: c[tone[status]] }]}
-                              >
-                                {status}
-                              </Text>
-                            </View>
-                          ) : (
+                          <Text accessibilityRole="header" style={s.heading}>
+                            {roll.students.length}{" "}
+                            {roll.students.length === 1
+                              ? "student"
+                              : "students"}
+                          </Text>
+                          <Text
+                            accessibilityLiveRegion="polite"
+                            style={[
+                              s.note,
+                              roll.saved &&
+                                !roll.dirty && { color: c.positive },
+                            ]}
+                          >
+                            {roll.progress}
+                          </Text>
+                        </View>
+                        {roll.stale && (
+                          <Text
+                            accessibilityRole="alert"
+                            style={{ color: c.danger }}
+                          >
+                            This session changed. Check your marks, then discard
+                            this draft to load the latest version.
+                          </Text>
+                        )}
+                        {!roll.reviewing && (
+                          <>
+                            <Text style={s.label}>
+                              {roll.remaining
+                                ? "Mark unmarked students"
+                                : "Mark everyone"}
+                            </Text>
                             <Choices
                               {...choiceProps}
-                              name={name}
-                              value={roll.values[id]}
-                              choose={(status) => roll.mark(id, status)}
+                              name="Bulk marking"
+                              choose={bulk}
                             />
-                          )}
-                        </View>
-                      );
-                    })}
-                    {roll.reviewing ? (
-                      <>
-                        <Button
-                          label={
-                            roll.saved ? "Update attendance" : "Save attendance"
-                          }
-                          disabled={!roll.payload || busy}
-                          primary
-                          onPress={() => {
-                            if (roll.payload) {
-                              toTop();
-                              act("saveAttendance", roll.payload, roll.reset);
-                            }
-                          }}
-                        />
-                        <Button
-                          label="Edit marks"
-                          disabled={busy}
-                          onPress={() => {
-                            roll.review(false);
-                            toTop();
-                          }}
-                        />
-                      </>
-                    ) : (
-                      <Button
-                        label="Review attendance"
-                        primary
-                        disabled={busy || !roll.canReview}
-                        onPress={() => {
-                          roll.review(true);
-                          toTop();
-                        }}
-                      />
-                    )}
-                    {roll.dirty && (
-                      <Button
-                        label="Discard changes"
-                        disabled={busy}
-                        onPress={() => leave(toTop)}
-                      />
+                          </>
+                        )}
+                        {roll.students.map((id) => {
+                          const name = roll.names.get(id) || "Former student";
+                          const status = roll.values[id];
+                          const Icon = icon[status];
+                          return (
+                            <View
+                              key={id}
+                              style={[
+                                roll.reviewing && s.row,
+                                {
+                                  borderTopWidth: 1,
+                                  borderColor: c.line,
+                                  paddingTop: 12,
+                                  gap: 8,
+                                },
+                              ]}
+                            >
+                              <View style={[s.row, roll.reviewing && s.fill]}>
+                                <Avatar
+                                  name={name}
+                                  photo={
+                                    room.members.find((m) => m.id === id)?.photo
+                                  }
+                                  size={36}
+                                />
+                                <Text style={s.label}>{name}</Text>
+                              </View>
+                              {roll.reviewing ? (
+                                <View style={[s.row, { gap: 6 }]}>
+                                  <Icon size={16} color={c[tone[status]]} />
+                                  <Text
+                                    style={[s.note, { color: c[tone[status]] }]}
+                                  >
+                                    {status}
+                                  </Text>
+                                </View>
+                              ) : (
+                                <Choices
+                                  {...choiceProps}
+                                  name={name}
+                                  value={roll.values[id]}
+                                  choose={(status) => roll.mark(id, status)}
+                                />
+                              )}
+                            </View>
+                          );
+                        })}
+                      </FormSheet>
                     )}
                   </>
                 ) : (

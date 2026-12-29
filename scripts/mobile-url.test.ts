@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {backendOrigin} from "../packages/shared/deployment.ts";
 import { apiUrl } from "../apps/mobile/api-url.ts";
 import { redirectSystemPath } from "../apps/mobile/src/app/+native-intent.ts";
 for (const path of [
@@ -49,9 +50,11 @@ for (const platform of ["ios", "android"]) {
 }
 assert.equal(
   apiUrl(undefined, "127.0.0.1:8081", "android"),
-  "http://10.0.2.2:4000",
+  backendOrigin,
 );
-assert.equal(apiUrl(undefined, undefined, "ios"), "http://127.0.0.1:4000");
+assert.equal(apiUrl(undefined, undefined, "ios"), backendOrigin);
+for(const platform of ["android","ios"])
+  assert.equal(apiUrl("metro","exp://project.exp.direct:80",platform),backendOrigin);
 
 import { downloads } from "../packages/shared/downloads.ts";
 import {

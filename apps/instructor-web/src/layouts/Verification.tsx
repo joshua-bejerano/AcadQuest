@@ -32,7 +32,7 @@ export function PendingVerification({
   return (
     <Panel title="Check your email">
       <p>
-        If eligible, <strong>{state.email}</strong> will receive a{" "}
+        For eligible accounts, check <strong>{state.email}</strong> for a{" "}
         {state.purpose === "verify"
           ? "verification"
           : state.purpose === "login"

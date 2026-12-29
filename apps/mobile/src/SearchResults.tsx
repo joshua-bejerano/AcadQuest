@@ -1,6 +1,6 @@
 import { Loader } from "./Loader";
 import { Action, Segmented } from "./CommunityControls";
-import { Sheet, ReduceMotion } from "./Sheet";
+import { FormSheet, ReduceMotion } from "./Sheet";
 
 import { Category, Clay } from "./Category";
 import React, { useEffect, useMemo, useState } from "react";
@@ -434,7 +434,7 @@ export function SearchResultsScreen() {
         />
       </View>
       {draft !== undefined && (
-        <Sheet
+        <FormSheet
           title="Filters"
           close={() => setDraft(undefined)}
           footer={
@@ -466,7 +466,7 @@ export function SearchResultsScreen() {
           ) : (
             tiles(true)
           )}
-        </Sheet>
+        </FormSheet>
       )}
     </View>
   );

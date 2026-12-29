@@ -83,6 +83,8 @@ export function client(
       throw Error("Could not connect. Check your connection and try again.");
     });
     setAcademicZone(response.headers.get("X-Academic-Zone"));
+    if (path==="auth/otp" && (response.status===401 || response.status===404))
+      throw Error("Email codes are unavailable on this server. Use password sign-in.");
     if (response.status === 401 && retry) {
       if (storage) {
         if (requested !== session && (!session || requested?.id !== session.id))
@@ -136,6 +138,7 @@ export function client(
         "login",
         "refresh",
         "refresh/session",
+        "auth/otp",
         "verification/resend",
         "verify-email",
       ].includes(path)
@@ -151,6 +154,8 @@ export function client(
         throw Error("Too many requests. Please wait a minute and try again.");
       throw Error("The API returned HTTP " + response.status + ". Try again.");
     }
+    if (path==="auth/otp" && (value?.pending!==true || value?.retryAfter!==60))
+      throw Error("The server could not confirm your code request.");
     if (value === null)
       throw Error(
         "The response was interrupted. Refresh to check your changes.",

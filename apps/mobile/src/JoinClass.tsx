@@ -1,3 +1,4 @@
+import { FormSheet } from "./Sheet";
 import { useState, useContext } from "react";
 import { View } from "react-native";
 import { Text } from "../Type";
@@ -8,8 +9,14 @@ import { api, SessionContext } from "./session";
 import { ClassroomScanner } from "./ClassroomScanner";
 import { invitationCode } from "../../../packages/shared/invitation";
 import { Input, Button } from "./controls";
-export function JoinClass({ done }: { done: () => void }) {
-  const { busy, run } = useContext(SessionContext)!;
+export function JoinClass({
+  done,
+  close,
+}: {
+  done: () => void;
+  close: () => void;
+}) {
+  const { busy, run, message } = useContext(SessionContext)!;
   const [code, setCode] = useState("");
   const [invitation, setInvitation] = useState<{
     id: string;
@@ -55,10 +62,53 @@ export function JoinClass({ done }: { done: () => void }) {
     void checkInvitation(code);
   }
   return (
-    <>
+    <FormSheet
+      title="Join a class"
+      busy={checkingInvitation || joining}
+      close={close}
+      dirty={!!code && !invitation}
+      footer={
+        invitation ? (
+          invitation.enrollment === "available" ? (
+            <Button
+              label={joining ? "Requesting…" : "Request enrollment"}
+              primary
+              disabled={joining || busy}
+              onPress={async () => {
+                if (joining || busy) return;
+                setJoining(true);
+                await run(
+                  () => api.call("rooms/" + invitationCode(code) + "/join", {}),
+                  () => {
+                    setInvitation(undefined);
+                    setCode("");
+                    done();
+                  },
+                );
+                setJoining(false);
+              }}
+            />
+          ) : (
+            <Button label="Done" primary onPress={close} />
+          )
+        ) : (
+          <Button
+            primary
+            label={checkingInvitation ? "Checking…" : "Check invitation"}
+            onPress={() => void checkInvitation()}
+            disabled={checkingInvitation || joining || busy}
+          />
+        )
+      }
+    >
+      {!!message && (
+        <Text accessibilityRole="alert" style={{ color: c.danger }}>
+          {message}
+        </Text>
+      )}
       <View style={{ alignItems: "center", gap: 12, paddingVertical: 16 }}>
         <Art name="school" size={86} />
-        <Text style={s.heading}>Join your classroom</Text>
+
         <Text style={[s.note, { textAlign: "center" }]}>
           Enter the invitation code from your instructor or scan the classroom
           QR code.
@@ -75,12 +125,6 @@ export function JoinClass({ done }: { done: () => void }) {
         }}
       />
       <View style={{ gap: 12 }}>
-        <Button
-          primary
-          label={checkingInvitation ? "Checking…" : "Check invitation"}
-          onPress={() => void checkInvitation()}
-          disabled={checkingInvitation || joining || busy}
-        />
         <Button
           label="Scan QR code"
           onPress={() => setScannerOpen(true)}
@@ -123,25 +167,6 @@ export function JoinClass({ done }: { done: () => void }) {
               <Text style={s.note}>
                 Confirm to send an enrollment request to the instructor.
               </Text>
-              <Button
-                label={joining ? "Requesting…" : "Request enrollment"}
-                primary
-                disabled={joining || busy}
-                onPress={async () => {
-                  if (joining || busy) return;
-                  setJoining(true);
-                  await run(
-                    () =>
-                      api.call("rooms/" + invitationCode(code) + "/join", {}),
-                    () => {
-                      setInvitation(undefined);
-                      setCode("");
-                      done();
-                    },
-                  );
-                  setJoining(false);
-                }}
-              />
             </>
           )}
         </View>
@@ -153,6 +178,6 @@ export function JoinClass({ done }: { done: () => void }) {
           scanned={scannedInvitation}
         />
       )}
-    </>
+    </FormSheet>
   );
 }

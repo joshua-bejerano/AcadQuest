@@ -15,17 +15,17 @@ type Account = {
 // Only an operator can designate a successor, and only for a verified request.
 // Shared classes and other students' submissions must survive instructor departure.
 export async function deleteAccount(
-  request: { account: Account; confirmationHash?:string } | { pendingId: string; successorId: string },
+  request: { managedInstructorId: string } | { account: Account; confirmationHash?:string } | { pendingId: string; successorId: string },
 ) {
   const db = mongoose.connection.db!;
   const users = db.collection<Account>("users");
   const rooms = db.collection<{ data: Room; rev: number }>("rooms");
   return mongoose.connection.transaction(async (session) => {
-    const id = "account" in request ? request.account.id : request.pendingId;
+    const id = "managedInstructorId" in request ? request.managedInstructorId : "account" in request ? request.account.id : request.pendingId;
     const target = {
       id,
       admin: { $ne: true },
-      ...("account" in request
+      ...("managedInstructorId" in request ? {teacher:true,deletionRequestedAt:{$exists:false}} : "account" in request
         ? { password: request.account.password, ...(request.confirmationHash&&{"links.delete.hash":request.confirmationHash,"links.delete.expires":{$gt:new Date()},deletionRequestedAt:{$exists:false}}) }
         : { teacher: true, deletionRequestedAt: { $exists: true } }),
     };
@@ -59,6 +59,7 @@ export async function deleteAccount(
       account.teacher &&
       (await rooms.findOne(owned, { session, projection: { _id: 1 } }))
     ) {
+      check(!("managedInstructorId" in request), "Reassign all classes before deleting this instructor.");
       if (!account.deletionRequestedAt)
         await users.updateOne(
           target,

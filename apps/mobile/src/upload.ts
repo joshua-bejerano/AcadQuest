@@ -37,13 +37,15 @@ export async function chooseFile(
     if (result.canceled) return;
     ({ uri, name } = result.assets[0]);
   }
-  const size = new File(uri).size;
+  const file = new File(uri);
+  if (!file.exists || !file.size) throw Error("Choose a readable, non-empty file.");
+  const size = file.size;
   const issue = fileIssue(name, size, accept, mb);
   if (issue) throw Error(issue);
   if (accept === lessonAccept) {
     const invalid = await documentContentsIssue(
       name,
-      await new File(uri).arrayBuffer(),
+      await file.arrayBuffer(),
     );
     if (invalid) throw Error(invalid);
   }

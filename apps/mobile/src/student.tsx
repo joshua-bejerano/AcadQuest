@@ -1,5 +1,6 @@
-import {confirmTask} from "../../../packages/shared/processing";
-import {RewardImage} from "./RewardImage";
+import {DataTable} from "./DataTable";
+import { confirmTask } from "../../../packages/shared/processing";
+import { RewardImage } from "./RewardImage";
 import { ClassSelector } from "./Selection";
 import { QuickPress } from "./QuickActions";
 import { tint } from "./Illustrations";
@@ -8,7 +9,7 @@ import { studentTasks } from "../../../packages/shared/student";
 import { Shortcuts } from "./Shortcuts";
 import { SearchBar } from "./Search";
 
-import { useDialog } from "./Sheet";
+import { FormSheet, useDialog } from "./Sheet";
 import { QuizAttempt } from "./QuizAttempt";
 import { DetailAction, DetailCover } from "./Details";
 import { Thumbnail, SectionHeading, Resume, LessonRail } from "../Discovery";
@@ -59,7 +60,7 @@ import {
   Ticket,
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
-import { View, ScrollView, BackHandler } from "react-native";
+import { View, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, SessionContext } from "./session";
 import { ProfileSettings } from "./ProfileSettings";
@@ -199,14 +200,6 @@ export function StudentScreen({ page }: { page: Screen }) {
     if (page !== x) openTab(paths[x as Screen]);
   }
 
-  useEffect(() => {
-    if (!focused || !unsavedAnswer) return;
-    const handler = BackHandler.addEventListener("hardwareBackPress", () => {
-      back();
-      return true;
-    });
-    return () => handler.remove();
-  }, [focused, unsavedAnswer, busy]);
   useEffect(() => {
     if (!focused) return;
     tick(Date.now());
@@ -541,8 +534,6 @@ export function StudentScreen({ page }: { page: Screen }) {
             )}
           </>
         );
-      case "Join a Class":
-        return <JoinClass done={() => navigate("Classes")} />;
 
       case "Profile":
         return <ProfileSettings />;
@@ -670,13 +661,13 @@ export function StudentScreen({ page }: { page: Screen }) {
       case "My Grades":
         return (
           <>
-            {active.map((room) => (
+            <DataTable label="Classes" rows={active} describe={room=>room.name} render={room=>(
               <GradeLine
                 key={room.id}
                 room={room}
                 open={() => open("Grades", "", room)}
               />
-            ))}
+            )}/>
           </>
         );
       case "Classroom":
@@ -695,11 +686,11 @@ export function StudentScreen({ page }: { page: Screen }) {
         return (
           <>
             {note(r.name)}
-            {heading("Merit leaderboard")}
+
             {note("Total points earned in this class")}
             {!r.leaderboard?.length &&
               note("No points have been recorded yet.")}
-            {r.leaderboard?.map((entry, i) => (
+            {!!r.leaderboard?.length&&<DataTable label="Merit leaderboard" rows={r.leaderboard} describe={entry=>entry.name} render={(entry,i)=>(
               <View
                 key={i}
                 style={[
@@ -720,7 +711,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                 <Text style={[s.label, s.fill]}>{entry.name}</Text>
                 <Text style={s.label}>{entry.earned} pts</Text>
               </View>
-            ))}
+            )}/>}
           </>
         );
       case "Lessons":
@@ -902,11 +893,8 @@ export function StudentScreen({ page }: { page: Screen }) {
                   {t.file && <MaterialLink room={r.id} item={t} run={run} />}
                 </>
               )}
-              {(accessible || w) &&
-                heading(
-                  editing && accessible ? "Edit submission" : "Your submission",
-                )}
-              {w && (!editing || !accessible || w.grade !== undefined) ? (
+              {w && heading("Your submission")}
+              {w && (
                 <>
                   <Text style={s.body}>{w.text}</Text>
                   {w.feedback && (
@@ -932,44 +920,6 @@ export function StudentScreen({ page }: { page: Screen }) {
                       editWork(true);
                     })}
                 </>
-              ) : (
-                accessible && (
-                  <>
-                    <View style={{ gap: 8 }}>
-                      <Input
-                        label="Your answer"
-                        value={fields[item]}
-                        multi
-                        maxLength={5000}
-                        set={(v) => set((old) => ({ ...old, [item]: v }))}
-                      />
-                      {note(
-                        (fields[item]?.length || 0) + " / 5,000 characters",
-                      )}
-                    </View>
-                    <MaterialPicker
-                      error={fileIssue}
-                      warn={warnFile}
-                      existing={w?.fileName || (w?.file ? "PDF" : undefined)}
-                      value={attachment}
-                      change={attach}
-                      progress={progress}
-                      disabled={busy}
-                    />
-                    {w &&
-                      button(
-                        "Cancel",
-                        () => {
-                          set({});
-                          editWork(false);
-                          attach(undefined);
-                          warnFile("");
-                        },
-                        false,
-                        busy,
-                      )}
-                  </>
-                )
               )}
             </>
           )
@@ -1033,7 +983,14 @@ export function StudentScreen({ page }: { page: Screen }) {
             {market === "Available"
               ? group(
                   r.rewards.map((x) => (
-                    <RewardLine product={x.file?<RewardImage file={x.file} size={78}><Art name="gift" size={78}/></RewardImage>:undefined}
+                    <RewardLine
+                      product={
+                        x.file ? (
+                          <RewardImage file={x.file} size={78}>
+                            <Art name="gift" size={78} />
+                          </RewardImage>
+                        ) : undefined
+                      }
                       key={x.id}
                       title={x.title}
                       cost={x.cost}
@@ -1109,12 +1066,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                   )}
             {market === "History" && r.ledger.length > 0 && (
               <>
-                {heading("Merit transactions")}
-                {group(
-                  r.ledger
-                    .slice()
-                    .reverse()
-                    .map((e, i) => (
+                <DataTable label="Merit transactions" rows={r.ledger.slice().reverse()} describe={e=>displayTime(e.time)+" "+e.amount} render={(e,i)=>(
                       <Row
                         key={i}
                         art="coin"
@@ -1126,8 +1078,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                         }
                         detail={displayTime(e.time)}
                       />
-                    )),
-                )}
+                )}/>
               </>
             )}
           </>
@@ -1137,6 +1088,8 @@ export function StudentScreen({ page }: { page: Screen }) {
   const lesson =
     page === "Lesson" ? r?.lessons.find((l) => l.id === item) : undefined;
   const [raised, raise] = useState(false);
+  if (page === "Join a Class")
+    return <JoinClass close={leave} done={() => navigate("Classes")} />;
   if (user && r && accessible && lesson)
     return (
       <LessonDocument
@@ -1205,9 +1158,19 @@ export function StudentScreen({ page }: { page: Screen }) {
           detail={balance.available + " available"}
           label="Request reward"
           disabled={busy || reward.cost > balance.available}
-          onPress={async()=>{
-            if(await confirmTask("request","Request reward?","Request",reward.title+" · "+reward.cost+" merit points"))
-              act("request",item,{},()=>{switchMarket("History");back()})
+          onPress={async () => {
+            if (
+              await confirmTask(
+                "request",
+                "Request reward?",
+                "Request",
+                reward.title + " · " + reward.cost + " merit points",
+              )
+            )
+              act("request", item, {}, () => {
+                switchMarket("History");
+                back();
+              });
           }}
         />
       );
@@ -1232,32 +1195,83 @@ export function StudentScreen({ page }: { page: Screen }) {
     const task = page === "Activity" && r.tasks.find((x) => x.id === item);
     if (task && accessible) {
       const w = task.work[0];
-      if (!w || (editing && w.grade === undefined))
+      if (editing && w?.grade === undefined)
+        return (
+          <FormSheet
+            title={w ? "Edit submission" : "Your submission"}
+            busy={busy}
+            dirty={
+              attachment !== undefined ||
+              (fields[item] || "") !== (w?.text || "")
+            }
+            close={() => {
+              set({});
+              editWork(false);
+              attach(undefined);
+              warnFile("");
+            }}
+            footer={
+              <Button
+                primary
+                label={w ? "Update submission" : "Turn in"}
+                disabled={busy || !!fileIssue || !fields[item]?.trim()}
+                onPress={() =>
+                  run(
+                    () =>
+                      api.call(
+                        "rooms/" + r.id + "/" + (w ? "updateWork" : "turnIn"),
+                        withFile(
+                          { id: item, text: fields[item] },
+                          attachment,
+                          updateProgress,
+                        ),
+                      ),
+                    () => {
+                      set({});
+                      editWork(false);
+                      attach(undefined);
+                      warnFile("");
+                    },
+                  )
+                }
+              />
+            }
+          >
+            <View style={{ gap: 8 }}>
+              <Input
+                label="Your answer"
+                value={fields[item]}
+                multi
+                maxLength={5000}
+                set={(v) => set((old) => ({ ...old, [item]: v }))}
+              />
+              {note((fields[item]?.length || 0) + " / 5,000 characters")}
+            </View>
+            <MaterialPicker
+              error={fileIssue}
+              warn={warnFile}
+              existing={w?.fileName || (w?.file ? "PDF" : undefined)}
+              value={attachment}
+              change={attach}
+              progress={progress}
+              disabled={busy}
+            />
+
+            {!!message && (
+              <Text accessibilityRole="alert" style={{ color: c.danger }}>
+                {message}
+              </Text>
+            )}
+          </FormSheet>
+        );
+      if (!w)
         return (
           <DetailAction
             summary={task.due ? "Due" : "No deadline"}
             detail={task.due ? displayTime(task.due) : r.name}
-            label={w ? "Update submission" : "Turn in"}
-            disabled={busy || !!fileIssue || !fields[item]?.trim()}
-            onPress={() =>
-              run(
-                () =>
-                  api.call(
-                    "rooms/" + r.id + "/" + (w ? "updateWork" : "turnIn"),
-                    withFile(
-                      { id: item, text: fields[item] },
-                      attachment,
-                      updateProgress,
-                    ),
-                  ),
-                () => {
-                  set({});
-                  editWork(false);
-                  attach(undefined);
-                  warnFile("");
-                },
-              )
-            }
+            label="Write submission"
+            disabled={busy}
+            onPress={() => editWork(true)}
           />
         );
     }

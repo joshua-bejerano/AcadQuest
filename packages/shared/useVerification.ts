@@ -63,7 +63,7 @@ export function useVerification(api: ReturnType<typeof client>) {
           ? await api.call("verification/resend", { email }, false)
           : await api.call("auth/request", { email, purpose }, false);
       wait(result.retryAfter);
-      setNotice("If your account is eligible, a new link is on its way.");
+      setNotice("Check your inbox for the latest link if your account is eligible.");
     } catch (error) {
       if (error instanceof VerificationRequired) wait(error.retryAfter);
       setNotice((error as Error).message);

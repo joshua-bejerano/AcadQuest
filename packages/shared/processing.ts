@@ -103,6 +103,7 @@ function taskFor(path: string, data: object): Task | undefined {
     return "purpose" in data && data.purpose === "verify" ? "verify" : "login";
   if (
     [
+      "auth/otp",
       "auth/request",
       "verification/resend",
       "password",

@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useCallback, useContext, useState } from "react";
 import { FlatList, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, SquarePen, X } from "lucide-react-native";
@@ -8,6 +8,7 @@ import { QuickPress } from "../QuickActions";
 import { Directory, openConversation, openProfile } from "../Directory";
 import { useInbox } from "../Inbox";
 import { communityColors, contentInset, typography as t } from "../design";
+import { sizes } from "../../../../packages/shared/design";
 import { roleOf } from "../../../../packages/shared/community";
 import { SessionContext } from "../session";
 import { Text } from "../../Type";
@@ -15,11 +16,18 @@ import { Action, title } from "../CommunityControls";
 import { Button, Skeleton, s, pageFrame, palette as c } from "../../ui";
 
 export default function Messages() {
-  const { account } = useContext(SessionContext)!;
+  const { account, teacher } = useContext(SessionContext)!;
   const { items, error, refresh } = useInbox();
   const [query, set] = useState("");
   const [compose, start] = useState(false);
-  const back = useBack();
+  const dismissComposer = useCallback(() => {
+    set("");
+    start(false);
+  }, []);
+  const back = useBack(
+    teacher ? "/instructor" : "/",
+    compose ? dismissComposer : undefined,
+  );
   const safe = useSafeAreaInsets();
   const colors = communityColors[c.mode];
   const search = query.trim().toLowerCase();
@@ -48,7 +56,7 @@ export default function Messages() {
           {
             paddingHorizontal: contentInset,
             paddingTop: 8,
-            gap: 16,
+            gap: 12,
             paddingBottom: 10,
           },
         ]}
@@ -59,7 +67,14 @@ export default function Messages() {
             { justifyContent: "space-between", marginHorizontal: -10 },
           ]}
         >
-          <BackButton action={compose ? toggle : back}/>
+          <BackButton action={back} />
+          <Text
+            numberOfLines={1}
+            style={[title, s.fill, { fontSize: 22, textAlign: "center" }]}
+          >
+            {compose ? "New message" : "Messages"}
+          </Text>
+          {compose && <View style={{ width: sizes.control }} />}
           {!compose && (
             <HeaderButton
               label="New message"
@@ -68,7 +83,7 @@ export default function Messages() {
             />
           )}
         </View>
-        <Text style={title}>{compose ? "New message" : "Messages"}</Text>
+
         <View
           style={[
             s.row,
@@ -108,6 +123,7 @@ export default function Messages() {
         </View>
       </View>
       <FlatList
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         data={compose ? [] : list}
         keyExtractor={(x) => x.peer.id}

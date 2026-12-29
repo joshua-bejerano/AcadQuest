@@ -38,10 +38,10 @@ import {
   verificationMailer,
 } from "./verification.ts";
 import {
-  sendLink,securityNotice,emailConfigured,type Purpose,
+  sendOtp,sendLink,securityNotice,emailConfigured,type Purpose,
 } from "./email.ts";
 import { publication, classChanges, registerPush, unregisterPush, indexPush } from "./push.ts";
-import { randomUUID, randomBytes } from "node:crypto";
+import { createHmac, randomInt, randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -70,7 +70,7 @@ type User = Member & {
   suspended?:boolean;
   email: string;
   password: string;
-  links?: Partial<Record<Intent, ReturnType<typeof issueVerification>["verification"] & {address?:string;password?:string}>>;
+  links?: {mobileOtp?: { hash:string; nonce:string; expires:Date; resendAt:Date; attempts:number }} & Partial<Record<Intent, ReturnType<typeof issueVerification>["verification"] & {address?:string;password?:string}>>;
   verification?: ReturnType<typeof issueVerification>["verification"];
   appearance?: "system" | "light" | "dark";
 };
@@ -283,8 +283,7 @@ async function enroll(input: unknown, teacher: boolean, res: express.Response) {
      await users().deleteOne({id:account.id,emailVerified:false,"verification.hash":verification.hash});
      return false;
     };
-    if(teacher){if(!await send())return res.status(503).json(deliveryError)}
-    else deliverLater(send);
+    if(!await send())return res.status(503).json(deliveryError);
   }
   res.status(teacher ? 201 : 200).json({ pending: true, retryAfter: cooldown });
 }
@@ -486,11 +485,10 @@ api.post("/verification/resend", mailLimit, async (req, res) => {
     { $set: { verification, emailVerified: false } },
     { returnDocument: "before", projection: { id: 1, verification: 1 } },
   );
-  if(previous)deliverLater(async()=>{
-   if(await deliver(email,token))return true;
+  if(previous && !await deliver(email,token)){
    await users().updateOne({id:previous.id,"verification.hash":verification.hash},previous.verification?{$set:{verification:previous.verification}}:{$unset:{verification:""}});
-   return false;
-  });
+   return res.status(503).json(deliveryError);
+  }
   res.json({ retryAfter: cooldown });
 });
 api.post(
@@ -650,16 +648,38 @@ async function reserve(account:User,purpose:Intent,extra:{address?:string;passwo
   return ok;
  }
 }
-function deliverLater(deliver:()=>Promise<boolean>){
- void deliver().catch(()=>console.warn("[email] Delivery failed"));
+// OTPs have too little entropy for a bare digest. Bind each one to a fresh
+// issuance, its owner, the current address and this deployment.
+function mobileDigest(id:string,email:string,nonce:string,code:string) {
+  return createHmac("sha256",secret)
+    .update(JSON.stringify(["mobile-login",origin,id,email,nonce,code])).digest("hex");
 }
+const mobileEmail=credentials.pick({email:true}).extend({mobile:z.literal(true)});
+api.post("/auth/otp", mailLimit, async(req,res)=>{
+  if(req.headers.origin)return res.sendStatus(403);
+  const {email}=mobileEmail.parse(req.body);
+  if(!emailConfigured())return res.status(503).json(mailUnavailable);
+  const account=await users().findOne({email,...active});
+  const code=randomInt(1_000_000).toString().padStart(6,"0");
+  const nonce=randomUUID(), now=Date.now();
+  const hash=mobileDigest(account?.id??"", email, nonce,code);
+  const reserved=await users().updateOne({
+    ...active,email,id:account && verified(account) ? account.id : randomUUID(),
+    $or:[{"links.mobileOtp":{$exists:false}},{"links.mobileOtp.resendAt":{$lte:new Date(now)}}]
+  },{$set:{"links.mobileOtp":{hash,nonce,attempts:5,expires:new Date(now+300000),resendAt:new Date(now+60000)}}});
+  // Never reveal eligibility or provider latency. Acknowledges the request only.
+  res.status(202).json({pending:true,retryAfter:60});
+  if(reserved.modifiedCount && !await sendOtp(email,origin,code)){
+    await users().updateOne({email,"links.mobileOtp.nonce":nonce},{$set:{"links.mobileOtp.attempts":0},$unset:{"links.mobileOtp.hash":""}});
+  }
+});
 api.post("/auth/request",mailLimit,async(req,res)=>{
  const {email,purpose}=credentials.pick({email:true}).extend({purpose:z.enum(["login","reset"])}).parse(req.body);
  if(!emailConfigured())return res.status(503).json(mailUnavailable);
  const account=await users().findOne({email,...active});
  if(account&&verified(account)&&(!account.admin||purpose==="login")){
  const deliver=await reserve(account,purpose);
- if(deliver)deliverLater(deliver);
+ if(deliver && !await deliver())return res.status(503).json(deliveryError);
  }
  res.status(202).json({pending:true,retryAfter:cooldown});
 });
@@ -762,7 +782,28 @@ api.post(
     )
       return res.sendStatus(403);
     let user: string;
-    if(req.path==="/login"&&req.body?.purpose!==undefined){
+    if(req.path==="/login" && req.body?.purpose==="mobile-login"){
+      if(req.headers.origin)return res.sendStatus(403);
+      const {email,code}=mobileEmail.extend({code:z.string().regex(/^\d{6}$/)}).parse(req.body);
+      const id=await mongoose.connection.transaction(async session=>{
+        const account=await users().findOne({email,...active},{session});
+        const otp=account?.links?.mobileOtp;
+        if(!account||!verified(account)||!otp||otp.attempts<=0)return;
+        const filter={id:account.id,email,...active,"links.mobileOtp.nonce":otp.nonce,
+          "links.mobileOtp.attempts":{$gt:0},"links.mobileOtp.expires":{$gt:new Date()}};
+        const match=await users().updateOne({...filter,
+          "links.mobileOtp.hash":mobileDigest(account.id,email,otp.nonce,code)},
+          {$set:{"links.mobileOtp.attempts":0},$unset:{"links.mobileOtp.hash":""}},{session});
+        if(!match.modifiedCount){
+          await users().updateOne(filter,{$inc:{"links.mobileOtp.attempts":-1}},{session});
+          return;
+        }
+        await sessions().insertOne({sid,user:account.id,hash,end},{session});
+        return account.id;
+      });
+      if(!id)return res.status(400).json({error:"Invalid or expired code. Use the latest code or request a new one."});
+      user=id;
+    } else if(req.path==="/login"&&req.body?.purpose!==undefined){
      const {purpose,token}=readLink.extend({purpose:z.enum(["login","verify"])}).parse(req.body);
      const account=await mongoose.connection.transaction(async session=>{
        const u=await users().findOneAndUpdate({...matchLink(purpose,token),...(purpose==="verify"?{emailVerified:false}:{})},

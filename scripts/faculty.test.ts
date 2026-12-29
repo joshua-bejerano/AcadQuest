@@ -111,6 +111,11 @@ try {
   await post(path, review, user.token).expect(403);
   await post(path, review, teacher.token).expect(403);
   await post("instructors", invite, user.token).expect(403);
+  const rename={action:"edit",id:teacher.id,name:"Instructor Test"};
+  await post("instructors",rename,teacher.token).expect(403);
+  await post("instructors",{...rename,id:admin.id},admin.token).expect(400);
+  const updated=await post("instructors",rename,admin.token).expect(200);
+  assert(updated.body.teachers.some((t:{id:string;name:string})=>t.id===teacher.id&&t.name===rename.name));
   await post("rooms/" + room.code + "/join", {}, user.token).expect(200);
   await post(
     "rooms/" + room.id + "/approveStudent",
@@ -136,6 +141,13 @@ try {
   await post(path, review, user.token).expect(400);
   await post(path, { ...review, action: "edit" }, user.token).expect(200);
   await post(path, { action: "delete" }, user.token).expect(200);
+  const remove = { action:"delete", id:teacher.id };
+  await post("instructors",remove,teacher.token).expect(403);
+  await post("instructors",remove,user.token).expect(403);
+  const {deleteAccount}=await import("../apps/server/accountDeletion.ts");
+  for(const managedInstructorId of [admin.id,user.id])
+    await assert.rejects(deleteAccount({managedInstructorId}),/unavailable/);
+  await post("instructors",remove,admin.token).expect(400);
   await post(
     "instructors",
     { action: "suspend", id: teacher.id },
@@ -155,6 +167,9 @@ try {
     .get("/api/v1/rooms")
     .auth(teacher.token, { type: "bearer" })
     .expect(401);
+  const removed=await post("instructors",remove,admin.token).expect(200);
+  assert(!removed.body.teachers.some((x:{id:string})=>x.id===teacher.id));
+  await post("instructors",remove,admin.token).expect(400);
   console.log(
     "Faculty authorization, assignment, lessons and review lifecycle passed",
   );

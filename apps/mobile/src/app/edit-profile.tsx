@@ -1,19 +1,13 @@
 import { useContext, useEffect, useState } from "react";
 import { router, useNavigation } from "expo-router";
 import { Camera } from "lucide-react-native";
-import { useToast } from "../Sheet";
+import { FormSheet, useToast } from "../Sheet";
 import { View } from "react-native";
 import type { PersonalDetails } from "../../../../packages/shared/community";
 import { api, SessionContext } from "../session";
-import { CommunityScreen, useBack } from "../CommunityScreen";
+import { useBack } from "../CommunityScreen";
 import { PersonalFields, phoneIssue } from "../PersonalDetails";
-import {
-  Action,
-  Hint,
-  Segmented,
-  SettingsRow,
-  title,
-} from "../CommunityControls";
+import { Hint, Segmented, SettingsRow } from "../CommunityControls";
 import { Button, Input } from "../controls";
 import { Text } from "../../Type";
 import { Skeleton, palette as c, s } from "../../ui";
@@ -28,6 +22,7 @@ export default function EditProfile() {
   const back = useBack();
   const navigation = useNavigation();
   const toast = useToast();
+  const [initial, baseline] = useState<Settings>();
   const [details, change] = useState<Settings>();
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -38,7 +33,10 @@ export default function EditProfile() {
     void api
       .call("settings")
       .then((values: Settings) => {
-        if (live) change(values);
+        if (live) {
+          baseline(values);
+          change(values);
+        }
       })
       .catch((e) => {
         if (live) fail(e.message);
@@ -68,8 +66,17 @@ export default function EditProfile() {
     }
   }
   return (
-    <CommunityScreen>
-      <Text style={title}>Edit profile</Text>
+    <FormSheet
+      title="Edit profile"
+      busy={busy}
+      close={back}
+      dirty={JSON.stringify(details) !== JSON.stringify(initial)}
+      footer={
+        details && (
+          <Button primary label="Save changes" loading={busy} onPress={save} />
+        )
+      }
+    >
       {details ? (
         <View style={{ gap: 18 }} pointerEvents={busy ? "none" : "auto"}>
           <SettingsRow
@@ -150,7 +157,6 @@ export default function EditProfile() {
               {error}
             </Text>
           )}
-          <Action label="Save changes" loading={busy} onPress={save} />
         </View>
       ) : error ? (
         <>
@@ -166,6 +172,6 @@ export default function EditProfile() {
       ) : (
         <Skeleton inline />
       )}
-    </CommunityScreen>
+    </FormSheet>
   );
 }

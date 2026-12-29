@@ -197,7 +197,7 @@ export function GlassDock({
                       style={[
                         StyleSheet.absoluteFill,
                         styles.round,
-                        { backgroundColor: fill.indicator },
+                        { backgroundColor: fill.indicator, borderColor:fill.rim, borderWidth:StyleSheet.hairlineWidth },
                       ]}
                     />
                   </Animated.View>

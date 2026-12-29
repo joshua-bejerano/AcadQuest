@@ -1,6 +1,6 @@
 import { openProfile, openConversation } from "./src/Directory";
 import { QuickPress, type QuickAction } from "./src/QuickActions";
-import { Sheet } from "./src/Sheet";
+import { FormSheet } from "./src/Sheet";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { sectionLabel } from "../../packages/shared/design";
 import type { Room } from "../../packages/shared";
@@ -20,7 +20,6 @@ import { ChevronRight, SlidersHorizontal } from "lucide-react-native";
 import {
   IllustrationCover,
   subject,
-  tint,
   type CoverKind,
 } from "./src/Illustrations";
 import { Clay } from "./src/Category";
@@ -77,7 +76,7 @@ export function Resume({
         {
           gap: 16,
           padding: 16,
-          backgroundColor: tint("sky"),
+          backgroundColor: c.surface,
           borderRadius: radius.feature,
           transform: [{ scale: pressed ? 0.98 : 1 }],
         },
@@ -91,8 +90,8 @@ export function Resume({
         <Text style={s.note}>{detail}</Text>
         <Progress value={progress} />
       </View>
-      <View style={{ transform: [{ rotate: "9deg" }] }}>
-        <Clay name={subject(name, "lesson")} size={80} />
+      <View style={{ backgroundColor:c.accent, padding:8,borderRadius:radius.media }}>
+        <Clay name={subject(name, "lesson")} size={64} />
       </View>
     </QuickPress>
   );
@@ -291,7 +290,24 @@ export function ClassFilters({
         <SlidersHorizontal color={c.ink} size={18} />
         <Text style={s.label}>Filters · {value}</Text>
       </Pressable>
-      <Sheet
+      <FormSheet
+        footer={
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <Pressable hitSlop={10} onPress={() => edit("All")}>
+              <Text style={[s.label, { textDecorationLine: "underline" }]}>
+                Clear all
+              </Text>
+            </Pressable>
+            <Button
+              primary
+              label="Apply filters"
+              onPress={() => {
+                set(draft || "All");
+                edit(undefined);
+              }}
+            />
+          </View>
+        }
         title="Class status"
         visible={draft !== undefined}
         close={() => edit(undefined)}
@@ -301,22 +317,7 @@ export function ClassFilters({
           value={draft || "All"}
           onChange={edit}
         />
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <Pressable hitSlop={10} onPress={() => edit("All")}>
-            <Text style={[s.label, { textDecorationLine: "underline" }]}>
-              Clear all
-            </Text>
-          </Pressable>
-          <Button
-            primary
-            label="Apply filters"
-            onPress={() => {
-              set(draft || "All");
-              edit(undefined);
-            }}
-          />
-        </View>
-      </Sheet>
+      </FormSheet>
     </>
   );
 }

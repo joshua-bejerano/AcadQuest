@@ -43,6 +43,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "dev:tunnel": "node --import tsx ../../scripts/tunnel.ts",
     "android:apk": "npx eas-cli@latest build --platform android --profile preview",
     "android:aab": "npx eas-cli@latest build --platform android --profile production",
     "android:submit": "npx eas-cli@latest submit --platform android --profile production",

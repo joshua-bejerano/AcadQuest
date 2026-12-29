@@ -13,11 +13,16 @@ import {
   AccessibilityInfo,
   Animated,
   BackHandler,
+  Platform,
   StyleSheet,
   View,
 } from "react-native";
 
+import { FullWindowOverlay } from "react-native-screens";
+export const FormOpen = createContext(false);
 type Layer = {
+  exiting?: boolean;
+  exit?: (done: () => void) => void;
   ownAnimation?: boolean;
   id: string;
   children: ReactNode;
@@ -29,7 +34,27 @@ export const ReduceMotion = createContext(true);
 // Updating a form must not move it above its own confirmation or remount inputs.
 export function OverlayHost({ children }: { children: ReactNode }) {
   const [stack, set] = useState<Layer[]>([]);
+  const exits = useRef(new Map<string, NonNullable<Layer["exit"]>>());
   const publish = useCallback((id: string, entry?: Layer) => {
+    // Keep the last rendered form in its original stack position during exit.
+    const exit = exits.current.get(id);
+    if (!entry && exit) {
+      exits.current.delete(id);
+      set((layers) =>
+        layers.map((layer) =>
+          layer.id === id
+            ? { ...layer, exiting: true, close: () => {} }
+            : layer,
+        ),
+      );
+      exit(() =>
+        set((layers) =>
+          layers.filter((layer) => layer.id !== id || layer.exit !== exit),
+        ),
+      );
+      return;
+    }
+    if (entry?.exit) exits.current.set(id, entry.exit);
     set((layers) => {
       if (!entry) return layers.filter((item) => item.id !== id);
       const index = layers.findIndex((item) => item.id === id);
@@ -40,6 +65,10 @@ export function OverlayHost({ children }: { children: ReactNode }) {
     });
   }, []);
   const top = stack.at(-1);
+  const layers = stack.map((item) => (
+    <OverlayLayer key={item.id} entry={item} active={top === item} />
+  ));
+  const formOpen = stack.some((item) => !!item.exit);
   return (
     <Portal.Provider value={publish}>
       <View
@@ -47,11 +76,15 @@ export function OverlayHost({ children }: { children: ReactNode }) {
         accessibilityElementsHidden={!!top}
         importantForAccessibility={top ? "no-hide-descendants" : "auto"}
       >
-        {children}
+        <FormOpen.Provider value={formOpen}>{children}</FormOpen.Provider>
+        {top?.exiting && <View style={StyleSheet.absoluteFill} />}
       </View>
-      {stack.map((item) => (
-        <OverlayLayer key={item.id} entry={item} active={top === item} />
-      ))}
+      {/* iOS transparent route controllers are presented above the React root. */}
+      {Platform.OS === "ios" && stack[0]?.exit ? (
+        <FullWindowOverlay>{layers}</FullWindowOverlay>
+      ) : (
+        layers
+      )}
     </Portal.Provider>
   );
 }
@@ -93,7 +126,7 @@ function OverlayLayer({ entry, active }: { entry: Layer; active: boolean }) {
       accessibilityViewIsModal={active}
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-      pointerEvents={active ? "auto" : "none"}
+      pointerEvents={active && !entry.exiting ? "auto" : "none"}
       onAccessibilityEscape={entry.close}
       style={[StyleSheet.absoluteFill, { opacity }]}
     >
@@ -101,12 +134,17 @@ function OverlayLayer({ entry, active }: { entry: Layer; active: boolean }) {
     </Animated.View>
   );
 }
-export function Overlay({ children, close, ownAnimation }: Omit<Layer, "id">) {
+export function Overlay({
+  children,
+  close,
+  exit,
+  ownAnimation,
+}: Omit<Layer, "id">) {
   const publish = useContext(Portal);
   const id = useId();
   useLayoutEffect(() => {
-    publish(id, { id, children, close, ownAnimation });
-  }, [publish, id, children, close, ownAnimation]);
+    publish(id, { id, children, close, exit, ownAnimation });
+  }, [publish, id, children, close, exit, ownAnimation]);
   useLayoutEffect(() => () => publish(id), [publish, id]);
   return null;
 }

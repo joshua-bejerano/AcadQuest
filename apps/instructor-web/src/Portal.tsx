@@ -34,6 +34,7 @@ import { GradesPage } from "./pages/grades/GradesPage";
 import { ActivitiesPage } from "./pages/activities/ActivitiesPage";
 import { AssessmentsPage } from "./pages/assessments/AssessmentsPage";
 import { LessonsPage } from "./pages/lessons/LessonsPage";
+import {InstructorsPage} from "./pages/Faculty";
 import { StudentsPage } from "./pages/students/StudentsPage";
 
 import { Brand } from "./layouts/Navigation";
@@ -738,6 +739,7 @@ export function Portal() {
       </div>
     );
   function content() {
+    if(tab==="Instructors")return profile.admin?<InstructorsPage/>:empty("Administrator access required");
     if(communityPage(tab))return <Community page={tab} resource={resource}/>;
  if(tab==="Search")return <SearchResultsPage rooms={rooms}/>;
     if (infoPages.includes(tab))
@@ -779,7 +781,7 @@ export function Portal() {
         </p>
       );
     if (r && tab === "Assessment results")
-      return <Results room={r} id={resource} action={btn} />;
+      return <Results room={r} id={resource} action={btn} mark={data=>run(()=>action("markAnswer",data))} busy={busy} />;
     if (tab === "Dashboard")
       return <Overview rooms={rooms} room={r?.id} create={createItem} visit={navigate} />;
     if (tab === "Analytics")
@@ -1011,7 +1013,7 @@ export function Portal() {
   }
   return (
     <InboxProvider><div className="portal" data-page={tab}>
- <AppHeader user={user} parent={parent==="Assessments"?assessmentLabel(kind):parent} room={r?.id} rooms={rooms} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>toggleNavigation(!collapsed)} refresh={()=>tab==="Question Banks"?reloadBanks(n=>n+1):run(async()=>{},true)} alerts={()=>setModal("Needs review")} pending={reviews.length>0} nested={!!section[tab]||tab==="Person"||tab==="Shared profile"}/>
+ <AppHeader admin={profile.admin} user={user} parent={parent==="Assessments"?assessmentLabel(kind):parent} room={r?.id} rooms={rooms} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>toggleNavigation(!collapsed)} refresh={()=>tab==="Question Banks"?reloadBanks(n=>n+1):run(async()=>{},true)} alerts={()=>setModal("Needs review")} pending={reviews.length>0} nested={!!section[tab]||tab==="Person"||tab==="Shared profile"}/>
  <div className="workspace">
         <VisibilityContext.Provider
           value={{
@@ -1025,7 +1027,7 @@ export function Portal() {
           }}
         >
           <main key={r?.id + tab}>
-            {!infoPages.includes(tab)&&!communityPage(tab)&&!["Dashboard","Settings","Search"].includes(tab) && (
+            {!infoPages.includes(tab)&&!communityPage(tab)&&!["Dashboard","Settings","Search","Instructors"].includes(tab) && (
               <PageHeader
                 heading={
                   tab === "Assessments" && kind

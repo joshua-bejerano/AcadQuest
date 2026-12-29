@@ -37,6 +37,7 @@ const draftSchema = z.object({
   questions: z
     .array(
       z.object({
+        kind:z.literal("identification").optional(),accepted:z.array(z.string().max(500)).max(20).optional(),
         prompt: text,
         choices: z.array(text).max(10),
         // A draft may have no selected choice. Publishing still requires a valid index.

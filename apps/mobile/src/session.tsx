@@ -13,6 +13,7 @@ import * as Notifications from "expo-notifications";
 import { client } from "../../../packages/shared/client";
 import type { Room } from "../../../packages/shared/index";
 import type { Appearance } from "../../../packages/shared/design";
+import {backendOrigin,publicOrigin} from "../../../packages/shared/deployment";
 import { apiUrl } from "../api-url";
 import { ThemeMode, palette } from "../palette";
 import { applyTheme } from "../ui";
@@ -25,10 +26,10 @@ export const serverUrl = apiUrl(
 const portal = new URL(serverUrl);
 if (__DEV__ && portal.port === "4000") portal.port = "5173";
 export const portalOrigin =
-  (!__DEV__ && process.env.EXPO_PUBLIC_APP_URL) || portal.origin;
+  (portal.protocol==="https:" && process.env.EXPO_PUBLIC_APP_URL) || portal.origin;
 // A local development server must never receive the hosted refresh token.
 const refreshKey =
-  __DEV__ && portal.protocol === "http:"
+  __DEV__ && ![backendOrigin,publicOrigin].includes(serverUrl)
     ? "refresh.dev." + serverUrl.replace(/[^a-zA-Z0-9.-]/g, "_")
     : "refresh";
 export const api = client(serverUrl, {
@@ -171,7 +172,7 @@ function useSession() {
           )
           ? "Cannot reach " +
               serverUrl +
-              ". Check that your phone and computer are on the same Wi-Fi and the API is running."
+              ". Check your internet connection and the configured API address."
           : message,
       );
     } finally {

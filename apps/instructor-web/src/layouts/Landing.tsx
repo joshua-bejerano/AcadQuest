@@ -1,461 +1,145 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowDown,
-  ArrowUpRight,
-  BatteryFull,
-  ChevronLeft,
-  ChevronRight,
-  Pause,
-  Play,
-  Plus,
-  Signal,
-  Wifi,
-  X,
-} from "lucide-react";
-import { markUrl } from "../../../../packages/shared/brand";
-import { exampleDashboard } from "../../../../packages/shared/instructor";
-import { desktopWidth } from "../../../../packages/shared/imac";
-import { DesktopPreview } from "../components/DesktopPreview";
-import { Footer } from "./Footer";
+import {useEffect,useRef,useState, type CSSProperties,type ReactNode} from "react";
+import {ArrowUpRight,ArrowRight,Check,Pause,Play} from "lucide-react";
+import {markUrl} from "../../../../packages/shared/brand";
+import {blues} from "../../../../packages/shared/design";
+import {Dialog} from "../components/Controls";
+import {Footer} from "./Footer";
 import "../styles/landing.css";
 
-const media = import.meta.glob<string>("../assets/showcase/*.webp", {
-  eager: true,
-  query: "?url",
-  import: "default",
-});
-const asset = (name: string) => media["../assets/showcase/" + name + ".webp"];
-
-const features = [
-  {
-    title: "Classes",
-    art: "school",
-    screen: "classes",
-    copy: "Join a class and see each subject’s lessons and progress side by side.",
-    stat: exampleDashboard.classes,
-    label: "active classes",
-  },
-  {
-    title: "Lessons",
-    art: "lesson",
-    screen: "reading",
-    copy: "Open a reading, download the slides and pick up where you left off.",
-  },
-  {
-    title: "Quizzes",
-    art: "quiz",
-    screen: "attempt",
-    copy: "Answer questions, keep an eye on time and review your work before submitting.",
-  },
-  {
-    title: "Grades",
-    art: "chart",
-    screen: "grades",
-    copy: "Follow scores from individual assignments through to your class average.",
-    stat: exampleDashboard.average,
-    label: "average score",
-    unit: "%",
-  },
-  {
-    title: "Merit points",
-    art: "coin",
-    screen: "students",
-    copy: "Earn points for completed assessments and check your place on the class leaderboard.",
-  },
-  {
-    title: "Rewards",
-    art: "gift",
-    screen: "rewardready",
-    copy: "Use your merit points to request a reward from your instructor.",
-  },
+const previews=import.meta.glob<string>("../assets/showcase/*.webp",{eager:true,import:"default"});
+const asset=(key:string)=>previews["../assets/showcase/"+key+".webp"];
+const tools=[
+ ["Classes","school","classes","Join your class","Find the right class with an invitation code or QR scan."],
+ ["Lessons","lesson","reading","Pick up a lesson","Read notes, open files and mark your lesson complete."],
+ ["Quizzes","quiz","attempt","Test yourself","Check your answers and submit before time runs out."],
+ ["Grades","chart","grades","Check your progress","See how individual scores add up across subjects."],
+ ["Merit points","coin","students","Earn merit points","Follow your class leaderboard as you finish assessments."],
+ ["Rewards","gift","rewardready","Choose a reward","Use earned points to request a reward from your instructor."],
 ];
+const faces=["berry","petal","square","spark","drop","orange","leaf","ruby","cloud","cream","diamond","mint"];
+const tops=["Your class is ready!","Midterm quiz","25 points earned"];
+const start="/login#register";
+const custom=(vars:Record<string,string|number>)=>vars as CSSProperties;
 
-function Clay({
-  name,
-  position,
-  eager = false,
-}: {
-  name: string;
-  position: string;
-  eager?: boolean;
-}) {
-  return (
-    <span className={"aq-object " + position} aria-hidden="true">
-      <img alt="" src={asset(name)} loading={eager ? "eager" : "lazy"} />
-    </span>
-  );
+function Buddy({id}:{id:number}){
+ const art=tools[id%6][1];
+ return <span aria-hidden className={"buddy "+faces[id]}><span className="feet"/><span className="mover">
+ <span className="arms"/><span className="shape"/><span className="face"><i/><i/><b/></span>
+ <img className="prop" alt="" src={asset(art)}/></span></span>;
 }
-
-function Actions() {
-  return (
-    <div className="aq-actions">
-      <a className="aq-start" href="/login#register">
-        Get Started <ArrowUpRight size={19} />
-      </a>
-      <a className="aq-login" href="/login">
-        Sign In
-      </a>
-    </div>
-  );
+function Parade({small=false}:{small?:boolean}){
+ return <div aria-hidden className={small?"parade mini":"parade"}>
+ {(small?[0,1,5,6,2,7,9]:[9,7,8,6,3,4,1,0,2,5,10,1,11]).map((id,i)=>{
+ const bubble=small?-1:[7,9,5].indexOf(i);
+ return <div key={i} style={custom({"--i":i})}><Buddy id={id}/>{bubble>=0&&<span className="speech" style={custom({"--beat":bubble})}>{tops[bubble]}</span>}</div>
+ })}
+ </div>
 }
-
-function Phone({ screen, children }: { screen: string; children?: ReactNode }) {
-  return (
-    <div className={"aq-phone" + (screen === "home-dark" ? " aq-night" : "")}>
-      <div className="aq-display">
-        <img
-          className="aq-screen"
-          alt=""
-          src={asset(screen)}
-          loading={children ? "eager" : "lazy"}
-        />
-        {children}
-        <div className="aq-status" aria-hidden="true">
-          <b>9:41</b>
-          <i />
-          <span>
-            <Signal />
-            <Wifi />
-            <BatteryFull />
-          </span>
-        </div>
-      </div>
-    </div>
-  );
+function Heading({tag,children,detail}:{tag:string;children:ReactNode;detail:string}){
+ return <div className="sectionIntro" data-enter=""><div><span className="micro">{tag}</span><h2>{children}</h2></div><p>{detail}</p></div>
 }
-
-function Desktop() {
-  const viewport = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = viewport.current!;
-    const observer = new ResizeObserver(([entry]) => {
-      el.style.setProperty(
-        "--fit",
-        String(entry.contentRect.width / desktopWidth),
-      );
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div className="aq-desktop" aria-hidden="true">
-      <div ref={viewport}>
-        <DesktopPreview scroll={(content) => content} />
-      </div>
-    </div>
-  );
+function Preview({index,full=false}:{index:number;full?:boolean}){
+ const [title,,screen]=tools[index];
+ return <img loading="lazy" className={full?"appScreen":"crop"} src={asset(screen)} alt={title+" in Cogni"}/>;
 }
-
-const clamp = (v: number) => Math.min(1, Math.max(0, v));
-
-// Keep the camera tied to the scroll position without rerendering the previews.
-function useShowcase() {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const page = root.current!;
-    const track = page.querySelector<HTMLElement>(".aq-track")!;
-    const stage = page.querySelector<HTMLElement>(".aq-stage")!;
-    const phone = page.querySelector<HTMLElement>(".aq-camera")!;
-    const intro = page.querySelector<HTMLElement>(".aq-intro")!;
-    const cue = page.querySelector<HTMLElement>(".aq-scroll")!;
-    const scenes = Array.from(
-      page.querySelectorAll<HTMLElement>("[data-scene]"),
-    );
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0;
-    function draw() {
-      frame = 0;
-      const top = track.getBoundingClientRect().top;
-      const height = stage.offsetHeight;
-      const progress = clamp(-top / Math.max(1, track.offsetHeight - height));
-      const t = clamp(progress / 0.8);
-      const pull = t * t * (3 - 2 * t);
-      const zoom =
-        Math.min(height * 0.354, stage.offsetWidth * 0.5) / phone.offsetWidth;
-      const positions = scenes.map((el) => el.getBoundingClientRect());
-      // Hidden controls must not receive taps or keyboard focus during the pullback.
-      intro.inert = cue.inert = !reduced.matches && progress >= 0.22;
-      if (top >= -track.offsetHeight) {
-        stage.style.setProperty("--pull", String(pull));
-        stage.style.setProperty("--zoom", String(1 + pull * (zoom - 1)));
-        stage.style.setProperty("--fade", String(clamp(progress * 3)));
-        stage.style.setProperty(
-          "--appear",
-          String(clamp((progress - 0.54) * 3.7)),
-        );
-        stage.style.setProperty(
-          "--lift",
-          String(clamp((progress - 0.76) * 4.2)),
-        );
-      }
-      scenes.forEach((el, i) => {
-        const rect = positions[i];
-        const amount = clamp((innerHeight - rect.top) / (innerHeight * 0.8));
-        el.style.setProperty("--reveal", String(amount));
-      });
+function Walkthrough(){
+ const [index,pick]=useState(0);
+ return <section className="walk" data-enter="">
+  <div className="studyStage" style={custom({"--t":index})}>
+   <div key={index} className="studyPhone"><Preview full index={index}/></div>
+   <Buddy id={index}/>
+  </div>
+  <div><span className="micro">Inside the app</span><h2>From first lesson<br/>to final score.</h2>
+   <p>Choose a step to see the student view.</p>
+   {tools.slice(0,4).map(([name,art,,title],i)=><button key={name} aria-pressed={index===i} onClick={()=>pick(i)}><img alt="" src={asset(art)}/>{title}<span aria-hidden/></button>)}
+  </div>
+ </section>
+}
+function Progress(){
+ const [active,tick]=useState(-1);
+ const root=useRef<HTMLElement>(null);
+ useEffect(()=>{
+  const el=root.current!;
+  const motion=matchMedia("(prefers-reduced-motion:reduce)");
+  let timer:number|undefined;
+  const observer=new IntersectionObserver(([entry])=>{
+    if(!entry.isIntersecting||timer!==undefined)return;
+    let n=0;timer=window.setInterval(()=>{
+     if(el.closest("[data-paused=true]"))return;
+     if(motion.matches)n=tools.length;
+     tick(n++);
+     if(n>tools.length)window.clearInterval(timer);
+    },320);
+  });
+  observer.observe(el);
+  return ()=>{observer.disconnect();window.clearInterval(timer)};
+ },[]);
+ return <section ref={root} className="report" data-enter="">
+ <div><span className="micro">A day in Cogni</span><h2>One class.<br/> <em>One place.</em></h2><p>From the first reading to the reward you’ve been saving for, follow a sample day in Visual Design.</p><Buddy id={8}/></div>
+ <div className="timeline"><strong>Visual Design · Example</strong>
+ {["Joined Visual Design","Read Color and Contrast","Submitted Midterm Quiz","Checked quiz results","Viewed the merit leaderboard","Requested extra study time"].map((label,i)=>
+ <div key={label} data-current={active===i} data-done={active>i}><img src={asset(tools[i][1])} alt=""/>{label}<Check aria-hidden size={16}/></div>)}</div>
+ </section>
+}
+export default function Landing({downloads}:{downloads:ReactNode}){
+ const [paused,pause]=useState(false);
+ const [preview,open]=useState<number>();
+ const root=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  const observer=new IntersectionObserver(entries=>{
+    for(const e of entries)if(e.isIntersecting){
+       e.target.classList.add("arrived");observer.unobserve(e.target);
     }
-    function schedule() {
-      if (reduced.matches) {
-        intro.inert = cue.inert = false;
-      } else if (!frame) frame = requestAnimationFrame(draw);
-    }
-    const resize = new ResizeObserver(schedule);
-    resize.observe(stage);
-    resize.observe(phone);
-    schedule();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    reduced.addEventListener("change", schedule);
-    return () => {
-      resize.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      reduced.removeEventListener("change", schedule);
-    };
-  }, []);
-  return root;
-}
-
-function Metric({ value, unit = "" }: { value: number; unit?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const el = ref.current!;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      const start = performance.now();
-      const tick = (now: number) => {
-        const t = reduced.matches ? 1 : clamp((now - start) / 950);
-        el.textContent =
-          (value * (1 - (1 - t) ** 3)).toFixed(
-            Number(!Number.isInteger(value)),
-          ) + unit;
-        if (t < 1) frame = requestAnimationFrame(tick);
-      };
-      frame = requestAnimationFrame(tick);
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [unit, value]);
-  return (
-    <span ref={ref}>
-      {value}
-      {unit}
-    </span>
-  );
-}
-
-function Features() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [index, select] = useState(0);
-  const feature = features[index];
-  return (
-    <section id="features" className="aq-features" data-scene="">
-      <h2 className="aq-title">Achieve.</h2>
-      <p className="aq-sub">Explore the app with a sample classroom.</p>
-      <div className="aq-bento">
-        {features.map(({ title, art, copy, stat, label, unit }, i) => (
-          <button
-            className="aq-cell"
-            key={title}
-            aria-label={"Preview " + title}
-            aria-haspopup="dialog"
-            onClick={() => {
-              select(i);
-              dialog.current?.showModal();
-            }}
-          >
-            <strong>{title}</strong>
-            <span className="aq-copy">{copy}</span>
-            {stat !== undefined && (
-              <span className="aq-metric">
-                <Metric value={stat} unit={unit} />
-                {label}
-              </span>
-            )}
-            <Clay name={art} position="aq-icon" />
-            <span className="aq-more">
-              <Plus />
-            </span>
-          </button>
-        ))}
-      </div>
-      <dialog
-        className="aq-modal"
-        ref={dialog}
-        aria-labelledby="aq-feature"
-        onClick={(e) => {
-          if (e.target === dialog.current) dialog.current.close();
-        }}
-      >
-        <div>
-          <button
-            className="aq-close"
-            aria-label="Close preview"
-            onClick={() => dialog.current?.close()}
-          >
-            <X />
-          </button>
-          <div aria-live="polite">
-            <h3 id="aq-feature">{feature.title}</h3>
-            <p>{feature.copy}</p>
-          </div>
-          <div className="aq-step">
-            <button
-              aria-label="Previous preview"
-              onClick={() =>
-                select((index + features.length - 1) % features.length)
-              }
-            >
-              <ChevronLeft />
-            </button>
-            <Phone screen={feature.screen} />
-            <button
-              aria-label="Next preview"
-              onClick={() => select((index + 1) % features.length)}
-            >
-              <ChevronRight />
-            </button>
-          </div>
-        </div>
-      </dialog>
-    </section>
-  );
-}
-
-export default function Landing({ downloads }: { downloads: ReactNode }) {
-  const root = useShowcase();
-  const [paused, pause] = useState(false);
-  return (
-    <div className="aq-site" ref={root} data-paused={paused}>
-      <div className="aq-top" id="overview">
-        <a href="#overview" className="aq-logo">
-          <img src={markUrl.white} alt="" />
-          Cogni
-        </a>
-        <nav aria-label="Product">
-          <a href="#overview">Overview</a>
-          <a href="#features">Features</a>
-          <a href="#download">Download</a>
-        </nav>
-        <div>
-          <button
-            className="aq-motion"
-            aria-label={
-              paused
-                ? "Resume floating illustrations"
-                : "Pause floating illustrations"
-            }
-            onClick={() => pause(!paused)}
-          >
-            {paused ? <Play /> : <Pause />}
-          </button>
-          <a href="/login">
-            Sign In <ArrowUpRight size={17} />
-          </a>
-        </div>
-      </div>
-      <div role="main">
-        <section className="aq-track">
-          <div className="aq-stage">
-            <div className="aq-keywords" aria-hidden="true">
-              <span>Discover.</span>
-              <span>Learn.</span>
-            </div>
-            <div className="aq-camera">
-              <Phone screen="home-dark">
-                <div className="aq-intro">
-                  <h1>
-                    Every class.
-                    <br />
-                    <span>One place.</span>
-                  </h1>
-                  <p>
-                    Lessons, quizzes, grades and rewards.
-                    <br />
-                    Together in Cogni.
-                  </p>
-                  <Actions />
-                </div>
-              </Phone>
-            </div>
-            <div className="aq-orbit" aria-hidden="true">
-              <Clay name="books" position="aq-books" eager />
-              <Clay name="pencil" position="aq-pencil" eager />
-              <Clay name="star" position="aq-star" eager />
-              <Clay name="trophy" position="aq-trophy" eager />
-            </div>
-            <a className="aq-scroll" href="#learn">
-              Scroll to explore <ArrowDown size={16} />
-            </a>
-            <div className="aq-pop" aria-hidden="true">
-              <img alt="" src={asset("lesson")} />
-              <div>
-                <small>Continue learning</small>
-                <strong>Color and Contrast</strong>
-              </div>
-              <ArrowUpRight />
-            </div>
-          </div>
-        </section>
-        <section id="learn" data-scene="" className="aq-learn">
-          <h2 className="aq-title">Learn.</h2>
-          <p className="aq-sub">
-            Go from your class list to a lesson, then put it to the test.
-          </p>
-          <div
-            className="aq-fan"
-            role="img"
-            aria-label="Cogni class list, Color and Contrast lesson, and timed midterm quiz"
-          >
-            <Phone screen="classes" />
-            <Phone screen="reading" />
-            <Phone screen="attempt" />
-            <Clay name="quiz" position="aq-paper" />
-            <Clay name="pencil" position="aq-pen" />
-          </div>
-        </section>
-        <section className="aq-connect" data-scene="">
-          <h2 className="aq-title">
-            One classroom.
-            <br />
-            Two perspectives.
-          </h2>
-          <p className="aq-sub">
-            Instructors plan lessons and review work on desktop. Students see
-            what’s due and check their grades on mobile.
-          </p>
-          <div
-            className="aq-pair"
-            role="img"
-            aria-label="Instructor analytics dashboard and student home screen"
-          >
-            <Desktop />
-            <Phone screen="home" />
-            <Clay name="globe" position="aq-world" />
-          </div>
-        </section>
-        <Features />
-        <section className="aq-final" id="download" data-scene="">
-          <img className="aq-symbol" src={markUrl.white} alt="Cogni" />
-          <h2 className="aq-title">Ready for class?</h2>
-          <Actions />
-          {downloads}
-          <div className="aq-pair" aria-hidden="true">
-            <Desktop />
-            <Phone screen="classes" />
-            <Clay name="star" position="aq-spark" />
-            <Clay name="books" position="aq-stack" />
-          </div>
-        </section>
-      </div>
-      <Footer />
-    </div>
-  );
+  },{rootMargin:"0px 0px -4%"});
+  root.current!.querySelectorAll("[data-enter]").forEach(el=>observer.observe(el));
+  return ()=>observer.disconnect();
+ },[]);
+ return <div className="campus" ref={root} data-paused={paused} style={custom({"--sky":blues.sky,"--deep":blues.prussian})}>
+ <header id="overview">
+  <a className="wordmark" href="#overview"><img src={markUrl.light} alt=""/>Cogni</a>
+  <nav aria-label="Explore Cogni"><a href="#features">Features</a><a href="#learn">How it works</a><a href="#roles">For you</a><a href="#download">Download</a></nav>
+  <div><a href="/login">Log in</a><a className="pill" href={start}>Get started</a></div>
+ </header>
+ <main>
+  <section className="welcome">
+   <div className="tag"><i/><i/><i/><i/>{tools.length} learning tools in one app</div>
+   <h1><span><b>Every class.</b></span><span><b>One <mark>place.</mark></b></span></h1>
+   <p>Pick up a lesson, test what you know and turn your progress into rewards. All in Cogni.</p>
+   <div className="duo"><a className="pill" href="#features">Meet the tools <ArrowRight size={16}/></a><a className="pill paper" href="#learn">See how it works</a></div>
+   <Parade/>
+  </section>
+  <div className="ribbon">
+    <button aria-label={paused?"Resume animation":"Pause animation"} onClick={()=>pause(!paused)}>{paused?<Play size={14}/>:<Pause size={14}/>}</button>
+    <strong>What’s inside</strong><div><div className="belt">{[0,1,2,3].map(n=><div key={n} aria-hidden={n!==0}>{tools.map(([title,art])=><span key={title}><img alt="" src={asset(art)}/>{title}</span>)}</div>)}</div></div>
+  </div>
+  <section id="learn">
+   <Heading tag="How it works" detail="Join a class, open the lesson and see how you’re doing. Your work follows you between your phone and the web.">Ready before your<br/>next class starts.</Heading>
+   <div className="steps" data-enter="">{[0,1,3].map((i,n)=><article key={i} style={custom({"--i":n})}><b>{n+1}</b><h3>{tools[i][3]}</h3><p>{tools[i][4]}</p><div><Preview index={i}/></div></article>)}</div>
+  </section>
+  <section id="features">
+   <Heading tag="The toolkit" detail="Explore the tools that take you through a school day. Select one for a closer look at the app.">Six tools.<br/>One study routine.</Heading>
+   <div className="team" data-enter="">{tools.map(([name,art,,title],i)=>
+    <button key={name} style={custom({"--i":i})} onClick={()=>open(i)} aria-label={"Preview "+name}>
+     <span className="role"><img alt="" src={asset(art)}/>{name}</span><Buddy id={i}/>
+     <span className="plaque"><strong>{name}<small>{title}</small></strong><ArrowUpRight/></span>
+    </button>)}</div>
+   <div className="extras" data-enter="">{["Attendance","Activities","Messages","Examinations"].map((name,i)=><div key={name}><Buddy id={6+i}/>{name}</div>)}</div>
+  </section>
+  <Walkthrough/><Progress/>
+  <section id="roles">
+   <Heading tag="For you" detail="Sign in with your school account. Instructors receive an invitation from their administrator.">Your classroom.<br/>Your point of view.</Heading>
+   <div className="paths" data-enter="">{[
+    ["Students","Join classes","Take quizzes","Redeem points"],
+    ["Instructors","Publish lessons","Review submissions","Manage grades"],
+    ["Administrators","Invite instructors","Assign classes","Manage access"]
+   ].map(([name,...items],i)=><article key={name} style={custom({"--i":i})}><h3>{name}</h3>{items.map(item=><p key={item}><Check size={16}/>{item}</p>)}<div>{[i,i+3,i+6].map(id=><Buddy key={id} id={id}/>)}</div><a className="pill" href={i?"/login":start}>{i?"Log in":"Create account"}</a></article>)}</div>
+  </section>
+  <section id="download" data-enter=""><h2>Take your classes<br/>with you.</h2><p>Stay connected to your classroom, wherever you study.</p>
+    <div className="duo"><a className="pill" href={start}>Get started</a><a className="pill paper" href="/login">Log in</a></div>
+    {downloads}<Parade small/>
+  </section>
+ </main>
+ <Footer/>
+ {preview!==undefined&&<Dialog title={tools[preview][0]} close={()=>open(undefined)}><div className="featureDemo"><Preview index={preview} full/><p>{tools[preview][4]}</p><a href={start} className="pill">Get started</a></div></Dialog>}
+ </div>
 }

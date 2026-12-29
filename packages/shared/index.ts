@@ -1,4 +1,6 @@
 export type Question = {
+  kind?: "identification";
+  accepted?: string[];
   prompt: string;
   choices: string[];
   key: number;
@@ -24,7 +26,9 @@ export type Attempt = {
   until: number;
   order: number[];
   choices: number[][];
-  answers: Record<number, number>;
+  answers: Record<number, number|string>;
+  overrides?: Record<number,boolean>;
+  review?: {prompt:string;response:string;correct:boolean;expected:string}[];
   version: number;
   score?: number;
   tie?: number;

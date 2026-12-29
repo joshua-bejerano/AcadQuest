@@ -163,7 +163,7 @@ try {
   await mobile
     .getByRole("button", { name: "Resend verification email" })
     .click();
-  await mobile.getByText(/a new link is on its way/).waitFor();
+  await mobile.getByText(/Check your inbox for the latest link/).waitFor();
   await mobile.goto(mail.link(email).href);
   await mobile
     .getByRole("button", { name: "Verify email and sign in" })

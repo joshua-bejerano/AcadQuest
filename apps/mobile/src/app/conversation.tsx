@@ -1,11 +1,6 @@
-import {Loader} from "../Loader";
+import { Loader } from "../Loader";
 import { useContext, useEffect, useRef, useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  TextInput,
-  View,
-} from "react-native";
+import { FlatList, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, router, useIsFocused } from "expo-router";
 import { randomUUID } from "expo-crypto";
@@ -42,7 +37,7 @@ function Conversation({ id }: { id: string }) {
   } = useInbox();
   const current = items?.find((row) => row.peer.id === id);
   const focused = useIsFocused();
-  const back = useBack();
+  const back = useBack("/messages");
   const safe = useSafeAreaInsets();
   const colors = communityColors[c.mode];
   const [peer, setPeer] = useState<Person>();
@@ -238,27 +233,25 @@ function Conversation({ id }: { id: string }) {
             pageFrame,
             s.row,
             {
-              paddingTop: 6,
-              paddingBottom: 14,
-              alignItems: "flex-start",
-              gap: 0,
+              paddingVertical: 8,
+              paddingHorizontal: contentInset - 10,
+              alignItems: "center",
+              gap: 8,
             },
           ]}
         >
-          <View style={{ width: 78, marginLeft: -8 }}>
-            <BackButton action={back}/>
-          </View>
-          <View style={[s.fill, { alignItems: "center", gap: 6 }]}>
+          <BackButton action={back} />
+          {peer && <Avatar name={peer.name} photo={peer.photo} size={40} />}
+          <View style={[s.fill, { minWidth: 0 }]}>
             {peer && (
               <>
-                <Avatar name={peer.name} photo={peer.photo} size={46} />
-                <Text
-                  style={[s.label, { textAlign: "center" }]}
-                  numberOfLines={2}
-                >
+                <Text style={s.label} numberOfLines={1} ellipsizeMode="tail">
                   {peer.name}
                 </Text>
-                <Text style={[t.caption, { color: colors.muted }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[t.caption, { color: colors.muted }]}
+                >
                   {typing === id
                     ? "Typing…"
                     : roleOf(peer) +
@@ -277,8 +270,7 @@ function Conversation({ id }: { id: string }) {
               backgroundColor: colors.surface,
               borderRadius: 24,
               paddingHorizontal: 12,
-              marginRight: -8,
-              width: 78,
+              flexShrink: 0,
             }}
           >
             <Text style={[t.card, { textAlign: "center" }]}>Details</Text>

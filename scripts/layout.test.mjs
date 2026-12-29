@@ -186,7 +186,7 @@ try {
       "Terms",
       "Delete account",
     ].includes(name);
-    const page = publicPage
+    const page = name==="Instructors"?a.page:publicPage
       ? guest
       : name === "Student dashboard"
         ? u.page
@@ -209,8 +209,49 @@ try {
     await audit(u.page, path);
   for (const path of ["/dashboard", "/settings", "/profile"])
     await audit(a.page, path);
-  await a.page.getByRole("button", { name: "Manage instructors" }).click();
+  await t.call("messages/"+u.id,{id:randomUUID(),text:"Hello class"});
+  const chat=u.page;
+  await chat.setViewportSize({width:390,height:780});
+  await chat.goto("/student/dashboard");
+  await chat.locator('a[href="/messages"]:visible').first().click();
+  await chat.locator(".conversation").first().click();
+  await chat.getByPlaceholder("Write a message").fill("Draft");
+  const back=chat.getByLabel("Back to messages");
+  assert(await back.evaluate(el=>{
+    const box=el.getBoundingClientRect(),bar=el.parentElement.getBoundingClientRect();
+    return box.width===44 && Math.abs(box.top+box.height/2-bar.top-bar.height/2)<2;
+  }));
+  await back.click();
+  await chat.waitForURL("**/messages");
+  await chat.goForward();
+  await chat.getByPlaceholder("Write a message").waitFor();
+  assert.equal(await chat.getByPlaceholder("Write a message").inputValue(),"Draft");
+  await chat.goBack();
+  await chat.getByLabel("Back to Cogni").click();
+  await chat.waitForURL("**/student/dashboard");
+  await t.page.setViewportSize({width:1440,height:640});
+  await t.page.goto("/dashboard");
+  await t.page.locator(".topTabs").waitFor();
+  await t.page.evaluate(()=>window.scrollTo(0,300));
+  const mini=t.page.locator(".miniSearch");
+  await mini.waitFor();
+  const bounds=await mini.boundingBox();
+  assert(bounds&&Math.abs(bounds.x+bounds.width/2-720)<15);
+  await mini.click();
+  await t.page.locator(".explore.expanded input").first().waitFor();
+  await t.page.keyboard.press("Escape");
+  await t.page.evaluate(()=>window.scrollTo(0,0));
+  await t.page.locator(".appHeader:not(.scrolled)").waitFor();
+  for(const page of [t.page,a.page]){
+    await page.setViewportSize({width:1440,height:860});
+    await page.goto("/dashboard");
+    await page.getByRole("button",{name:"Records",exact:true}).click();
+    const link=page.getByRole("link",{name:"Instructors",exact:true});
+    if(page===a.page)await link.click();
+    else assert.equal(await link.count(),0);
+  }
   await a.page.getByText(teacher, { exact: false }).first().waitFor();
+  await a.page.getByRole("button",{name:"Add instructor"}).click();
   const dialog = a.page.locator("dialog[open]").last();
   assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   await a.page.keyboard.press("Escape");

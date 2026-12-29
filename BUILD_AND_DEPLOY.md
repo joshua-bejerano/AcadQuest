@@ -147,6 +147,8 @@ npx eas-cli@latest build --local --platform android --profile production --outpu
 Install Xcode, its iOS platform SDK and CocoaPods. Select the full Xcode toolchain and finish first-run setup. Use a clean checkout for native generation if the existing ignored iOS project contains manual changes. From the root run
 
 ```sh
+export EXPO_PUBLIC_APP_URL=https://cogni-learning.online
+export EXPO_PUBLIC_API_URL=https://acadquest-fq5h.onrender.com
 npm run ios:unsigned
 ```
 
@@ -155,7 +157,9 @@ The script uses the generated Cogni workspace, shared scheme and device product.
 ```sh
 cd apps/mobile
 export COGNI_UNSIGNED_IOS=1 NODE_ENV=production
-npx expo prebuild --platform ios --no-install
+if [ ! -f ios/Cogni.xcodeproj/project.pbxproj ]; then
+  npx expo prebuild --platform ios --no-install
+fi
 (cd ios && pod install)
 xcodebuild -list -workspace ios/Cogni.xcworkspace
 out="$PWD/build/sideload"
@@ -170,14 +174,15 @@ mkdir "$stage/Payload"
 ditto --norsrc --noextattr "$app" "$stage/Payload/Cogni.app"
 ditto -c -k --norsrc --noextattr --keepParent "$stage/Payload" "$stage/Cogni-unsigned.ipa"
 unzip -tq "$stage/Cogni-unsigned.ipa"
-mv "$stage/Cogni-unsigned.ipa" "$out/Cogni-unsigned.ipa"
+mkdir -p ../../exports
+mv "$stage/Cogni-unsigned.ipa" ../../exports/Cogni.ipa
 unset COGNI_UNSIGNED_IOS NODE_ENV
 ```
 
 ### Install through Sideloadly
 
 1. Install [Sideloadly](https://sideloadly.io/) on the Mac. Connect the unlocked device, trust the Mac and select the device in Sideloadly.
-2. Drag `apps/mobile/build/sideload/Cogni-unsigned.ipa` into the app. Select Apple ID signing, enter the account in Sideloadly, start the installation and complete Apple's prompts. Sideloadly signs the app for the device. A personal installation may receive a different application identifier and separate local storage.
+2. Drag `exports/Cogni.ipa` into the app. Select Apple ID signing, enter the account in Sideloadly, start the installation and complete Apple's prompts. Sideloadly signs the app for the device. A personal installation may receive a different application identifier and separate local storage.
 3. Enable Developer Mode and trust the developer profile in iOS Settings if prompted. Launch Cogni and verify password login, offline restart, browser email fallback and messaging. Renew signing before the personal provisioning profile expires. Remote push and Universal Links require an appropriately provisioned build.
 
 ## Domain services
@@ -238,3 +243,7 @@ npm run mail:browser -- --dry
 ```
 
 To test actual Resend delivery to the delivery simulator, run `npm run mail:browser -- --send-test` using a private .env with the production origins and a key permitted to send and read test messages and inspect domains. The command sends one message to a unique delivered+ address at resend.dev. Firefox loads the public site with normal certificate validation. The browser test directs API calls to a disposable local replica set, so it cannot verify the hosted database or deployed API's private environment. The dry option captures the message before sending. Both modes check the verified sender and tracking configuration.
+
+`npm run mail:check` also compares live DNS with the TXT and CNAME records returned by Resend. If a record is missing, copy the current host and target from the verified domain's DNS settings in Resend. Use DNS-only CNAME records in Cloudflare and rerun the check after propagation. A verified domain status alone can miss a subsequent DNS change.
+
+For an authorized mailbox test, set `RESEND_REPLY_TO` in your private environment to an inbox you control and run `npm run mail:browser -- --send-test --to-reply`. This sends one real email. The test checks the provider's delivery event and consumes the link in the isolated API. Confirm inbox placement separately. To investigate production reports, match the logged Resend message ID to the delivery timeline and check bounces and suppressions. Keep verification links out of support tickets and logs.

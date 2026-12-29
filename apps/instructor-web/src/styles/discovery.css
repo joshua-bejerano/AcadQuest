@@ -301,32 +301,10 @@ a.tile,
 }
 .media {
   height: 100%;
-  background: var(--pastel, #dcebff);
+  background: var(--surface);
   isolation: isolate;
 }
-.media[data-icon="lesson"],
-.media[data-icon="laptop"],
-.media[data-icon="students"],
-.media[data-icon="globe"] {
-  --pastel: #d8f4ea;
-}
-.media[data-icon="microscope"],
-.media[data-icon="books"],
-.media[data-icon="quiz"] {
-  --pastel: #eae4ff;
-}
-.media[data-icon="notebook"],
-.media[data-icon="gift"],
-.media[data-icon="palette"] {
-  --pastel: #ffe5dc;
-}
-.media[data-icon="calculator"],
-.media[data-icon="chart"] {
-  --pastel: #fff0cd;
-}
-[data-theme="dark"] .media {
-  background: #242424;
-}
+.media[data-icon] { background: var(--brand); }
 .media:before,
 .media:after {
   content: "";

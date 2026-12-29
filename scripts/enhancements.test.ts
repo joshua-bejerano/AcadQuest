@@ -63,9 +63,8 @@ try {
   assert.equal(wrongOrigin.body.code, "EMAIL_NOT_CONFIGURED");
   process.env.CLIENT_URL = process.env.WEB_ORIGIN;
   mail.fail(true);
-  const failed = await signUp().send(signup).expect(200);
-  assert.equal(failed.body.pending,true);
-  await new Promise(resolve=>setTimeout(resolve,50));
+  const failed = await signUp().send(signup).expect(503);
+  assert(failed.body.error && !failed.body.pending);
   assert.equal(
     await mongoose.connection
       .db!.collection("users")

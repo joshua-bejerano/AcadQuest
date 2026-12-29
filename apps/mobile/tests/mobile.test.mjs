@@ -126,3 +126,22 @@ test("history merges reordered retries, socket echoes and paged messages", () =>
     [sent, other, first],
   );
 });
+
+import { dismissSwipe, fieldOffset } from "../src/formGeometry.ts";
+
+test("form drag requires downward travel or an intentional flick", () => {
+  assert.equal(dismissSwipe(-110, 1), false);
+  assert.equal(dismissSwipe(16, 2), false);
+  assert.equal(dismissSwipe(50, 0.25), false);
+  assert.equal(dismissSwipe(32, 1), true);
+  assert.equal(dismissSwipe(90, 0), true);
+});
+
+test("focused fields stay within the form body as the keyboard resizes it", () => {
+  assert.equal(fieldOffset(0, 120, 550, 460, 58), 0);
+  assert.equal(fieldOffset(0, 120, 300, 460, 58), 110);
+  assert.equal(fieldOffset(110, 120, 300, 350, 58), 110);
+  assert.equal(fieldOffset(110, 120, 300, 81, 58), 59);
+  assert.equal(fieldOffset(0, 120, 300, 121, 58), 0);
+  assert.equal(fieldOffset(80, 120, 160, 100, 300), 80);
+});

@@ -1,6 +1,6 @@
 import {Loader} from "./Loader";
 import { useIsFocused } from "expo-router";
-import { useContext, useState } from "react";
+import { useContext, useState, useEffect } from "react";
 import {
   Image,
   Keyboard,
@@ -25,6 +25,7 @@ import { palette as c } from "../palette";
 import { cogni } from "./cogni";
 import { BrandMark } from "./Brand";
 import { PrivacyLink } from "./AccountPrivacy";
+import { CodeInput } from "./CodeInput";
 import { AuthField } from "./AuthField";
 import { Overlay } from "./Overlay";
 import { PersonalFields, phoneIssue } from "./PersonalDetails";
@@ -39,6 +40,7 @@ const headings = {
   details: "Personal information",
   photo: "Add a profile photo",
   verify: "Check your email",
+  otp: "Enter your code",
 };
 type Step = keyof typeof headings;
 const registration: Step[] = ["signup", "details", "photo"];
@@ -70,6 +72,17 @@ function AuthSheet({ close }: { close: () => void }) {
   const [identifier, identify] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [code,setCode]=useState("");
+  const [requested,stamp]=useState(0);
+  const [now,tick]=useState(Date.now);
+  const otp=step==="otp";
+  const remaining=Math.max(0,Math.ceil((requested+60000-now)/1000));
+  const expired=otp && now>=requested+300000;
+  useEffect(()=>{
+    if(!otp||expired)return;
+    const timer=setInterval(()=>tick(Date.now()),1000);
+    return ()=>clearInterval(timer);
+  },[otp,expired]);
   const [password, setPassword] = useState("");
   const [details, changeDetails] = useState<PersonalDetails>({});
   const [picture, choose] = useState<Attachment>();
@@ -90,6 +103,7 @@ function AuthSheet({ close }: { close: () => void }) {
     Keyboard.dismiss();
     say("");
     validate(false);
+    if(next!=="otp")setCode("");
     setStep(next);
   }
   function dismiss() {
@@ -130,11 +144,20 @@ function AuthSheet({ close }: { close: () => void }) {
       setPicking(false);
     }
   }
-  function request(kind: "login" | "reset") {
+  function requestCode(){
+    if(locked)return;
+    Keyboard.dismiss();
+    return run(async()=>{
+      await api.call("auth/otp",{email:account,mobile:true},false);
+      const start=Date.now();
+      stamp(start);tick(start);setPassword("");setCode("");go("otp");
+    });
+  }
+  function requestReset() {
     validate(true);
     if (phone || issue("email", account)) return;
     return run(async () => {
-      await verification.request(account, kind);
+      await verification.request(account, "reset");
       setPassword("");
       go("verify");
     });
@@ -146,7 +169,12 @@ function AuthSheet({ close }: { close: () => void }) {
       if (!phone && issue("email", account)) return;
       identify(account);
       if (phone) return go("password");
-      return request("login");
+      return requestCode();
+    }
+    if (otp) {
+      if(expired||code.length!==6)return;
+      Keyboard.dismiss();
+      return run(()=>restoreAccount({purpose:"mobile-login",email:account,code},account));
     }
     if (step === "signup") {
       if (
@@ -222,10 +250,11 @@ function AuthSheet({ close }: { close: () => void }) {
   const entry = step === "entry";
   const keyboardInsets = Platform.OS === "ios" && index >= 0;
   const verify = step === "verify";
+  const blocked = locked || (otp && (expired || code.length !== 6));
   return (
     <Overlay close={back}>
       <KeyboardAvoidingView
-        enabled={!keyboardInsets}
+        enabled={Platform.OS==="ios" && !keyboardInsets}
         behavior="padding"
         style={{
           flex: 1,
@@ -425,16 +454,20 @@ function AuthSheet({ close }: { close: () => void }) {
                   </Text>
                 </>
               )}
+              {otp && <>
+                <Text style={note}>If eligible, check {account.replace(/^(.).*@/,"$1•••@")} for a six-digit code. It expires in five minutes.</Text>
+                <CodeInput key={requested} value={code} disabled={locked||expired}
+                  onChange={digits=>{setCode(digits);say("");}}/>
+                {expired && <Text accessibilityRole="alert" style={{color:c.danger}}>Code expired. Request a new code.</Text>}
+              </>}
               {verify && (
                 <>
                   <Text style={note}>
-                    If eligible, a{" "}
+                    If eligible, look for a{" "}
                     {verification.purpose === "verify"
                       ? "verification"
-                      : verification.purpose === "login"
-                        ? "sign-in"
-                        : "password reset"}{" "}
-                    link will be sent to{" "}
+                      : "password reset"}{" "}
+                    link at{" "}
                     {verification.email.replace(/^(.).*@/, "$1•••@")}. Open it
                     within 30 minutes.
                   </Text>
@@ -461,8 +494,8 @@ function AuthSheet({ close }: { close: () => void }) {
               )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ busy, disabled: locked }}
-                disabled={locked}
+                accessibilityState={{ busy, disabled: blocked }}
+                disabled={blocked}
                 onPress={verify ? back : submit}
                 style={({ pressed }) => ({
                   backgroundColor: cogni.blue,
@@ -470,7 +503,7 @@ function AuthSheet({ close }: { close: () => void }) {
                   borderRadius: 14,
                   justifyContent: "center",
                   alignItems: "center",
-                  opacity: pressed || locked ? 0.78 : 1,
+                  opacity: blocked ? 0.5 : pressed ? 0.78 : 1,
                 })}
               >
                 {busy ? (
@@ -483,7 +516,7 @@ function AuthSheet({ close }: { close: () => void }) {
                       color: "#FFFFFF",
                     }}
                   >
-                    {verify
+                    {otp ? "Verify and sign in" : verify
                       ? "Change email"
                       : step === "photo"
                         ? "Create account"
@@ -529,11 +562,16 @@ function AuthSheet({ close }: { close: () => void }) {
                       say("Enter your email address to recover your account.");
                       return;
                     }
-                    void request("reset");
+                    void requestReset();
                   })}
                   {link("Create account", signup)}
                 </>
               )}
+              {otp && <>
+                {link(remaining ? "Resend code in "+remaining+"s" : "Resend code",requestCode,locked||!!remaining)}
+                {link("Change email",back)}
+                {link("Use password",()=>go("password"))}
+              </>}
               {verify &&
                 link(
                   verification.label,

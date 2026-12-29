@@ -5,6 +5,7 @@ export const groups = {
   Assessments: ["All assessments", "Quizzes", "Exams", "Question Banks"],
   Records: ["Students", "Attendance", "Grades", "Rewards", "Analytics"],
 } as const;
+export const adminGroups = {...groups, Records: ["Instructors", ...groups.Records]} as const;
 export type Group = keyof typeof groups;
 export const instructorNav = [
   "Dashboard",
@@ -34,6 +35,7 @@ export const icons: Record<string, Category> = {
   Exams: "Assessments",
   "Question Banks": "Materials",
   Students: "Students",
+  Instructors: "Students",
   Attendance: "Calendar",
   Grades: "Grades",
   Rewards: "Rewards",

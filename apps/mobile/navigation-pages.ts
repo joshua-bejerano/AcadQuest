@@ -30,6 +30,7 @@ const student: Record<string, string> = {
   "/search": "Home",
 };
 const instructor: Record<string, string> = {
+  "/instructors": "Instructors",
   "/instructor": "Dashboard",
   "/instructor/classes": "Classes",
   "/instructor/activities": "Activities",
@@ -68,6 +69,7 @@ export function navigationPage(
   return instructor[path] || "Dashboard";
 }
 export function navigationParent(page: string, teacher: boolean) {
+  if (teacher && page === "Instructors") return "Records";
   const menus = teacher ? groups : studentGroups;
   return (
     Object.entries(menus).find(([, items]) =>

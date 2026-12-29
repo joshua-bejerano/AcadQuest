@@ -1,8 +1,8 @@
 import { DetailCover } from "./Details";
-import {confirmTask} from "../../../packages/shared/processing";
+import { confirmTask } from "../../../packages/shared/processing";
 import { View } from "react-native";
 import { CircleCheck, Circle, Clock } from "lucide-react-native";
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { Text } from "../Type";
 import { s, palette as c, Art, Row } from "../ui";
 import {
@@ -13,7 +13,7 @@ import {
 import type { Room, Quiz } from "../../../packages/shared";
 import { MaterialLink } from "./MaterialPicker";
 import { api, SessionContext } from "./session";
-import { Button } from "./controls";
+import { Button, Input } from "./controls";
 
 export function QuizAttempt({
   room: r,
@@ -28,7 +28,7 @@ export function QuizAttempt({
   move: (next: number) => void;
   now: number;
 }) {
-
+  const [draft, write] = useState<string>();
   const { busy, run } = useContext(SessionContext)!;
   const item = q.id,
     a = r.attempts.find((x) => x.quiz === item);
@@ -77,6 +77,15 @@ export function QuizAttempt({
           {r.ledger.some((e) => e.ref === q.id && e.amount > 0) &&
             note("1 merit point earned")}
           {note("Submitted")}
+          {a.review?.map((x, i) => (
+            <View key={i}>
+              <Text style={s.label}>
+                {x.prompt} · {x.correct ? "Correct" : "Incorrect"}
+              </Text>
+              {note("Your answer · " + (x.response || "Unanswered"))}
+              {note("Accepted · " + x.expected)}
+            </View>
+          ))}
         </View>
       </>
     );
@@ -91,6 +100,8 @@ export function QuizAttempt({
     );
   const i = a.order[step],
     p = q.questions[i],
+    value = draft ?? String(a.answers[i] ?? ""),
+    unsaved = !!p.kind && value !== String(a.answers[i] ?? ""),
     left = Math.ceil((a.until - now) / 1000);
   return (
     <>
@@ -136,6 +147,31 @@ export function QuizAttempt({
         <Text accessibilityLiveRegion="polite" style={s.note}>
           {busy ? "Saving…" : Object.keys(a.answers).length + " answers saved"}
         </Text>
+        {p.kind && (
+          <>
+            <Input
+              label="Your answer"
+              value={value}
+              editable={!busy}
+              set={write}
+              maxLength={500}
+            />
+            {button(
+              "Save answer",
+              () => {
+                write(value.trim());
+                void act("answer", item, {
+                  answer: value.trim(),
+                  version: a.version,
+                  question: i,
+                });
+              },
+              true,
+              !unsaved || !value.trim(),
+            )}
+            {unsaved && button("Discard edit", () => write(undefined), false)}
+          </>
+        )}
         {a.choices[i].map((j, k) => (
           <Row
             answer
@@ -155,15 +191,46 @@ export function QuizAttempt({
       </View>
       <View style={[s.row, { marginTop: "auto" }]}>
         <View style={s.fill}>
-          {button("Previous", () => move(step - 1), false, !step)}
+          {button(
+            "Previous",
+            () => {
+              write(undefined);
+              move(step - 1);
+            },
+            false,
+            !step || unsaved,
+          )}
         </View>
         <View style={s.fill}>
           {step + 1 < a.order.length
-            ? button("Next", () => move(step + 1))
-            : button("Submit answers",async()=>{
-                if(await confirmTask("submit","Submit quiz?","Submit",Object.keys(a.answers).length+" of "+a.order.length+" answered"))
-                act("submit",item,{version:a.version})
-              })}
+            ? button(
+                "Next",
+                () => {
+                  write(undefined);
+                  move(step + 1);
+                },
+                true,
+                unsaved,
+              )
+            : button(
+                "Submit answers",
+                async () => {
+                  if (
+                    await confirmTask(
+                      "submit",
+                      "Submit quiz?",
+                      "Submit",
+                      Object.keys(a.answers).length +
+                        " of " +
+                        a.order.length +
+                        " answered",
+                    )
+                  )
+                    act("submit", item, { version: a.version });
+                },
+                true,
+                unsaved,
+              )}
         </View>
       </View>
     </>

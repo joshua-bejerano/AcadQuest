@@ -4,7 +4,7 @@ See [Build and deploy](BUILD_AND_DEPLOY.md) for release configuration, validatio
 
 ## Application structure
 
-The website uses React and TypeScript. Students and instructors sign in on the same page. Verified students open `/student/dashboard` and instructors open `/dashboard`. Sign-in preserves authorized return paths. Each page link requests a new document from the server. React generates the HTML for that URL, and the browser loads the shared React interface. Use the web server for development and deployment. See [web hosting](docs/web-architecture.md#hosting).
+The website uses React and TypeScript. Students and instructors sign in on the same page. Verified students open `/student/dashboard` and instructors open `/dashboard`. Sign-in preserves authorized return paths. Each page link requests a new document from the server. React generates the HTML for that URL, and the browser loads the shared React interface. Use the web server for development and deployment. See [web hosting](BUILD_AND_DEPLOY.md#hosting).
 
 The React Native app uses five Expo Router tabs per role and role-protected detail routes with instant transitions in `apps/mobile/src/app`. Both clients save records through the same MongoDB API. The browser remembers the last classroom per instructor in local storage. The phone stores the classroom preference and rotating session credential in SecureStore. Saved records require an API connection to load.
 
@@ -53,25 +53,21 @@ Lessons accept PDF and DOCX files up to 8 MiB. Other attachments accept PDF, PNG
 
 Run `npm run ui` with Chrome and LibreOffice installed to test mixed-size lesson documents, browser navigation and database persistence. The test generates five-page PDF and DOCX files with A4, landscape Letter, Legal, custom and portrait Letter pages. At 100%, the viewer maps 72 PDF points to 96 CSS pixels. Fit modes recalculate for each page, including when the window changes size.
 
-Compare the [desktop reader](docs/screens/web-lesson-viewer.png), [narrow DOCX reader](docs/screens/docx-narrow.png) and [expanded PDF](docs/screens/pdf-fullscreen.png). The iPhone captures show the [instructor dashboard](docs/screens/ios/dashboard.png), [search results](docs/screens/ios/results.png), [hidden lesson](docs/screens/ios/hidden.png), [hidden attachment](docs/screens/ios/attachment.png), and the same PDF in [portrait](docs/screens/ios/pdf.png), [landscape](docs/screens/ios/landscape.png) and [full screen](docs/screens/ios/expanded.png). All examples use test accounts.
-
  New files use a private MongoDB collection with transactional replacements. Existing S3 documents still require S3_BUCKET, AWS_REGION, AWS credentials and the original S3_ENDPOINT when applicable. Download links expire after 60 seconds. The API validates file signatures and sizes. Production malware scanning remains a separate deployment concern.
 
-See the [web architecture and verification report](docs/web-architecture.md) for the route map and hosting configuration.
+See the [web architecture and verification report](BUILD_AND_DEPLOY.md) for the route map and hosting configuration.
 
 ## Interface previews
 
-Chrome captures from the current production build show the [desktop dashboard](docs/screens/cogni/1440.png), [mobile instructor dashboard](docs/screens/cogni/390.png), [student dashboard](docs/screens/cogni/student.png), [dark theme](docs/screens/cogni/dark.png) and [mobile sign-in](docs/screens/cogni/login.png). Run `npm run ui:cogni` for updated captures in the operating system temporary directory. The older walkthroughs below cover previous revisions.
+Run `npm run ui:cogni` for current captures in the operating system temporary directory.
 
 The sign-in demonstration uses local sample data in `packages/shared/Showcase.tsx`. Web and native render the same 24-second timeline using CSS keyframes and React Native Animated. The phone and laptop use projected vector hardware. Both clients share subject abbreviations, instructor navigation, dashboard metrics and quick actions. The browser renders the instructor dashboard components directly, and the mobile preview uses native text and vector icons. The preview never requests account data.
 
 Instructors can open View material in the mobile app to add or remove supplementary PDF and DOCX documents. All files inherit the lesson’s access window and visibility. The original document remains editable in the lesson editor.
 
-The [desktop preview](docs/screens/auth-dark-1440.png), [tablet preview](docs/screens/auth-light-768.png), [phone sign-in](docs/screens/ios/login.png) and [keyboard layout](docs/screens/ios/keyboard.png) show how the composition changes with screen size. The [student activity](docs/screens/ios/dark-activity.png) and [instructor review](docs/screens/dark-submissions.png) use separate areas for instructions, submitted work and feedback.
-
 ## Verification
 
-See [question banks, access and attachment checks](docs/enhancements/README.md) for the latest changes. See the [interface review and captured screens](docs/refinement/README.md) for the web and mobile changes, test coverage and platform limitations.
+See [question banks, access and attachment checks](docs/enhancements/README.md) for the latest changes. See the [interface review](docs/refinement/README.md) for the web and mobile changes, test coverage and platform limitations.
 
 Run npm run check, npm test, npm run build -w apps/instructor-web and npm ls --all. In apps/mobile run npx expo install --check, npx expo-doctor@latest and npx expo export --platform android. Native preview requires an Android toolchain or authenticated EAS account.
 

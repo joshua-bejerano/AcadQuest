@@ -1,3 +1,4 @@
+import {answerReview} from "../../packages/shared/identification.ts";
 import type { Room } from "../../packages/shared/index.ts";
 import { statusOf, type Material } from "../../packages/shared/access.ts";
 
@@ -74,13 +75,15 @@ export function roomView(
     quizzes: r.quizzes.map((q) => {
       const accessible =
         statusOf(q, now) === "Available" && activeAttempts.has(q.id);
+      const submitted=r.attempts.find(a=>a.quiz===q.id&&a.score!==undefined);
+      if(submitted&&(q.final||now>=q.end))submitted.review=submitted.order.map(i=>answerReview(q.questions[i],submitted,i));
       redactFile(q, !accessible);
       return {
         ...q,
         questionCount: q.questions.length,
         fileName: undefined,
         questions: accessible
-          ? q.questions.map(({ prompt, choices }) => ({ prompt, choices }))
+          ? q.questions.map(({ prompt, choices,kind }) => ({ prompt, choices,...(kind&&{kind}) }))
           : [],
       };
     }),

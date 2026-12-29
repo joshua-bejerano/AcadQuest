@@ -2,16 +2,10 @@ import { useDockInset } from "../GlassDock";
 import { useNavigationGuard } from "../../navigation";
 import { useIsFocused } from "expo-router";
 import { BankSearch } from "../Search";
-import { Overlay } from "../Overlay";
-import { Sheet, usePrompt } from "../Sheet";
+
+import { FormSheet, Sheet, usePrompt } from "../Sheet";
 import React, { useState } from "react";
-import {
-  BackHandler,
-  ScrollView,
-  View,
-  KeyboardAvoidingView,
-  Pressable,
-} from "react-native";
+import { BackHandler, ScrollView, View, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCircle2, Circle } from "lucide-react-native";
 import { PageHeader, StickyHeader } from "../Headers";
@@ -47,6 +41,41 @@ export function Banks(props: Props) {
     </>
   );
 }
+// Navigation hooks belong to the route, outside the editor's overlay portal.
+function BankNavigation({
+  screen,
+  busy,
+  leave,
+  reset,
+  back,
+}: {
+  screen: string;
+  busy: boolean;
+  leave: (next: () => void) => void;
+  reset: () => void;
+  back: () => void;
+}) {
+  useNavigationGuard(
+    screen || busy
+      ? (next) =>
+          leave(() => {
+            reset();
+            next();
+          })
+      : undefined,
+  );
+  const focused = useIsFocused();
+  React.useEffect(() => {
+    if (screen || !focused) return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      back();
+      return true;
+    });
+    return () => listener.remove();
+  }, [focused, screen, busy, back]);
+
+  return null;
+}
 export function Workspace({
   prior,
   onPick,
@@ -78,7 +107,9 @@ export function Workspace({
   React.useEffect(() => {
     if (b.error) scroll.current?.scrollTo({ y: 0 });
   }, [b.error]);
+  const baseline = React.useRef("");
   function start(title: string, item = emptyQuestion()) {
+    baseline.current = JSON.stringify(item);
     open(title);
     edit(item);
     b.review(undefined);
@@ -86,10 +117,17 @@ export function Workspace({
     b.warn("");
     rename(title === "Rename bank" ? bank?.name || "" : "");
   }
+  const dirty =
+    screen === "Import questions"
+      ? !!file
+      : screen === "Move questions"
+        ? !!dest
+        : screen.endsWith("bank")
+          ? name !== (screen === "Rename bank" ? bank?.name || "" : "")
+          : !!screen && baseline.current !== JSON.stringify(q);
   function leave(next: () => void) {
     if (busy) return;
-    if (!screen || screen === "Import questions" || screen === "Move questions")
-      return next();
+    if (!dirty) return next();
     notify("Discard unsaved edits?", undefined, [
       { text: "Keep editing" },
       { text: "Discard", style: "destructive", onPress: next },
@@ -151,6 +189,24 @@ export function Workspace({
       <Text style={[s.body, s.fill]}>{label}</Text>
     </Pressable>
   );
+  const browse = (
+    <Button
+      primary={!preview}
+      label={file ? "Replace file" : "Browse files"}
+      onPress={async () => {
+        try {
+          const f = await chooseFile(false, ".txt,.xml,.xlsx", 5);
+          if (!f) return;
+          attach(f.name);
+          const form = new FormData();
+          form.append("file", f.data, f.name);
+          await b.upload(form);
+        } catch (e) {
+          b.warn((e as Error).message);
+        }
+      }}
+    />
+  );
   const importer = (
     <Card title="Import up to 100 questions">
       <Text style={s.note}>
@@ -174,21 +230,8 @@ export function Workspace({
         ))}
       </View>
       {!!file && <Text>{file}</Text>}
-      <Button
-        label={file ? "Replace file" : "Browse files"}
-        onPress={async () => {
-          try {
-            const f = await chooseFile(false, ".txt,.xml,.xlsx", 5);
-            if (!f) return;
-            attach(f.name);
-            const form = new FormData();
-            form.append("file", f.data, f.name);
-            await b.upload(form);
-          } catch (e) {
-            b.warn((e as Error).message);
-          }
-        }}
-      />
+      {preview && browse}
+
       {preview && (
         <>
           <Text style={s.label}>
@@ -216,429 +259,455 @@ export function Workspace({
               ))}
             </View>
           ))}
-          <Button
-            primary
-            disabled={!preview.token}
-            label="Confirm import"
-            onPress={() => submit("confirm", { token: preview.token })}
-          />
         </>
       )}
     </Card>
   );
-  const content = (
+
+  const status = (
     <>
-      <KeyboardAvoidingView
-        enabled={!inline}
-        behavior="padding"
-        style={{
-          flex: 1,
-          backgroundColor: c.paper,
-          paddingTop: insets.top,
-          paddingLeft: insets.left,
-          paddingRight: insets.right,
-        }}
-      >
-        <View style={s.fill}>
-          <StickyHeader>
-            <PageHeader title={screen || "Question Banks"} back={back} />
-            {!screen && bank && (
-              <BankSearch
-                placeholder="Search questions or topics"
-                source={b.suggestions}
-                select={(item) => {
-                  expand(item.id);
-                  b.focusQuestion(item);
-                  scroll.current?.scrollTo({ y: 0 });
-                }}
-              />
-            )}
-          </StickyHeader>
-          {busy && (
-            <Text style={[s.note, { padding: 12 }]}>
-              {b.progress ? "Uploading · " + b.progress + "%" : "Working…"}
-            </Text>
+      {busy && (
+        <Text style={s.note}>
+          {b.progress ? "Uploading · " + b.progress + "%" : "Working…"}
+        </Text>
+      )}
+      {!!b.error && (
+        <Text accessibilityRole="alert" style={{ color: c.danger }}>
+          {b.error}
+        </Text>
+      )}
+    </>
+  );
+  const search = bank && (
+    <BankSearch
+      placeholder="Search questions or topics"
+      source={b.suggestions}
+      select={(item) => {
+        expand(item.id);
+        b.focusQuestion(item);
+        scroll.current?.scrollTo({ y: 0 });
+      }}
+    />
+  );
+  const list = (
+    <>
+      {bank && (
+        <>
+          {b.q && (
+            <Button label="All questions" onPress={() => b.focusQuestion()} />
           )}
-          <ScrollView
-            pointerEvents={busy ? "none" : "auto"}
-            keyboardShouldPersistTaps="handled"
-            ref={scroll}
-            key={screen}
-            contentContainerStyle={[
-              s.page,
-              {
-                paddingTop: 16,
-                paddingBottom: inline ? dock + 24 : insets.bottom + 24,
-                gap: 16,
-              },
-            ]}
+          <Options
+            items={["All types", ...kinds.map((k) => kindLabel[k])]}
+            value={b.type ? kindLabel[b.type] : "All types"}
+            set={(x) => b.filter(kinds.find((k) => kindLabel[k] === x) || "")}
+          />
+          <View style={row}>
+            <Text style={[s.note, s.fill]}>
+              {b.total} {b.total === 1 ? "question" : "questions"} · Page{" "}
+              {b.page}
+            </Text>
+            <Button
+              label={"Question " + (b.dir === "asc" ? "↑" : "↓")}
+              onPress={() => b.order("prompt")}
+            />
+          </View>
+        </>
+      )}
+
+      {!screen && status}
+      {!screen && !!b.error && <Button label="Retry" onPress={b.retry} />}
+      {!screen && !!b.message && <Text style={s.note}>{b.message}</Text>}
+      <>
+        {!banks.length && !b.loading && !b.error && (
+          <View
+            style={{
+              alignItems: "center",
+              gap: 12,
+              paddingVertical: 20,
+            }}
           >
-            {!screen && bank && (
-              <>
-                {b.q && (
-                  <Button
-                    label="All questions"
-                    onPress={() => b.focusQuestion()}
-                  />
+            <Art name="books" size={96} />
+            <Text style={s.heading}>No question banks yet</Text>
+          </View>
+        )}
+        {banks.length > 0 && (
+          <View>
+            {banks.map((x) => (
+              <View key={x.id}>
+                {option(
+                  x.name + " (" + x.count + ")",
+                  active.includes(x.id),
+                  () => b.toggleBank(x.id),
                 )}
-                <Options
-                  items={["All types", ...kinds.map((k) => kindLabel[k])]}
-                  value={b.type ? kindLabel[b.type] : "All types"}
-                  set={(x) =>
-                    b.filter(kinds.find((k) => kindLabel[k] === x) || "")
-                  }
-                />
-                <View style={row}>
-                  <Text style={[s.note, s.fill]}>
-                    {b.total} {b.total === 1 ? "question" : "questions"} · Page{" "}
-                    {b.page}
-                  </Text>
-                  <Button
-                    label={"Question " + (b.dir === "asc" ? "↑" : "↓")}
-                    onPress={() => b.order("prompt")}
-                  />
-                </View>
+              </View>
+            ))}
+          </View>
+        )}
+        {!pick && (
+          <View style={banks.length ? row : undefined}>
+            <Button
+              primary={!banks.length}
+              label="New bank"
+              onPress={() => start("New bank")}
+            />
+            {bank && (
+              <>
+                <Button label="Rename" onPress={() => start("Rename bank")} />
+                <Button label="Delete bank" onPress={() => destroy(true)} />
               </>
             )}
-            {!!b.error && (
-              <>
-                <Text accessibilityRole="alert" style={{ color: c.danger }}>
-                  {b.error}
+          </View>
+        )}
+        {!bank && !b.loading && (
+          <Text style={s.note}>
+            {banks.length
+              ? "Choose a bank to browse questions."
+              : pick
+                ? "Create a bank in Assessments first."
+                : "Group questions by subject and reuse them in quizzes or exams."}
+          </Text>
+        )}
+        {bank && (
+          <>
+            {pick ? (
+              <Card title="Additional random questions">
+                <Text style={s.note}>
+                  Excludes existing and manually selected questions. Limit of
+                  100 per assessment.
                 </Text>
-                {!screen && <Button label="Retry" onPress={b.retry} />}
-              </>
-            )}
-            {!screen && !!b.message && <Text style={s.note}>{b.message}</Text>}
-            {screen === "Import questions" ? (
-              importer
-            ) : screen === "Move questions" ? (
-              <>
-                {banks
-                  .filter((x) => x !== bank)
-                  .map((x) => (
-                    <View key={x.id}>
-                      {option(x.name, dest === x.id, () => to(x.id))}
-                    </View>
-                  ))}
-                <Button
-                  primary
-                  disabled={!dest}
-                  label="Move questions"
-                  onPress={() =>
-                    submit("move", {
-                      version: bank?.version,
-                      to: dest,
-                      ids: selected,
-                    })
-                  }
-                />
-              </>
-            ) : screen.endsWith("bank") ? (
-              <>
-                <Input label="Bank name" value={name} set={rename} />
-                <Button
-                  primary
-                  label="Save bank"
-                  disabled={!name.trim()}
-                  onPress={() =>
-                    submit("banks", {
-                      name,
-                      ...(screen === "Rename bank"
-                        ? { id: bank?.id, version: bank?.version }
-                        : {}),
-                    })
-                  }
-                />
-              </>
-            ) : screen ? (
-              <Card title={bank?.name || ""}>
-                <Options
-                  items={kinds.map((k) => kindLabel[k])}
-                  value={kindLabel[q.type]}
-                  set={(v) =>
-                    edit(
-                      changeType(q, v === kindLabel.MCQ ? "MCQ" : "TRUE_FALSE"),
-                    )
-                  }
-                />
-                <Input
-                  label="Topic (optional)"
-                  value={q.topic}
-                  set={(topic) => patch({ topic })}
-                />
-                <Input
-                  label="Question"
-                  multi
-                  value={q.prompt}
-                  set={(prompt) => patch({ prompt })}
-                />
-                {q.type === "MCQ" &&
-                  q.choices.map((v, i) => (
-                    <View key={i} style={{ gap: 8 }}>
-                      <Input
-                        label={"Choice " + (i + 1)}
-                        value={v}
-                        set={(x) =>
-                          patch({
-                            choices: q.choices.map((a, j) => (i === j ? x : a)),
-                          })
-                        }
-                      />
-                      {q.choices.length > 2 && (
-                        <Button
-                          label={"Remove choice " + (i + 1)}
-                          onPress={() => edit(removeChoice(q, i))}
-                        />
-                      )}
-                    </View>
-                  ))}
-                {q.type === "MCQ" && q.choices.length < 10 && (
-                  <Button
-                    label="Add choice"
-                    onPress={() => patch({ choices: [...q.choices, ""] })}
-                  />
-                )}
-                <Text style={s.note}>Correct answer</Text>
-                <Options
-                  items={
-                    q.type === "MCQ"
-                      ? q.choices.map((_, i) => String(i + 1))
-                      : q.choices
-                  }
-                  value={
-                    q.type === "MCQ" ? String(q.key + 1) : q.choices[q.key]
-                  }
-                  set={(x) =>
-                    patch({
-                      key: q.type === "MCQ" ? +x - 1 : q.choices.indexOf(x),
-                    })
-                  }
-                />
-                {option("Tie-breaker", q.tie, () => patch({ tie: !q.tie }))}
-                <Button
-                  primary
-                  label="Save question"
-                  onPress={() => {
-                    const error = questionIssue(q, q.type);
-                    if (error) return b.warn(error);
-                    void submit("question", q);
-                  }}
-                />
+                <View style={s.row}>
+                  <View style={s.fill}>
+                    <Input
+                      numeric
+                      label="Multiple choice"
+                      value={b.mcq}
+                      set={b.setMcq}
+                    />
+                  </View>
+                  <View style={s.fill}>
+                    <Input
+                      numeric
+                      label="True or false"
+                      value={b.tf}
+                      set={b.setTf}
+                    />
+                  </View>
+                </View>
               </Card>
             ) : (
-              <>
-                {!banks.length && !b.loading && !b.error && (
-                  <View
-                    style={{
-                      alignItems: "center",
-                      gap: 12,
-                      paddingVertical: 20,
-                    }}
-                  >
-                    <Art name="books" size={96} />
-                    <Text style={s.heading}>No question banks yet</Text>
-                  </View>
-                )}
-                {banks.length > 0 && (
-                  <View>
-                    {banks.map((x) => (
-                      <View key={x.id}>
-                        {option(
-                          x.name + " (" + x.count + ")",
-                          active.includes(x.id),
-                          () => b.toggleBank(x.id),
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                )}
+              <View style={row}>
+                <Button
+                  primary
+                  label="Add question"
+                  onPress={() => start("New question")}
+                />
+                <Button
+                  label="Import questions"
+                  onPress={() => start("Import questions")}
+                />
+              </View>
+            )}
+            {selected.length > 0 && (
+              <View style={row}>
+                <Button
+                  label={"Clear " + selected.length + " selected"}
+                  onPress={() => b.select([])}
+                />
                 {!pick && (
-                  <View style={banks.length ? row : undefined}>
-                    <Button
-                      primary={!banks.length}
-                      label="New bank"
-                      onPress={() => start("New bank")}
-                    />
-                    {bank && (
-                      <>
-                        <Button
-                          label="Rename"
-                          onPress={() => start("Rename bank")}
-                        />
-                        <Button
-                          label="Delete bank"
-                          onPress={() => destroy(true)}
-                        />
-                      </>
-                    )}
-                  </View>
-                )}
-                {!bank && !b.loading && (
-                  <Text style={s.note}>
-                    {banks.length
-                      ? "Choose a bank to browse questions."
-                      : pick
-                        ? "Create a bank in Assessments first."
-                        : "Group questions by subject and reuse them in quizzes or exams."}
-                  </Text>
-                )}
-                {bank && (
                   <>
-                    {pick ? (
-                      <Card title="Additional random questions">
-                        <Text style={s.note}>
-                          Excludes existing and manually selected questions.
-                          Limit of 100 per assessment.
-                        </Text>
-                        <View style={s.row}>
-                          <View style={s.fill}>
-                            <Input
-                              numeric
-                              label="Multiple choice"
-                              value={b.mcq}
-                              set={b.setMcq}
-                            />
-                          </View>
-                          <View style={s.fill}>
-                            <Input
-                              numeric
-                              label="True or false"
-                              value={b.tf}
-                              set={b.setTf}
-                            />
-                          </View>
-                        </View>
-                      </Card>
-                    ) : (
-                      <View style={row}>
-                        <Button
-                          primary
-                          label="Add question"
-                          onPress={() => start("New question")}
-                        />
-                        <Button
-                          label="Import questions"
-                          onPress={() => start("Import questions")}
-                        />
-                      </View>
-                    )}
-                    {selected.length > 0 && (
-                      <View style={row}>
-                        <Button
-                          label={"Clear " + selected.length + " selected"}
-                          onPress={() => b.select([])}
-                        />
-                        {!pick && (
-                          <>
-                            <Button
-                              label="Delete selected"
-                              onPress={() => destroy(false)}
-                            />
-                            {banks.length > 1 && (
-                              <Button
-                                label="Move selected"
-                                onPress={() => {
-                                  to("");
-                                  start("Move questions");
-                                }}
-                              />
-                            )}
-                          </>
-                        )}
-                      </View>
-                    )}
-                    {b.loading ? (
-                      <Skeleton inline />
-                    ) : !b.rows.length ? (
-                      <Text style={s.note}>
-                        {b.q || b.type
-                          ? "No matching questions."
-                          : "This bank is empty."}
-                      </Text>
-                    ) : (
-                      b.rows.map((x) => (
-                        <View
-                          key={x.id}
-                          style={{
-                            gap: 8,
-                            borderBottomWidth: 0.5,
-                            borderColor: c.line,
-                            paddingBottom: 12,
-                          }}
-                        >
-                          {option(x.prompt, selected.includes(x.id), () =>
-                            b.toggle(x.id),
-                          )}
-                          <Text style={s.note}>
-                            {[
-                              kindLabel[x.type],
-                              x.topic,
-                              pick && banks.find((y) => y.id === x.bank)?.name,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </Text>
-                          {expanded === x.id &&
-                            x.choices.map((v, i) => (
-                              <Text key={i}>
-                                {i === x.key ? "✓ " : "• "}
-                                {v}
-                              </Text>
-                            ))}
-                          <View style={row}>
-                            <Button
-                              label={
-                                expanded === x.id
-                                  ? "Hide choices"
-                                  : "Show choices"
-                              }
-                              onPress={() =>
-                                expand(expanded === x.id ? "" : x.id)
-                              }
-                            />
-                            {!pick && (
-                              <Button
-                                label="Edit"
-                                onPress={() => start("Edit question", x)}
-                              />
-                            )}
-                          </View>
-                        </View>
-                      ))
-                    )}
-                    {b.total > 10 && (
-                      <View style={row}>
-                        <Button
-                          disabled={b.page <= 1}
-                          label="Previous"
-                          onPress={() => b.move(b.page - 1)}
-                        />
-                        <Button
-                          disabled={b.page * 10 >= b.total}
-                          label="Next"
-                          onPress={() => b.move(b.page + 1)}
-                        />
-                      </View>
+                    <Button
+                      label="Delete selected"
+                      onPress={() => destroy(false)}
+                    />
+                    {banks.length > 1 && (
+                      <Button
+                        label="Move selected"
+                        onPress={() => {
+                          to("");
+                          start("Move questions");
+                        }}
+                      />
                     )}
                   </>
                 )}
-              </>
+              </View>
             )}
+            {b.loading ? (
+              <Skeleton inline />
+            ) : !b.rows.length ? (
+              <Text style={s.note}>
+                {b.q || b.type
+                  ? "No matching questions."
+                  : "This bank is empty."}
+              </Text>
+            ) : (
+              b.rows.map((x) => (
+                <View
+                  key={x.id}
+                  style={{
+                    gap: 8,
+                    borderBottomWidth: 0.5,
+                    borderColor: c.line,
+                    paddingBottom: 12,
+                  }}
+                >
+                  {option(x.prompt, selected.includes(x.id), () =>
+                    b.toggle(x.id),
+                  )}
+                  <Text style={s.note}>
+                    {[
+                      kindLabel[x.type],
+                      x.topic,
+                      pick && banks.find((y) => y.id === x.bank)?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                  {expanded === x.id &&
+                    x.choices.map((v, i) => (
+                      <Text key={i}>
+                        {i === x.key ? "✓ " : "• "}
+                        {v}
+                      </Text>
+                    ))}
+                  <View style={row}>
+                    <Button
+                      label={
+                        expanded === x.id ? "Hide choices" : "Show choices"
+                      }
+                      onPress={() => expand(expanded === x.id ? "" : x.id)}
+                    />
+                    {!pick && (
+                      <Button
+                        label="Edit"
+                        onPress={() => start("Edit question", x)}
+                      />
+                    )}
+                  </View>
+                </View>
+              ))
+            )}
+            {b.total > 10 && (
+              <View style={row}>
+                <Button
+                  disabled={b.page <= 1}
+                  label="Previous"
+                  onPress={() => b.move(b.page - 1)}
+                />
+                <Button
+                  disabled={b.page * 10 >= b.total}
+                  label="Next"
+                  onPress={() => b.move(b.page + 1)}
+                />
+              </View>
+            )}
+          </>
+        )}
+      </>
+    </>
+  );
+  const action =
+    screen === "Import questions" ? (
+      preview ? (
+        <Button
+          primary
+          disabled={!preview.token}
+          label="Confirm import"
+          onPress={() => submit("confirm", { token: preview.token })}
+        />
+      ) : (
+        browse
+      )
+    ) : screen === "Move questions" ? (
+      <Button
+        primary
+        disabled={!dest}
+        label="Move questions"
+        onPress={() =>
+          submit("move", {
+            version: bank?.version,
+            to: dest,
+            ids: selected,
+          })
+        }
+      />
+    ) : screen.endsWith("bank") ? (
+      <Button
+        primary
+        label="Save bank"
+        disabled={!name.trim()}
+        onPress={() =>
+          submit("banks", {
+            name,
+            ...(screen === "Rename bank"
+              ? { id: bank?.id, version: bank?.version }
+              : {}),
+          })
+        }
+      />
+    ) : (
+      <Button
+        primary
+        label="Save question"
+        onPress={() => {
+          const error = questionIssue(q, q.type);
+          if (error) return b.warn(error);
+          void submit("question", q);
+        }}
+      />
+    );
+  return (
+    <>
+      {inline ? (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: c.paper,
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          }}
+        >
+          <BankNavigation
+            screen={screen}
+            busy={busy}
+            leave={leave}
+            reset={() => start("")}
+            back={back}
+          />
+          <StickyHeader>
+            <PageHeader title="Question Banks" back={back} />
+            {search}
+          </StickyHeader>
+          <ScrollView
+            ref={screen ? undefined : scroll}
+            pointerEvents={busy ? "none" : "auto"}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              s.page,
+              { paddingTop: 16, paddingBottom: dock + 24, gap: 16 },
+            ]}
+          >
+            {list}
           </ScrollView>
-          {pick && !!bank && (
-            <View style={{ padding: 16, paddingBottom: insets.bottom + 12 }}>
+        </View>
+      ) : (
+        <FormSheet
+          title="Question Banks"
+          busy={busy}
+          close={close}
+          scrollRef={scroll}
+          dirty={!!selected.length || !!Number(b.mcq) || !!Number(b.tf)}
+          footer={
+            pick &&
+            !!bank && (
               <Button
                 primary
                 disabled={busy}
                 label={"Add to assessment · " + selected.length + " manual"}
                 onPress={b.add}
               />
-            </View>
+            )
+          }
+        >
+          {search}
+          {list}
+        </FormSheet>
+      )}
+      {screen && (
+        <FormSheet
+          title={screen}
+          busy={busy}
+          close={() => start("")}
+          dirty={dirty}
+          scrollRef={scroll}
+          footer={action}
+        >
+          {status}
+          {screen === "Import questions" ? (
+            importer
+          ) : screen === "Move questions" ? (
+            <>
+              {banks
+                .filter((x) => x !== bank)
+                .map((x) => (
+                  <View key={x.id}>
+                    {option(x.name, dest === x.id, () => to(x.id))}
+                  </View>
+                ))}
+            </>
+          ) : screen.endsWith("bank") ? (
+            <>
+              <Input label="Bank name" value={name} set={rename} />
+            </>
+          ) : (
+            <Card title={bank?.name || ""}>
+              <Options
+                items={kinds.map((k) => kindLabel[k])}
+                value={kindLabel[q.type]}
+                set={(v) =>
+                  edit(
+                    changeType(q, v === kindLabel.MCQ ? "MCQ" : "TRUE_FALSE"),
+                  )
+                }
+              />
+              <Input
+                label="Topic (optional)"
+                value={q.topic}
+                set={(topic) => patch({ topic })}
+              />
+              <Input
+                label="Question"
+                multi
+                value={q.prompt}
+                set={(prompt) => patch({ prompt })}
+              />
+              {q.type === "MCQ" &&
+                q.choices.map((v, i) => (
+                  <View key={i} style={{ gap: 8 }}>
+                    <Input
+                      label={"Choice " + (i + 1)}
+                      value={v}
+                      set={(x) =>
+                        patch({
+                          choices: q.choices.map((a, j) => (i === j ? x : a)),
+                        })
+                      }
+                    />
+                    {q.choices.length > 2 && (
+                      <Button
+                        label={"Remove choice " + (i + 1)}
+                        onPress={() => edit(removeChoice(q, i))}
+                      />
+                    )}
+                  </View>
+                ))}
+              {q.type === "MCQ" && q.choices.length < 10 && (
+                <Button
+                  label="Add choice"
+                  onPress={() => patch({ choices: [...q.choices, ""] })}
+                />
+              )}
+              <Text style={s.note}>Correct answer</Text>
+              <Options
+                items={
+                  q.type === "MCQ"
+                    ? q.choices.map((_, i) => String(i + 1))
+                    : q.choices
+                }
+                value={q.type === "MCQ" ? String(q.key + 1) : q.choices[q.key]}
+                set={(x) =>
+                  patch({
+                    key: q.type === "MCQ" ? +x - 1 : q.choices.indexOf(x),
+                  })
+                }
+              />
+              {option("Tie-breaker", q.tie, () => patch({ tie: !q.tie }))}
+            </Card>
           )}
-        </View>
-      </KeyboardAvoidingView>
+        </FormSheet>
+      )}
       {prompt && <Sheet {...prompt} />}
     </>
   );
-  return inline ? content : <Overlay close={back}>{content}</Overlay>;
 }

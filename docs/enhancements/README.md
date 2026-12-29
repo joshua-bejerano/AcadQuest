@@ -21,15 +21,6 @@
 - File changes commit with the parent record. Cancelling leaves the stored file intact. New attachments use MongoDB and private expiring links. Legacy S3 objects retain their signed download path.
 - Bank queries paginate on the API. Classroom tables paginate the current classroom records locally. Narrow layouts use labeled rows and native mobile screens use lists.
 
-## Captures
-
-| Workflow | Website | iPhone |
-| --- | --- | --- |
-| Bank browser | [Desktop](../screens/banks-1440.png) · [Narrow](../screens/banks-375.png) | [Banks](mobile/banks.png) · [New question](mobile/add-question.png) |
-| Assessment | [Bank selection](../screens/bank-selection.png) | [Templates](mobile/templates.png) · [Selection](mobile/selection.png) · [Selected question](mobile/question-copy.png) |
-| Access and files | [Lesson](../screens/web-lesson-editor.png) · [Activity](../screens/access-schedule.png) · [Selected PDF](../screens/activity-attachment.png) | [Schedule](mobile/schedule.png) · [Activity](mobile/activity.png) · [Attachment controls](mobile/attachment.png) · [Edit activity](mobile/edit-activity.png) |
-| Tables | [Students](../screens/web-students.png) · [Grades](../screens/web-grades.png) · [Results](../screens/web-assessment-results.png) | [Assessments](mobile/assessments.png) |
-
 ## Check results
 
 | Check | Observed result |
@@ -42,9 +33,7 @@
 
 ## iPhone workflow
 
-[Student tasks](mobile/student-tasks.png) · [Activity detail](mobile/student-activity.png)
-
-Expo Go opened the instructor bank manager and templates, added a stored question to the assessment editor and displayed academic dates. The native photo picker supplied a JPEG for a new activity. The instructor reopened the activity, saved it and moved to Profile. A separate enrolled student session retrieved the 4,589,750-byte image through its signed link. The download returned HTTP 200 with the JPEG content type and matching file signatures. The [student submission](mobile/student-submission.png) shows the saved answer and its academic timestamp. [Editing the submission](mobile/student-edit.png) restored the saved text and showed the file controls. Cancelling returned to the submission. The material link brought up the [Safari download prompt](mobile/download.png). The simulator test passed after waits for animation acknowledgments.
+Expo Go opened the instructor bank manager and templates, added a stored question to the assessment editor and displayed academic dates. The native photo picker supplied a JPEG for a new activity. The instructor reopened the activity, saved it and moved to Profile. A separate enrolled student session retrieved the 4,589,750-byte image through its signed link. The download returned HTTP 200 with the JPEG content type and matching file signatures. The student submission shows the saved answer and its academic timestamp. Editing the submission restored the saved text and showed the file controls. Cancelling returned to the submission. The material link brought up the Safari download prompt. The simulator test passed after waits for animation acknowledgments.
 
 ## Verification environment
 

@@ -1,19 +1,20 @@
 import { useContext, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { pickProfileImage } from "../profileImage";
 import { Camera } from "lucide-react-native";
 import { withFile, type Change } from "../../../../packages/shared/uploads";
 import { api, SessionContext } from "../session";
 import { Avatar } from "../Headers";
-import { CommunityScreen } from "../CommunityScreen";
-import { useDialog, useToast } from "../Sheet";
+import { useBack } from "../CommunityScreen";
+import { FormSheet, useDialog, useToast } from "../Sheet";
 import { useActionSheet } from "../QuickActions";
-import { elevation, communityColors } from "../design";
-import { title } from "../CommunityControls";
-import { palette as c, Progress, s } from "../../ui";
+import { communityColors } from "../design";
+
+import { Button, palette as c, Progress, s } from "../../ui";
 import { Text } from "../../Type";
 export default function ProfilePhoto() {
   const { user, photo, setPhoto, account } = useContext(SessionContext)!;
+  const back = useBack();
   const notify = useDialog();
   const toast = useToast();
   const { show, sheet } = useActionSheet();
@@ -48,39 +49,16 @@ export default function ProfilePhoto() {
     }
   }
   return (
-    <CommunityScreen close>
-      <View style={{ gap: 12 }}>
-        <Text style={title}>
-          {photo ? "Your profile photo" : "Add a profile photo"}
-        </Text>
-        <Text style={[s.body, { color: communityColors[c.mode].muted }]}>
-          Choose a photo that helps people on Cogni recognize you. It will
-          appear on your profile, in classes and in messages.
-        </Text>
-      </View>
-      <View
-        style={{
-          flexGrow: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          paddingVertical: 36,
-        }}
-      >
-        <Avatar name={user} size={Math.min(252, width * 0.62)} photo={photo} />
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          style={[
-            s.row,
-            elevation(c),
-            {
-              paddingHorizontal: 20,
-              minHeight: 48,
-              borderRadius: 30,
-              backgroundColor: c.raised,
-              marginTop: -24,
-            },
-          ]}
+    <FormSheet
+      title={photo ? "Your profile photo" : "Add a profile photo"}
+      close={back}
+      busy={busy}
+      footer={
+        <Button
+          primary
+          icon={Camera}
+          loading={busy}
+          label={busy ? "Updating…" : photo ? "Change photo" : "Add photo"}
           onPress={() =>
             show([
               {
@@ -100,12 +78,24 @@ export default function ProfilePhoto() {
                 : []),
             ])
           }
-        >
-          <Camera color={c.ink} size={19} />
-          <Text style={s.label}>
-            {busy ? "Updating…" : photo ? "Change photo" : "Add photo"}
-          </Text>
-        </Pressable>
+        />
+      }
+    >
+      <View style={{ gap: 12 }}>
+        <Text style={[s.body, { color: communityColors[c.mode].muted }]}>
+          Choose a photo that helps people on Cogni recognize you. It will
+          appear on your profile, in classes and in messages.
+        </Text>
+      </View>
+      <View
+        style={{
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingVertical: 36,
+        }}
+      >
+        <Avatar name={user} size={Math.min(252, width * 0.62)} photo={photo} />
       </View>
       {busy && progress > 0 && (
         <View style={{ gap: 8 }}>
@@ -121,6 +111,6 @@ export default function ProfilePhoto() {
         </Text>
       )}
       {sheet}
-    </CommunityScreen>
+    </FormSheet>
   );
 }

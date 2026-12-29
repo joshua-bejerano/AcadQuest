@@ -1,6 +1,6 @@
 import { PrivacyLink, DeleteAccount } from "./AccountPrivacy";
 import { router, useIsFocused } from "expo-router";
-import { useDialog } from "./Sheet";
+import { FormSheet, useDialog } from "./Sheet";
 import { Linking } from "react-native";
 import {
   Settings,
@@ -29,7 +29,7 @@ import {
   title,
 } from "./CommunityControls";
 import { ShareProfile, useProfile } from "./Profile";
-import {Faculty,Reviews} from "./Faculty";
+import { Faculty, Reviews } from "./Faculty";
 import { ProfileIdentity } from "./Details";
 import { Directory } from "./Directory";
 import { useInbox } from "./Inbox";
@@ -39,7 +39,7 @@ import { View } from "react-native";
 import { credentialIssue } from "../../../packages/shared/recordFields";
 import type { Appearance } from "../../../packages/shared/design";
 import { Skeleton, palette as c, s } from "../ui";
-import { Input } from "./controls";
+import { Button, Input } from "./controls";
 import { Text } from "../Type";
 import { api, SessionContext } from "./session";
 
@@ -53,7 +53,10 @@ export function AccountOptions({ section }: { section: string }) {
     newPassword: "",
     confirmPassword: "",
   });
-  const [address,changeAddress]=React.useState(""),[proof,setProof]=React.useState(""),[sent,confirm]=React.useState("");
+  const [security, edit] = React.useState("");
+  const [address, changeAddress] = React.useState(""),
+    [proof, setProof] = React.useState(""),
+    [sent, confirm] = React.useState("");
   const [issue, setIssue] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const selectedAppearance =
@@ -115,7 +118,7 @@ export function AccountOptions({ section }: { section: string }) {
 
   return (
     <View style={{ gap: 24 }}>
-      {!!message && (
+      {!security && !!message && (
         <Text accessibilityRole="alert" style={{ color: c.danger }}>
           {message}
         </Text>
@@ -135,67 +138,153 @@ export function AccountOptions({ section }: { section: string }) {
       ) : admin ? (
         <Hint>Your administrator password is managed by the server.</Hint>
       ) : (
-        <View style={{ gap: 12 }}>
-          <Text style={s.heading}>Change password</Text>
-          {(
-            [
-              ["currentPassword", "Current password"],
-              ["newPassword", "New password"],
-              ["confirmPassword", "Confirm new password"],
-            ] as const
-          ).map(([key, label]) => (
-            <Input
-              accountField
-              key={key}
-              label={label}
-              password={
-                key === "currentPassword" ? "current-password" : "new-password"
-              }
-              maxLength={72}
-              value={values[key]}
-              set={(value) => {
-                setValues((old) => ({ ...old, [key]: value }));
-                setIssue("");
-                setNotice("");
-              }}
-            />
-          ))}
-          <Text style={s.note}>
-            Use at least 10 characters and no more than 72 bytes.
-          </Text>
-          {!!issue && (
-            <Text
-              accessibilityRole="alert"
-              style={[s.note, { color: c.danger }]}
-            >
-              {issue}
-            </Text>
-          )}
-          {!!notice && (
-            <Text accessibilityRole="status" style={s.note}>
-              {notice}
-            </Text>
-          )}
+        <>
           <Action
-            label={busy ? "Updating…" : "Update password"}
-            loading={busy}
-            onPress={changePassword}
+            secondary
+            label="Change password"
+            onPress={() => edit("password")}
           />
-        </View>
+          {security === "password" && (
+            <FormSheet
+              title="Change password"
+              busy={busy}
+              dirty={Object.values(values).some(Boolean)}
+              close={() => {
+                edit("");
+                setValues({
+                  currentPassword: "",
+                  newPassword: "",
+                  confirmPassword: "",
+                });
+                setNotice("");
+                setIssue("");
+              }}
+              footer={
+                <Button
+                  primary
+                  label={busy ? "Updating…" : "Update password"}
+                  loading={busy}
+                  onPress={changePassword}
+                />
+              }
+            >
+              {!!message && (
+                <Text accessibilityRole="alert" style={{ color: c.danger }}>
+                  {message}
+                </Text>
+              )}
+              {(
+                [
+                  ["currentPassword", "Current password"],
+                  ["newPassword", "New password"],
+                  ["confirmPassword", "Confirm new password"],
+                ] as const
+              ).map(([key, label]) => (
+                <Input
+                  accountField
+                  key={key}
+                  label={label}
+                  password={
+                    key === "currentPassword"
+                      ? "current-password"
+                      : "new-password"
+                  }
+                  maxLength={72}
+                  value={values[key]}
+                  set={(value) => {
+                    setValues((old) => ({ ...old, [key]: value }));
+                    setIssue("");
+                    setNotice("");
+                  }}
+                />
+              ))}
+              <Text style={s.note}>
+                Use at least 10 characters and no more than 72 bytes.
+              </Text>
+              {!!issue && (
+                <Text
+                  accessibilityRole="alert"
+                  style={[s.note, { color: c.danger }]}
+                >
+                  {issue}
+                </Text>
+              )}
+              {!!notice && (
+                <Text accessibilityRole="status" style={s.note}>
+                  {notice}
+                </Text>
+              )}
+            </FormSheet>
+          )}
+        </>
       )}
       {section === "Security" && !admin && (
         <>
-        <Section label="Change email address">
-         <Input label="New email address" value={address} set={changeAddress}/>
-         <Input label="Confirm current password" password="current-password" value={proof} set={setProof}/>
-         {!!sent&&<Hint>{sent}</Hint>}
-         <Action label="Verify new address" loading={busy} onPress={()=>void run(async()=>{
-          confirm("");await api.call("account/change-email",{email:address.trim(),password:proof});setProof("");confirm("Check your new address for a confirmation link.")
-         },undefined,false)}/>
-        </Section>
-        <Section label="Account deletion">
-          <DeleteAccount />
-        </Section></>
+          <Action
+            secondary
+            label="Change email address"
+            onPress={() => edit("email")}
+          />
+          {security === "email" && (
+            <FormSheet
+              title="Change email address"
+              busy={busy}
+              dirty={!!proof || !!address}
+              close={() => {
+                edit("");
+                changeAddress("");
+                setProof("");
+                confirm("");
+              }}
+              footer={
+                <Button
+                  primary
+                  label="Verify new address"
+                  loading={busy}
+                  onPress={() =>
+                    void run(
+                      async () => {
+                        confirm("");
+                        await api.call("account/change-email", {
+                          email: address.trim(),
+                          password: proof,
+                        });
+                        setProof("");
+                        changeAddress("");
+                        confirm(
+                          "Check your new address for a confirmation link.",
+                        );
+                      },
+                      undefined,
+                      false,
+                    )
+                  }
+                />
+              }
+            >
+              {!!message && (
+                <Text accessibilityRole="alert" style={{ color: c.danger }}>
+                  {message}
+                </Text>
+              )}
+              <Input
+                label="New email address"
+                value={address}
+                set={changeAddress}
+              />
+              <Input
+                label="Confirm current password"
+                password="current-password"
+                value={proof}
+                set={setProof}
+              />
+              {!!sent && <Hint>{sent}</Hint>}
+            </FormSheet>
+          )}
+          <Section label="Account deletion">
+            <DeleteAccount />
+          </Section>
+        </>
       )}
     </View>
   );
@@ -219,7 +308,8 @@ export function ProfileSettings() {
       {person ? (
         <View style={{ gap: 20 }}>
           <ProfileIdentity person={person} summary />
-{person.admin&&<Faculty/>}{person.teacher&&<Reviews id={person.id}/>}
+          {person.admin && <Faculty />}
+          {person.teacher && <Reviews id={person.id} />}
           <Action
             secondary
             label="Edit profile"

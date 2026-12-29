@@ -1,20 +1,28 @@
+import { fieldOffset, dismissSwipe } from "./formGeometry";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useState,
+  useRef,
   useMemo,
   type ReactNode,
+  type RefObject,
+  type ComponentRef,
 } from "react";
 import {
   AccessibilityInfo,
+  Easing,
+  useWindowDimensions,
   Animated,
   Keyboard,
   KeyboardAvoidingView,
+  Platform,
   PanResponder,
   Pressable,
   ScrollView,
+  type TextInput,
   StyleSheet,
   View,
 } from "react-native";
@@ -28,10 +36,13 @@ import { sizes } from "../../../packages/shared/design";
 import { Text } from "../Type";
 import { palette as c, s } from "../ui";
 import { HeaderButton } from "./Headers";
-import { Button } from "./controls";
+import { FormFields, Button } from "./controls";
 
 type Panel = {
-  footer?:ReactNode;
+  form?: boolean;
+  scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
+  step?: string;
+  footer?: ReactNode;
   title: string;
   close: () => void;
   children: ReactNode;
@@ -39,9 +50,49 @@ type Panel = {
   closeLabel?: string;
 };
 
-function SheetPanel({ footer,title, close, children, busy, closeLabel }: Panel) {
+function SheetPanel({
+  form,
+  scrollRef,
+  step,
+  footer,
+  title,
+  close,
+  children,
+  busy,
+  closeLabel,
+}: Panel) {
   const insets = useSafeAreaInsets();
   const reduce = useContext(ReduceMotion);
+  const localScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scroll = scrollRef || localScroll;
+  const offset = useRef(0);
+  const focused = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const reveal = useCallback(
+    (field: ComponentRef<typeof TextInput> | null) => {
+      focused.current = field;
+      if (!field) return;
+      const view = scroll.current;
+      view?.measureInWindow((_, top, __, height) => {
+        field.measureInWindow((_, y, __, size) => {
+          if (
+            focused.current !== field ||
+            view !== scroll.current ||
+            !height ||
+            !size
+          )
+            return;
+          const next = fieldOffset(offset.current, top, height, y, size);
+          if (next !== offset.current)
+            view.scrollTo({ y: next, animated: !reduce });
+        });
+      });
+    },
+    [scroll, reduce],
+  );
+  useEffect(() => {
+    offset.current = 0;
+    focused.current = null;
+  }, [step]);
   const [drag] = useState(() => new Animated.Value(0));
   // Limit dragging to the header so scrolling a form never dismisses it.
   const gesture = useMemo(() => {
@@ -62,7 +113,7 @@ function SheetPanel({ footer,title, close, children, busy, closeLabel }: Panel) 
       },
       onPanResponderRelease: (_, { dy, vy }) => {
         reset();
-        if (!busy && (dy > 80 || (dy > 24 && vy > 0.8))) close();
+        if (!busy && dismissSwipe(dy, vy)) close();
       },
       onPanResponderTerminate: reset,
     });
@@ -72,19 +123,24 @@ function SheetPanel({ footer,title, close, children, busy, closeLabel }: Panel) 
       style={{
         transform: [{ translateY: drag }],
         width: "100%",
-        maxWidth: 600,
+        maxWidth: form ? undefined : 600,
         maxHeight: "100%",
         alignSelf: "center",
         backgroundColor: c.raised,
         borderColor: c.line,
-        borderWidth: StyleSheet.hairlineWidth,
+        borderWidth: form ? 0 : StyleSheet.hairlineWidth,
         borderTopLeftRadius: radius.sheet,
         borderTopRightRadius: radius.sheet,
         overflow: "hidden",
       }}
     >
-      <View {...gesture.panHandlers}>
-        {!busy && (
+      <View
+        {...gesture.panHandlers}
+        style={{
+          paddingHorizontal: form ? Math.max(insets.left, insets.right) : 0,
+        }}
+      >
+        {(!busy || form) && (
           <View
             style={{
               alignSelf: "center",
@@ -100,7 +156,7 @@ function SheetPanel({ footer,title, close, children, busy, closeLabel }: Panel) 
           style={[
             s.row,
             {
-              paddingLeft: busy ? 12 : 64,
+              paddingLeft: busy && !form ? 12 : 64,
               paddingRight: 12,
               paddingVertical: 8,
               borderBottomWidth: StyleSheet.hairlineWidth,
@@ -109,34 +165,189 @@ function SheetPanel({ footer,title, close, children, busy, closeLabel }: Panel) 
           ]}
         >
           <Text
-            accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail"
+            accessibilityRole="header"
+            numberOfLines={2}
+            ellipsizeMode="tail"
             style={[s.label, s.fill, { textAlign: "center" }]}
           >
             {title}
           </Text>
-          {!busy && (
-            <HeaderButton
-              label={closeLabel || "Close"}
-              icon={X}
-              action={close}
-            />
+          {(!busy || form) && (
+            <View
+              accessibilityElementsHidden={busy}
+              importantForAccessibility={busy ? "no-hide-descendants" : "auto"}
+              pointerEvents={busy ? "none" : "auto"}
+              style={
+                form
+                  ? {
+                      opacity: busy ? 0.45 : 1,
+                      borderRadius: 24,
+                      backgroundColor: c.surface,
+                    }
+                  : undefined
+              }
+            >
+              <HeaderButton
+                subtle={form}
+                label={closeLabel || "Close"}
+                icon={X}
+                action={close}
+              />
+            </View>
           )}
         </View>
       </View>
       <ScrollView
-        style={{flexShrink:1,flexGrow:0}}
+        key={step}
+        ref={scroll}
+        scrollEventThrottle={16}
+        onScroll={
+          form
+            ? (e) => {
+                offset.current = e.nativeEvent.contentOffset.y;
+              }
+            : undefined
+        }
+        onLayout={form ? () => reveal(focused.current) : undefined}
+        pointerEvents={form && busy ? "none" : "auto"}
+        automaticallyAdjustContentInsets={false}
+        style={{ flexShrink: 1, flexGrow: 0 }}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           padding: sizes.gutter,
-          paddingBottom: footer?sizes.gap:Math.max(insets.bottom + 12, 24),
+          paddingHorizontal:
+            sizes.gutter + (form ? Math.max(insets.left, insets.right) : 0),
+          paddingBottom: footer ? sizes.gap : Math.max(insets.bottom + 12, 24),
           gap: sizes.gap,
         }}
       >
-        {children}
+        <FormFields.Provider value={form ? reveal : null}>
+          {children}
+        </FormFields.Provider>
       </ScrollView>
-      {footer&&<View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:Math.max(insets.bottom,14),borderTopWidth:1,borderColor:c.line}}>{footer}</View>}
+      {footer && (
+        <View
+          pointerEvents={form && busy ? "none" : "auto"}
+          style={{
+            paddingHorizontal:
+              sizes.gutter + (form ? Math.max(insets.left, insets.right) : 0),
+            paddingTop: 12,
+            paddingBottom: Math.max(insets.bottom, 14),
+            borderTopWidth: 1,
+            borderColor: c.line,
+          }}
+        >
+          {footer}
+        </View>
+      )}
     </Animated.View>
+  );
+}
+
+type FormProps = Panel & { visible?: boolean; dirty?: boolean; prompt?: Panel };
+export function FormSheet({ visible = true, ...props }: FormProps) {
+  return visible ? <ActiveForm {...props} /> : null;
+}
+function ActiveForm({ dirty, prompt, ...panel }: FormProps) {
+  useContext(ThemeMode);
+  const safe = useSafeAreaInsets();
+  const reduce = useContext(ReduceMotion);
+  const { height } = useWindowDimensions();
+  const [progress] = useState(() => new Animated.Value(reduce ? 1 : 0));
+  const [discard, question] = usePrompt();
+  const active = question || prompt;
+  const [distance] = useState(() => new Animated.Value(height));
+  const motion = useMemo(
+    () => ({
+      opacity: progress.interpolate({
+        inputRange: [0, 0.3, 1],
+        outputRange: [0, 1, 1],
+      }),
+      transform: [
+        {
+          translateY: Animated.multiply(
+            distance,
+            Animated.subtract(1, progress),
+          ),
+        },
+      ],
+    }),
+    [progress, distance],
+  );
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: reduce ? 0 : 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animation.start();
+    // The portal owns the exit animation after the form unmounts.
+  }, [reduce, progress]);
+  const exit = useCallback(
+    (done: () => void) => {
+      Keyboard.dismiss();
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: reduce ? 0 : 210,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) done();
+      });
+    },
+    [reduce, progress],
+  );
+  function close() {
+    if (active) {
+      if (!active.busy) active.close();
+      return;
+    }
+    if (panel.busy) return;
+    Keyboard.dismiss();
+    if (!dirty) return panel.close();
+    discard("Discard unsaved changes?", undefined, [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Discard", style: "destructive", onPress: panel.close },
+    ]);
+  }
+  return (
+    <Overlay close={close} ownAnimation exit={exit}>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: c.backdrop, opacity: progress },
+        ]}
+      />
+      <KeyboardAvoidingView
+        enabled={Platform.OS==="ios"}
+        behavior="padding"
+        style={{ flex: 1, paddingTop: safe.top + 8 }}
+      >
+        <Pressable
+          accessible={false}
+          onPress={close}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="box-none"
+          style={{ flex: 1, justifyContent: "flex-end" }}
+        >
+          <Animated.View
+            onLayout={(e) => distance.setValue(e.nativeEvent.layout.height)}
+            style={[{ maxHeight: "100%" }, motion]}
+          >
+            <View
+              style={{ maxHeight: "100%", display: active ? "none" : "flex" }}
+            >
+              <SheetPanel {...panel} form close={close} />
+            </View>
+            {active && <SheetPanel {...active} form />}
+          </Animated.View>
+        </View>
+      </KeyboardAvoidingView>
+    </Overlay>
   );
 }
 
@@ -174,6 +385,7 @@ export function Sheet({
       }}
     >
       <KeyboardAvoidingView
+        enabled={Platform.OS==="ios"}
         behavior="padding"
         style={{
           flex: 1,

@@ -1,3 +1,4 @@
+import {answerReview,completeQuestion} from "../../packages/shared/identification.ts";
 import {
   statusOf,
   type WindowDates,
@@ -66,7 +67,7 @@ export function checkAccess(item: WindowDates, now = Date.now()) {
 }
 function shuffle(n: number) {
   let a = Array.from({ length: n }, (_, i) => i);
-  for (let i = n - 1; i; i--) {
+  for (let i = n - 1; i > 0; i--) {
     let j = randomInt(i + 1);
     [a[i], a[j]] = [a[j], a[i]];
   }
@@ -75,7 +76,7 @@ function shuffle(n: number) {
 function grade(a: Attempt, q: Quiz, now: number) {
   a.score = a.tie = 0;
   q.questions.forEach((p, i) => {
-    if (a.answers[i] === p.key) {
+    if (answerReview(p,a,i).correct) {
       a.score!++;
       if (p.tie) a.tie!++;
     }
@@ -363,14 +364,18 @@ export function act(
       case "quiz": {
         const questions = z
           .array(
-            z
+            z.union([z.object({
+              prompt:str,kind:z.literal("identification"),accepted:z.array(z.string().trim().min(1).max(500)).min(1).max(20),
+              choices:z.array(z.string()).max(0).default([]),key:z.literal(-1).default(-1),tie:z.boolean().default(false)
+            }).refine(completeQuestion,"Enter distinct accepted answers."),z
               .object({
+                kind:z.undefined().optional(),
                 prompt: str,
                 choices: z.array(str).min(2).max(10),
                 key: z.number().int().nonnegative(),
                 tie: z.boolean().default(false),
               })
-              .refine((x) => x.key < x.choices.length),
+              .refine((x) => x.key < x.choices.length)]),
           )
           .min(1)
           .max(100)
@@ -429,6 +434,15 @@ export function act(
           if (x.quiz === target) x.until = Math.min(now, x.until);
         expire(r, now);
         return;
+      case "markAnswer": {
+        const attempt=r.attempts.find(x=>x.quiz===target&&x.student===b.student);
+        const i=z.number().int().nonnegative().parse(b.question);
+        check(q&&!q.final&&q.questions[i]&&attempt?.submitted&&attempt.version===b.version,"Refresh the results before grading.");
+        (attempt.overrides??={})[i]=z.boolean().parse(b.correct);
+        grade(attempt,q,attempt.submitted);
+        attempt.version++;
+        return;
+      }
       case "finalize": {
         check(q && !q.final && now >= q.end);
         const compare = (x: Attempt, y: Attempt) =>
@@ -517,10 +531,15 @@ export function act(
         );
         if (op === "submit") grade(a, q, now);
         else {
-          const i = z.number().int().nonnegative().parse(b.question),
-            j = z.number().int().nonnegative().parse(b.choice);
-          check(a.choices[i]?.includes(j));
-          a.answers[i] = j;
+          const i = z.number().int().nonnegative().parse(b.question);
+          check(q.questions[i]);
+          if(q.questions[i].kind==="identification"){
+            a.answers[i]=z.string().trim().min(1).max(500).parse(b.answer);
+          }else{
+            const j=z.number().int().nonnegative().parse(b.choice);
+            check(a.choices[i]?.includes(j));
+            a.answers[i]=j;
+          }
           a.version++;
         }
         return;

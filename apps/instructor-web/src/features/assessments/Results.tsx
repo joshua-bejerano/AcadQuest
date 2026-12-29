@@ -1,3 +1,4 @@
+import { answerReview } from "../../../../../packages/shared/identification";
 import { DataTable } from "../../components/DataTable";
 import React from "react";
 import type { Room } from "../../../../../packages/shared";
@@ -5,8 +6,12 @@ export function Results({
   room,
   id,
   action,
+  mark,
+  busy,
 }: {
   room: Room;
+  mark: (data: object) => void;
+  busy: boolean;
   id?: string;
   action: (label: string, op: string, id: string) => React.ReactNode;
 }) {
@@ -37,6 +42,7 @@ export function Results({
           "Tie-break",
           "Eligibility",
           "Merits",
+          "Answers",
         ]}
         rows={attempts}
         values={(a) => [
@@ -95,6 +101,42 @@ export function Results({
               )
                 ? "+1"
                 : "—"}
+            </td>
+            <td>
+              {a.score !== undefined && (
+                <details>
+                  <summary>Review</summary>
+                  {a.order.map((i) => {
+                    const x = answerReview(q.questions[i], a, i);
+                    return (
+                      <div key={i} className="answerReview">
+                        <strong>{x.prompt}</strong>
+                        <p>
+                          {x.response || "Unanswered"} ·{" "}
+                          {x.correct ? "Correct" : "Incorrect"}
+                        </p>
+                        <small>Accepted · {x.expected}</small>
+                        {!q.final && (
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              mark({
+                                id: q.id,
+                                student: a.student,
+                                question: i,
+                                version: a.version,
+                                correct: !x.correct,
+                              })
+                            }
+                          >
+                            Mark {x.correct ? "incorrect" : "correct"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </details>
+              )}
             </td>
           </tr>
         )}

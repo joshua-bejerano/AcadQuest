@@ -1,4 +1,4 @@
-// Explicit opt-in only. Production HTTPS pages, a Resend simulator recipient,
+// Explicit opt-in only. Production HTTPS pages, a simulator recipient by default (--to-reply uses configured Reply-To),
 // ephemeral API data and no access to the hosted database.
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -13,7 +13,8 @@ if (!dry && !process.argv.includes("--send-test"))
     "Pass --send-test to send one email to the Resend delivery simulator.",
   );
 const origin = process.env.APP_URL;
-const email = "delivered+cogni-" + randomUUID() + "@resend.dev";
+const email = process.argv.includes("--to-reply") ? process.env.RESEND_REPLY_TO : "delivered+cogni-" + randomUUID() + "@resend.dev";
+assert(email);
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 Object.assign(process.env, {
   NODE_ENV: "production",
@@ -84,6 +85,17 @@ try {
       });
   assert(stored.ok);
   const { html, text } = await stored.json();
+  if(!dry){
+    stage="Resend delivery event";
+    for(let i=0;i<20;i++){
+      await wait(1500);
+      const event=await original("https://api.resend.com/emails/"+messageId,{headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY}});
+      assert(event.ok);
+      const {last_event}=await event.json();
+      if(["delivered","opened","clicked"].includes(last_event)){console.log("Resend confirmed recipient server delivery.");break;}
+      if(!["sent","queued","delivery_delayed"].includes(last_event)||i===19)throw Error("Delivery not confirmed");
+    }
+  }
   href = html.match(/href="([^"]+)"/)?.[1];
   const link = new URL(href);
   assert(

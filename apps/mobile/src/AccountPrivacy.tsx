@@ -2,7 +2,7 @@ import React from "react";
 import { Linking, Pressable } from "react-native";
 import { Text } from "../Type";
 import { palette as c, s } from "../ui";
-import { Sheet, useDialog } from "./Sheet";
+import { FormSheet, useDialog } from "./Sheet";
 import { Button, Input } from "./controls";
 import { SessionContext, portalOrigin } from "./session";
 import {
@@ -62,12 +62,40 @@ export function DeleteAccount() {
         disabled={busy}
       />
       {open && (
-        <Sheet title="Delete your account?" busy={deleting} close={close}>
+        <FormSheet
+          dirty={!!password}
+          footer={
+            <Button
+              label={deleting ? "Please wait…" : "Send confirmation email"}
+              destructive
+              disabled={!password || deleting}
+              onPress={async () => {
+                setDeleting(true);
+                try {
+                  await deleteAccount(password);
+                  close();
+                  notify(
+                    "Check your email",
+                    "Follow the confirmation link to continue with account deletion.",
+                  );
+                } catch (err) {
+                  setError((err as Error).message);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            />
+          }
+          title="Delete your account?"
+          busy={deleting}
+          close={close}
+        >
           <Text style={s.body}>
             {teacher ? instructorDeletion : studentDeletion}
           </Text>
           <Text style={s.note}>
-            We’ll email a link for final confirmation. Deletion ends all sessions and cannot be undone.
+            We’ll email a link for final confirmation. Deletion ends all
+            sessions and cannot be undone.
           </Text>
           <Input
             label="Current password"
@@ -84,28 +112,7 @@ export function DeleteAccount() {
               {error}
             </Text>
           )}
-          <Button label="Cancel" disabled={deleting} onPress={close} />
-          <Button
-            label={deleting ? "Please wait…" : "Send confirmation email"}
-            destructive
-            disabled={!password || deleting}
-            onPress={async () => {
-              setDeleting(true);
-              try {
-                await deleteAccount(password);
-                close();
-                notify(
-                  "Check your email",
-                  "Follow the confirmation link to continue with account deletion.",
-                );
-              } catch (err) {
-                setError((err as Error).message);
-              } finally {
-                setDeleting(false);
-              }
-            }}
-          />
-        </Sheet>
+        </FormSheet>
       )}
     </>
   );

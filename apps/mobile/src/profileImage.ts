@@ -36,6 +36,7 @@ export async function pickProfileImage(
   if (result.canceled) return;
   const asset = result.assets[0];
   const file = new File(asset.uri);
+  if (!file.exists || !file.size) throw Error("This photo could not be read. Choose another photo.");
   if (file.size > 8 * 1024 * 1024)
     throw Error("Choose a smaller photo, up to 8 MB.");
   const type = asset.mimeType || file.type;

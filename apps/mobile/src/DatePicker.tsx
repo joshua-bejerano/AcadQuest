@@ -3,7 +3,7 @@ import { Pressable, View, ScrollView } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Text } from "../Type";
 import { palette as c, s } from "../ui";
-import { Sheet } from "./Sheet";
+import { FormSheet } from "./Sheet";
 import { Button } from "./controls";
 import { dateString } from "../../../packages/shared/community";
 
@@ -91,7 +91,21 @@ export function DatePicker({
   const years = page === "year";
   const selected = day + (withTime ? "T" + time : "");
   return (
-    <Sheet title={title} close={close}>
+    <FormSheet
+      footer={
+        !years && (
+          <Button
+            primary
+            label={withTime && page === "date" ? "Choose time" : "Apply"}
+            onPress={() =>
+              withTime && page === "date" ? show("time") : apply(selected)
+            }
+          />
+        )
+      }
+      title={title}
+      close={close}
+    >
       {page === "time" ? (
         <ClockPicker value={time} set={change} />
       ) : (
@@ -184,15 +198,6 @@ export function DatePicker({
       {page !== "date" && (
         <Button label="Back to date" onPress={() => show("date")} />
       )}
-      {!years && (
-        <Button
-          primary
-          label={withTime && page === "date" ? "Choose time" : "Apply"}
-          onPress={() =>
-            withTime && page === "date" ? show("time") : apply(selected)
-          }
-        />
-      )}
-    </Sheet>
+    </FormSheet>
   );
 }

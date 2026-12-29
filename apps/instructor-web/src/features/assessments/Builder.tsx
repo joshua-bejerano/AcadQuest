@@ -1,4 +1,8 @@
-import {Select} from "./../../components/Fields";
+import {
+  completeQuestion,
+  questionMode,
+} from "../../../../../packages/shared/identification";
+import { Select } from "./../../components/Fields";
 import { useAccessFields } from "../../components/AccessFields";
 import { Banks } from "../../pages/banks/Banks";
 import { Dialog, Segments } from "../../components/Controls";
@@ -55,7 +59,10 @@ export function Builder({
   const clean = {
     ...values,
     questions: questions.filter(
-      (q) => q.prompt.trim() || q.choices.some((c) => c.trim()),
+      (q) =>
+        q.prompt.trim() ||
+        q.accepted?.some((v) => v.trim()) ||
+        q.choices.some((c) => c.trim()),
     ),
   };
   const stages = ["Details", "Questions", "Settings", "Preview"];
@@ -63,12 +70,7 @@ export function Builder({
   const valid =
     !access.error &&
     title.trim() &&
-    questions.every(
-      (q) =>
-        q.prompt.trim() &&
-        q.choices[q.key]?.trim() &&
-        q.choices.every((v) => v.trim()),
-    ) &&
+    questions.every(completeQuestion) &&
     (access.dates.end ? [seconds] : [seconds, minutes]).every(
       (x) => Number.isInteger(+x) && +x > 0 && +x <= 100000,
     ) &&
@@ -115,10 +117,10 @@ export function Builder({
           e.preventDefault();
           if (
             stage === "Questions" &&
-            questions.some((q) => !q.choices[q.key])
+            questions.some((q) => !completeQuestion(q))
           ) {
             checkKeys(true);
-            const missing = questions.findIndex((q) => !q.choices[q.key]);
+            const missing = questions.findIndex((q) => !completeQuestion(q));
             e.currentTarget
               .querySelector<HTMLInputElement>(
                 'input[name="correct-' + missing + '"]',
@@ -174,63 +176,98 @@ export function Builder({
                     multiline
                     change={(prompt) => patch({ prompt })}
                   />
-                  <small>Select the correct answer. *</small>
-                  {showKeys && !q.choices[q.key] && (
-                    <small role="alert">
-                      Select a correct answer before continuing.
-                    </small>
-                  )}
-                  {q.choices.map((v, j) => (
-                    <div className="inline" key={j}>
-                      <input
-                        type="radio"
+                  <Segments
+                    options={["Multiple choice", "Identification"]}
+                    current={q.kind ? "Identification" : "Multiple choice"}
+                    set={(value) => {
+                      if ((value === "Identification") !== !!q.kind)
+                        patch(questionMode(value === "Identification"));
+                    }}
+                  />
+                  {q.kind ? (
+                    <label>
+                      Accepted answers · one per line
+                      <textarea
+                        required
+                        rows={3}
                         name={"correct-" + i}
-                        aria-label={"Correct answer " + (j + 1)}
-                        checked={q.key === j}
-                        onChange={() => patch({ key: j })}
-                      />
-                      <EditorField
-                        inline
-                        field="choice"
-                        label={"Choice " + (j + 1)}
-                        value={v}
-                        change={(value) =>
-                          patch({
-                            choices: q.choices.map((y, k) =>
-                              k === j ? value : y,
-                            ),
-                          })
+                        value={q.accepted?.join("\n") || ""}
+                        onChange={(e) =>
+                          patch({ accepted: e.target.value.split("\n") })
                         }
                       />
-                      {q.choices.length > 2 && (
-                        <button
-                          type="button"
-                          aria-label="Delete choice"
-                          onClick={() =>
-                            patch({
-                              choices: q.choices.filter((_, k) => k !== j),
-                              key:
-                                q.key === j
-                                  ? -1
-                                  : q.key > j
-                                    ? q.key - 1
-                                    : q.key,
-                            })
-                          }
-                        >
-                          <X />
-                        </button>
+                      <small>
+                        Case and extra spaces are ignored. Enter up to 20
+                        distinct answers, 500 characters each.
+                      </small>
+                      {showKeys && !completeQuestion(q) && (
+                        <small role="alert">
+                          Check the prompt and accepted answers. Remove blank or
+                          duplicate lines.
+                        </small>
                       )}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={q.choices.length >= 10}
-                    onClick={() => patch({ choices: [...q.choices, ""] })}
-                  >
-                    <Plus />
-                    Choice
-                  </button>
+                    </label>
+                  ) : (
+                    <>
+                      <small>Select the correct answer. *</small>
+                      {showKeys && !q.choices[q.key] && (
+                        <small role="alert">
+                          Select a correct answer before continuing.
+                        </small>
+                      )}
+                      {q.choices.map((v, j) => (
+                        <div className="inline" key={j}>
+                          <input
+                            type="radio"
+                            name={"correct-" + i}
+                            aria-label={"Correct answer " + (j + 1)}
+                            checked={q.key === j}
+                            onChange={() => patch({ key: j })}
+                          />
+                          <EditorField
+                            inline
+                            field="choice"
+                            label={"Choice " + (j + 1)}
+                            value={v}
+                            change={(value) =>
+                              patch({
+                                choices: q.choices.map((y, k) =>
+                                  k === j ? value : y,
+                                ),
+                              })
+                            }
+                          />
+                          {q.choices.length > 2 && (
+                            <button
+                              type="button"
+                              aria-label="Delete choice"
+                              onClick={() =>
+                                patch({
+                                  choices: q.choices.filter((_, k) => k !== j),
+                                  key:
+                                    q.key === j
+                                      ? -1
+                                      : q.key > j
+                                        ? q.key - 1
+                                        : q.key,
+                                })
+                              }
+                            >
+                              <X />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        disabled={q.choices.length >= 10}
+                        onClick={() => patch({ choices: [...q.choices, ""] })}
+                      >
+                        <Plus />
+                        Choice
+                      </button>
+                    </>
+                  )}
                   <label className="inline">
                     <input
                       type="checkbox"
@@ -310,6 +347,7 @@ export function Builder({
             {questions.map((q, i) => (
               <section key={i}>
                 {i + 1}. {q.prompt}
+                {q.kind && <p>Identification · {q.accepted?.join(" / ")}</p>}
                 {q.choices.map((x, j) => (
                   <p key={j}>
                     {x}
@@ -322,12 +360,7 @@ export function Builder({
               <p role="alert">
                 {!title.trim()
                   ? "Enter an assessment title in Details."
-                  : questions.some(
-                        (q) =>
-                          !q.prompt.trim() ||
-                          !q.choices[q.key]?.trim() ||
-                          q.choices.some((c) => !c.trim()),
-                      )
+                  : questions.some((q) => !completeQuestion(q))
                     ? "Complete each question and select the correct answer in Questions."
                     : "Check both durations and the passing percentage in Settings."}
               </p>

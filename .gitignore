@@ -23,3 +23,22 @@ dist/
 **/*.key
 **/google-services.json
 **/GoogleService-Info.plist
+
+# Native release exports and generated verification output
+/exports/
+/apps/mobile/build/
+**/ios/Pods/
+**/ios/build/
+**/DerivedData/
+*.xcarchive/
+*.dSYM/
+*.dSYM.zip
+*.tsbuildinfo
+/playwright-report/
+/test-results/
+
+# Local visual regression captures
+/docs/screens/
+/docs/refinement/before/
+/docs/refinement/mobile/
+/docs/enhancements/mobile/

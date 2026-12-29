@@ -2,6 +2,60 @@ import { localSearch } from "../../../../packages/shared/search";
 import { SearchField } from "./SearchField";
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight, ArrowUpDown } from "lucide-react";
+export function TableFrame({
+  children,
+  className = "",
+  label = "Records",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <div
+      className={"table " + className}
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+    >
+      <table>{children}</table>
+    </div>
+  );
+}
+export function Pagination({
+  page,
+  pages,
+  move,
+  label = "records",
+}: {
+  page: number;
+  pages: number;
+  move: (index: number) => void;
+  label?: string;
+}) {
+  if (pages <= 1) return null;
+  return (
+    <nav className="inline" aria-label={label + " pages"}>
+      <button
+        disabled={page === 0}
+        aria-label={"Previous " + label}
+        onClick={() => move(page - 1)}
+      >
+        <ChevronLeft />
+      </button>
+      <span aria-live="polite">
+        Page {page + 1} of {pages}
+      </span>
+      <button
+        disabled={page + 1 >= pages}
+        aria-label={"Next " + label}
+        onClick={() => move(page + 1)}
+      >
+        <ChevronRight />
+      </button>
+    </nav>
+  );
+}
 function showRow(row: HTMLTableRowElement | null) {
   if (row) {
     row.focus({ preventScroll: true });
@@ -18,6 +72,7 @@ export function DataTable<T>({
   search,
   target,
   toolbar,
+  loading = false,
 }: {
   headers: string[];
   rows: T[];
@@ -38,6 +93,7 @@ export function DataTable<T>({
   };
   target?: (row: T) => boolean;
   toolbar?: React.ReactNode;
+  loading?: boolean;
 }) {
   const [sort, order] = useState(-1),
     [dir, reverse] = useState(1),
@@ -45,6 +101,10 @@ export function DataTable<T>({
       Math.floor(Math.max(0, target ? rows.findIndex(target) : 0) / 10),
     ),
     [selected, select] = useState(-1);
+  if (loading)
+    return (
+      <div className="skeleton" role="status" aria-label="Loading records" />
+    );
   const list = rows.map((row, i) => ({ row, i, cells: values(row) }));
   if (sort >= 0)
     list.sort((a, b) => {
@@ -85,83 +145,73 @@ export function DataTable<T>({
         </small>
       </div>
       {!!list.length ? (
-        <div className="table recordsTable" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                {headers.map((h, i) => (
-                  <th
-                    scope="col"
-                    key={i}
-                    aria-sort={
-                      sort === i
-                        ? dir === 1
-                          ? "ascending"
-                          : "descending"
-                        : "none"
-                    }
-                  >
-                    {i >= list[0].cells.length ? (
-                      h
-                    ) : (
-                      <button
-                        onClick={() => {
-                          move(0);
-                          order(i);
-                          reverse(sort === i ? -dir : 1);
-                        }}
-                      >
-                        {h}{" "}
-                        {sort === i ? dir === 1 ? "↑" : "↓" : <ArrowUpDown />}
-                      </button>
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {list.slice(page * 10, page * 10 + 10).map((x) => {
-                const row = renderRow(x.row, x.i);
-                const highlighted = target ? target(x.row) : selected === x.i;
-                return React.cloneElement(
-                  row,
-                  {
-                    "data-target": highlighted || undefined,
-                    tabIndex: highlighted ? -1 : undefined,
-                    ref: highlighted ? showRow : undefined,
-                  },
-                  React.Children.map(row.props.children, (cell, i) =>
-                    React.isValidElement<Record<string, unknown>>(cell)
-                      ? React.cloneElement(cell, { "data-label": headers[i] })
-                      : cell,
-                  ),
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TableFrame
+          label={search?.label || headers.join(", ")}
+          className="recordsTable"
+        >
+          <thead>
+            <tr>
+              {headers.map((h, i) => (
+                <th
+                  scope="col"
+                  key={i}
+                  aria-sort={
+                    sort === i
+                      ? dir === 1
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  {i >= list[0].cells.length ? (
+                    h
+                  ) : (
+                    <button
+                      onClick={() => {
+                        move(0);
+                        order(i);
+                        reverse(sort === i ? -dir : 1);
+                      }}
+                    >
+                      {h} {sort === i ? dir === 1 ? "↑" : "↓" : <ArrowUpDown />}
+                    </button>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.slice(page * 10, page * 10 + 10).map((x) => {
+              const row = renderRow(x.row, x.i);
+              const highlighted =
+                selected >= 0 ? selected === x.i : target?.(x.row);
+              return React.cloneElement(
+                row,
+                {
+                  "data-target": highlighted || undefined,
+                  tabIndex: highlighted ? -1 : undefined,
+                  ref: highlighted ? showRow : undefined,
+                },
+                React.Children.map(row.props.children, (cell, i) =>
+                  React.isValidElement<Record<string, unknown>>(cell)
+                    ? React.cloneElement(cell, {
+                        "data-label": headers[i],
+                        title:
+                          cell.props.title ??
+                          (typeof cell.props.children === "string"
+                            ? cell.props.children
+                            : undefined),
+                      })
+                    : cell,
+                ),
+              );
+            })}
+          </tbody>
+        </TableFrame>
       ) : (
         empty || <p>No matching records</p>
       )}
-      {pages > 1 && (
-        <div className="inline">
-          <button
-            disabled={!page}
-            aria-label="Previous records"
-            onClick={() => move(page - 1)}
-          >
-            <ChevronLeft />
-          </button>{" "}
-          Page {page + 1} of {pages}{" "}
-          <button
-            disabled={page + 1 >= pages}
-            aria-label="Next records"
-            onClick={() => move(page + 1)}
-          >
-            <ChevronRight />
-          </button>
-        </div>
-      )}
+      <Pagination page={page} pages={pages} move={move} />
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import {backendOrigin} from "../../packages/shared/deployment.ts";
 export function apiOrigin(value: string | undefined, development = false) {
   if (!value?.trim())
     throw Error("Set EXPO_PUBLIC_API_URL before building the mobile app.");
@@ -24,7 +25,7 @@ export function apiOrigin(value: string | undefined, development = false) {
 export function apiUrl(
   override: string | undefined,
   hostUri: string | undefined,
-  platform: string,
+  _platform: string,
   development = true,
 ) {
   // Expo can fall through to the release .env when a development value is empty.
@@ -34,10 +35,8 @@ export function apiUrl(
     const host = new URL(
       hostUri.includes("://") ? hostUri : "http://" + hostUri,
     ).hostname;
-    if (host && !["localhost", "127.0.0.1", "[::1]"].includes(host))
+    if (host && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host))
       return "http://" + host + ":4000";
   }
-  return platform === "android"
-    ? "http://10.0.2.2:4000"
-    : "http://127.0.0.1:4000";
+  return backendOrigin;
 }

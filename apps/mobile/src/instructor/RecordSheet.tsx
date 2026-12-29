@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Sheet, usePrompt } from "../Sheet";
+import { FormSheet } from "../Sheet";
 import {
   fieldIssue,
   optionalFields as optional,
@@ -73,7 +73,6 @@ export function RecordSheet({
     wrap: (data: object) => object,
   ) => void;
 }) {
-  const [notify, prompt] = usePrompt();
   const [visible, show] = useState(false),
     [values, set] = useState<Values>({}),
     [checked, check] = useState(false);
@@ -87,18 +86,9 @@ export function RecordSheet({
     ? scheduleError(values.start, values.end, values.due)
     : "";
   const { busy, error, saved } = useContext(RequestState);
-  const cancel = () => {
-    if (busy) return;
-    if (
-      attachment !== undefined ||
-      fields.some((k) => (values[k] || "") !== (initial[k] || ""))
-    )
-      notify("Discard unsaved changes?", undefined, [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Discard", style: "destructive", onPress: () => show(false) },
-      ]);
-    else show(false);
-  };
+  const dirty =
+    attachment !== undefined ||
+    fields.some((k) => (values[k] || "") !== (initial[k] || ""));
   return (
     <>
       <Button
@@ -114,12 +104,37 @@ export function RecordSheet({
           show(true);
         }}
       />
-      <Sheet
+      <FormSheet
         visible={visible}
-        prompt={prompt}
+        dirty={dirty}
+        footer={
+          <Button
+            primary
+            label={busy ? "Saving…" : submit}
+            loading={busy}
+            disabled={!!fileIssue}
+            onPress={() => {
+              check(true);
+              if (
+                range ||
+                deadlineIssue ||
+                fields.some((k) => validate(k, values[k] || ""))
+              )
+                return;
+              save(
+                values,
+                () => {
+                  show(false);
+                  saved();
+                },
+                (data) => withFile(data, attachment, updateProgress),
+              );
+            }}
+          />
+        }
         title={title}
         busy={busy}
-        close={cancel}
+        close={() => show(false)}
       >
         {fields.includes("start") && (
           <Text style={s.note}>
@@ -162,7 +177,9 @@ export function RecordSheet({
             <View key={k} style={{ gap: 4 }}>
               {k === "file" ? (
                 <MaterialPicker
-                  accept={fields.includes("cost")?".jpg,.jpeg,.png":undefined}
+                  accept={
+                    fields.includes("cost") ? ".jpg,.jpeg,.png" : undefined
+                  }
                   error={fileIssue}
                   warn={warnFile}
                   existing={initial.file}
@@ -173,7 +190,7 @@ export function RecordSheet({
                 />
               ) : k === "draft" ? (
                 <>
-                  <Text style={s.note}>Publication</Text>
+                  <Text style={s.label}>Publication</Text>
                   <Options
                     items={["Draft", "Published"]}
                     value={value}
@@ -182,7 +199,7 @@ export function RecordSheet({
                 </>
               ) : k === "navigation" ? (
                 <>
-                  <Text style={s.note}>Website navigation</Text>
+                  <Text style={s.label}>Website navigation</Text>
                   <Options
                     items={["Standard", "Compact"]}
                     value={value}
@@ -191,7 +208,7 @@ export function RecordSheet({
                 </>
               ) : k === "term" ? (
                 <>
-                  <Text style={s.note}>Academic term</Text>
+                  <Text style={s.label}>Academic term</Text>
                   <Options
                     items={["None", ...terms]}
                     value={value || "None"}
@@ -219,31 +236,7 @@ export function RecordSheet({
             {error}
           </Text>
         )}
-        <Button
-          primary
-          label={busy ? "Saving…" : submit}
-          loading={busy}
-          disabled={!!fileIssue}
-          onPress={() => {
-            check(true);
-            if (
-              range ||
-              deadlineIssue ||
-              fields.some((k) => validate(k, values[k] || ""))
-            )
-              return;
-            save(
-              values,
-              () => {
-                show(false);
-                saved();
-              },
-              (data) => withFile(data, attachment, updateProgress),
-            );
-          }}
-        />
-        <Button label="Cancel" disabled={busy} onPress={cancel} />
-      </Sheet>
+      </FormSheet>
     </>
   );
 }

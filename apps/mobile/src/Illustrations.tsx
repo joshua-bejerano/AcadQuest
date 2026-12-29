@@ -23,27 +23,6 @@ export function subject(name: string, kind: CoverKind = "class"): Illustration {
     subjects.find(([pattern]) => pattern.test(name))?.[1] ?? defaults[kind]
   );
 }
-const tones: Partial<Record<Illustration, Tone>> = {
-  laptop: "mint",
-  microscope: "lavender",
-  palette: "peach",
-  chart: "cream",
-  calculator: "cream",
-  globe: "mint",
-  books: "lavender",
-  notebook: "peach",
-  gift: "peach",
-  quiz: "lavender",
-  lesson: "mint",
-  pencil: "sky",
-  cap: "lavender",
-  students: "mint",
-  calendar: "peach",
-};
-export function illustrationTint(icon: Illustration) {
-  return tint(tones[icon] ?? "sky");
-}
-
 export function IllustrationCover({
   name,
   kind = "class",
@@ -66,7 +45,7 @@ export function IllustrationCover({
         aspectRatio: ratio,
         width: "100%",
         borderRadius: edge ? 0 : small ? radius.field : radius.media,
-        backgroundColor: illustrationTint(icon),
+        backgroundColor: c.accent,
         overflow: "hidden",
       }}
     >

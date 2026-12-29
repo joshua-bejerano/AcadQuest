@@ -59,6 +59,7 @@ const descriptions: Record<Page, string> = {
   "Assessment results": "View private assessment results in Cogni.",
   Activities: "View activities in your private Cogni workspace.",
   Submissions: "Review private student submissions in Cogni.",
+  Instructors: "Manage Cogni instructor accounts and class assignments.",
   Students: "Manage students in your private Cogni classes.",
   Attendance: "Manage attendance in your private Cogni classes.",
   Grades: "View private grades in Cogni.",

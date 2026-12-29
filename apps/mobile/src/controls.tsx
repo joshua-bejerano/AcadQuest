@@ -1,7 +1,6 @@
 import { QuickPress } from "./QuickActions";
 import { outlined, layout, radius, typography as t } from "./design";
-import { illustrationTint, tint } from "./Illustrations";
-import { Category, category } from "./Category";
+import { Category } from "./Category";
 import { Text } from "../Type";
 
 import React from "react";
@@ -32,22 +31,20 @@ export function Summary({
               padding: compact ? 8 : 16,
               flexGrow: 1,
               flexBasis: compact ? "21%" : "46%",
-              backgroundColor: action
-                ? label === "Join requests"
-                  ? tint("peach")
-                  : illustrationTint(category(label))
-                : c.surface,
+              backgroundColor: c.surface,
               gap: 4,
             },
           ]}
         >
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={action ? s.title : s.heading}>{value}</Text>
+          <View style={[s.row, { justifyContent: "space-between",flexWrap:"wrap" }]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[action ? s.title : s.heading,{flexShrink:1}]}>{value}</Text>
             {action && (
+              <View style={{padding:6,borderRadius:radius.field,backgroundColor:c.accent}}>
               <Category
                 name={label === "Join requests" ? "Profile" : label}
-                size={36}
+                size={compact?22:32}
               />
+              </View>
             )}
           </View>
           <Text style={[t.caption, { color: c.muted }]}>{label}</Text>
@@ -74,11 +71,15 @@ export function Card({
   );
 }
 export { Button } from "../ui";
+export const FormFields = React.createContext<
+  ((field: React.ComponentRef<typeof TextInput> | null) => void) | null
+>(null);
 export function Input({
   label,
   value,
   set,
-  kind,placeholder,
+  kind,
+  placeholder,
   accountField = false,
   multi = false,
   issue,
@@ -92,8 +93,8 @@ export function Input({
   label: string;
   value?: string;
   set: (v: string) => void;
-  kind?:"email"|"url";
-  placeholder?:string;
+  kind?: "email" | "url";
+  placeholder?: string;
   accountField?: boolean;
   multi?: boolean;
   issue?: string;
@@ -105,30 +106,48 @@ export function Input({
   password?: "current-password" | "new-password";
 }) {
   const [touched, touch] = React.useState(false);
+  const inForm = React.useContext(FormFields);
+  const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const [focused, focus] = React.useState(false);
   return (
     <View style={{ gap: 8 }}>
       <Text style={s.label}>{label}</Text>
       <TextInput
+        ref={input}
         keyboardAppearance={c.mode}
         selectionColor={c.accent}
         editable={editable}
         secureTextEntry={!!password}
         placeholder={placeholder}
         placeholderTextColor={c.muted}
-        autoComplete={kind==="email"?"email":phone ? "tel" : password}
-        autoCapitalize={password||kind ? "none" : undefined}
-        autoCorrect={password||kind ? false : undefined}
+        autoComplete={kind === "email" ? "email" : phone ? "tel" : password}
+        autoCapitalize={password || kind ? "none" : undefined}
+        autoCorrect={password || kind ? false : undefined}
         accessibilityLabel={label}
         value={value || ""}
         onChangeText={set}
-        onFocus={() => focus(true)}
+        onFocus={() => {
+          focus(true);
+          inForm?.(input.current);
+        }}
         onBlur={() => {
+          inForm?.(null);
           focus(false);
           touch(true);
         }}
-        keyboardType={kind==="email"?"email-address":kind==="url"?"url":phone ? "phone-pad" : numeric ? "decimal-pad" : "default"}
+        keyboardType={
+          kind === "email"
+            ? "email-address"
+            : kind === "url"
+              ? "url"
+              : phone
+                ? "phone-pad"
+                : numeric
+                  ? "decimal-pad"
+                  : "default"
+        }
         multiline={multi}
+        scrollEnabled={multi ? false : undefined}
         maxLength={maxLength}
         style={[
           s.input,
@@ -136,8 +155,9 @@ export function Input({
             backgroundColor: editable ? c.field : c.disabledFill,
             color: editable ? c.ink : c.disabled,
           },
-          accountField && outlined(c.mode),
-          focused && (accountField ? { borderColor: c.ink } : s.focusedInput),
+          (!!inForm || accountField) && outlined(c.mode),
+          focused &&
+            (inForm || accountField ? { borderColor: c.ink } : s.focusedInput),
           multi && { minHeight: 104, textAlignVertical: "top" },
           (submitted || touched) &&
             !!issue &&

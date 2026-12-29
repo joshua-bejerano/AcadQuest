@@ -1,7 +1,7 @@
-import { Sheet, usePrompt } from "../Sheet";
+import { FormSheet, usePrompt } from "../Sheet";
 import { Text } from "../../Type";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { chooseFile, shareTemplate } from "../upload";
 import { track } from "../../../../packages/shared/uploads";
 import { api } from "../session";
@@ -61,7 +61,49 @@ export function Import({
   return (
     <>
       <Button label="Import Questions" onPress={() => open(true)} />
-      <Sheet
+      <FormSheet
+        footer={
+          !changed &&
+          !!draft.version &&
+          (result ? (
+            <Button
+              label="Confirm Import"
+              primary
+              disabled={!result.token}
+              onPress={() =>
+                mode === "Replace"
+                  ? notify("Replace all questions?", undefined, [
+                      { text: "Cancel" },
+                      {
+                        text: "Replace",
+                        style: "destructive",
+                        onPress: confirm,
+                      },
+                    ])
+                  : confirm()
+              }
+            />
+          ) : (
+            <Button
+              primary
+              label="Upload Excel File"
+              onPress={() =>
+                perform(async () => {
+                  show(undefined);
+                  const f = await chooseFile(false, ".xlsx", 5);
+                  if (!f) return;
+                  name(f.name);
+                  const form = new FormData();
+                  form.append("file", f.data, f.name);
+                  form.append("version", String(draft.version));
+                  form.append("mode", mode.toLowerCase());
+                  show(await api.call(path + "preview", track(form, update)));
+                })
+              }
+            />
+          ))
+        }
+        dirty={!!result || mode === "Replace"}
         visible={visible}
         prompt={prompt}
         title="Import Questions"
@@ -109,24 +151,6 @@ export function Import({
                     show(undefined);
                   }}
                 />
-                <Button
-                  label="Upload Excel File"
-                  onPress={() =>
-                    perform(async () => {
-                      show(undefined);
-                      const f = await chooseFile(false, ".xlsx", 5);
-                      if (!f) return;
-                      name(f.name);
-                      const form = new FormData();
-                      form.append("file", f.data, f.name);
-                      form.append("version", String(draft.version));
-                      form.append("mode", mode.toLowerCase());
-                      show(
-                        await api.call(path + "preview", track(form, update)),
-                      );
-                    })
-                  }
-                />
                 {result && (
                   <>
                     <Text style={s.label}>
@@ -139,7 +163,7 @@ export function Import({
                     <Text>
                       {result.mcq} multiple choice · {result.tf} true or false
                     </Text>
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 260 }}>
+                    <>
                       {result.errors.map((x) => (
                         <Text key={x} style={{ color: c.danger }}>
                           {x}
@@ -159,24 +183,10 @@ export function Import({
                           {r.errors.join(" ")}
                         </Text>
                       ))}
-                    </ScrollView>
-                    <Button label="Cancel" onPress={() => show(undefined)} />
+                    </>
                     <Button
-                      label="Confirm Import"
-                      primary
-                      disabled={!result.token}
-                      onPress={() =>
-                        mode === "Replace"
-                          ? notify("Replace all questions?", undefined, [
-                              { text: "Cancel" },
-                              {
-                                text: "Replace",
-                                style: "destructive",
-                                onPress: confirm,
-                              },
-                            ])
-                          : confirm()
-                      }
+                      label="Choose another file"
+                      onPress={() => show(undefined)}
                     />
                   </>
                 )}
@@ -184,7 +194,7 @@ export function Import({
             )}
           </Card>
         </View>
-      </Sheet>
+      </FormSheet>
     </>
   );
 }

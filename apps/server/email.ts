@@ -24,7 +24,8 @@ function configuration() {
 export function emailConfigured() {
   return !!configuration();
 }
-export async function verifyEmailTransport() {
+type DnsRecord = {name:string;type:string;value:string};
+export async function verifyEmailTransport(checkDns?:(domain:string,records:DnsRecord[])=>Promise<boolean>) {
   const config = configuration();
   if (!config) {
     console.error(
@@ -49,14 +50,14 @@ export async function verifyEmailTransport() {
     if(!domain)return false;
     const details=await fetch("https://api.resend.com/domains/"+encodeURIComponent(domain.id),{headers:{Authorization:"Bearer "+config.key},signal:AbortSignal.timeout(10000)});
     if(!details.ok)throw Error();
-    const tracking=await details.json() as {click_tracking?:boolean;open_tracking?:boolean};
+    const tracking=await details.json() as {click_tracking?:boolean;open_tracking?:boolean;records:DnsRecord[]};
     const verified=tracking.click_tracking===false&&tracking.open_tracking===false;
     console.info(
       verified
         ? "Sender domain verified. Click and open tracking disabled."
         : "Check domain tracking settings. Disable click and open tracking.",
     );
-    return verified;
+    return checkDns ? (await checkDns(domain.name,tracking.records)) && verified : verified;
   } catch {
     console.error(
       "Unable to list Resend domains. Check key permissions and verify in the Resend dashboard.",
@@ -83,8 +84,13 @@ async function sendEmail(message: Message) {
         reply_to: c.reply,
       }),
     });
-    if (!r.ok) console.warn("[email] Resend rejected delivery", r.status);
-    return r.ok;
+    const result = await r.json().catch(()=>null) as {id?:string;name?:string}|null;
+    if (!r.ok || !result?.id) {
+      console.warn("[email] Resend rejected request",r.status, result?.name?.match(/^[a-z_]+$/i)?.[0] || "invalid_response");
+      return false;
+    }
+    console.info("[email] Resend accepted",result.id);
+    return true;
   } catch {
     console.warn("[email] Delivery interrupted");
     return false;
@@ -136,6 +142,14 @@ function message(
   const text = [subject, copy, action, url, note].join("\n\n");
   const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:28px 12px;background:#f7f8fc;color:#0b1f44;font:16px/1.55 Arial,sans-serif"><div style="margin:auto;max-width:480px;background:white;padding:28px;border-radius:22px"><img width="124" alt="Cogni" src="${origin}/brand/logo-light.png"><h1 style="font-size:24px">${subject}</h1><p>${copy}</p><p><a style="display:inline-block;padding:14px 24px;background:#3959e5;color:white;border-radius:14px;text-decoration:none" href="${url}">${action}</a></p><p>${note}</p><p style="font-size:13px;word-break:break-all">If the button doesn’t work, open <a href="${url}">${url}</a></p></div></body></html>`;
   return sendEmail({ to, subject, text, html });
+}
+export function sendOtp(to:string,origin:string,code:string) {
+  const subject="Your Cogni sign-in code";
+  const note="This code works once and expires in 5 minutes. Never share it. If you didn’t request it, ignore this email.";
+  return sendEmail({
+    to,subject,text:[subject,code,note].join("\n\n"),
+    html:`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#f7f8fc;padding:28px 12px;font:16px/1.55 Arial;color:#0b1f44"><div style="margin:auto;max-width:440px;background:white;border-radius:22px;padding:26px"><img width="120" alt="Cogni" src="${origin}/brand/logo-light.png"><h1 style="font-size:24px">${subject}</h1><p>Enter this code in the Cogni app.</p><strong style="font-size:34px;letter-spacing:6px;color:#3959e5">${code}</strong><p>${note}</p></div></body></html>`,
+  });
 }
 export function sendLink(
   to: string,

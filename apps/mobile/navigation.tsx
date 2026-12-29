@@ -1,7 +1,9 @@
+import {FormOpen} from "./src/Overlay";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   type ScrollView,
   StyleSheet,
@@ -21,7 +23,7 @@ import {
 } from "expo-router";
 import { Check } from "lucide-react-native";
 import {
-  groups,
+  adminGroups, groups,
   studentGroups,
   type Group,
 } from "../../packages/shared/navigation";
@@ -85,7 +87,7 @@ export function NavigationFrame({
   children: React.ReactNode;
   instructor?: boolean;
 }) {
-  const { user, say, selected, filter } = useContext(SessionContext)!;
+  const { user, say, selected, filter, admin } = useContext(SessionContext)!;
   const openTab = useOpenTab();
   const guard = useRef<ExitGuard | undefined>(undefined);
   const path = usePathname();
@@ -96,7 +98,7 @@ export function NavigationFrame({
     type?: string;
   }>();
   const [menu, show] = useState<Group>();
-  const pages = instructor ? groups : studentGroups;
+  const pages = instructor ? (admin ? adminGroups : groups) : studentGroups;
   const page = navigationPage(path, instructor, params);
   const parent = navigationParent(page, instructor);
   const index = items.findIndex((name) => name === parent);
@@ -129,6 +131,7 @@ export function NavigationFrame({
     void Haptics.selectionAsync().catch(() => {});
     const kind = name === "Quizzes" ? "Quiz" : name === "Exams" ? "Exam" : "";
     if (instructor) {
+      if (admin && name === "Instructors") return router.push("/instructors");
       if (name === "Analytics") return openTab("/instructor/analytics");
       if (name === "Dashboard") return openTab("/instructor");
       if (name === "Profile") return openTab("/instructor/profile");
@@ -166,6 +169,7 @@ export function NavigationFrame({
   const hideTabs =
     [
       "/user",
+      "/instructors",
       "/account",
       "/confirm-link",
       "/about",
@@ -184,12 +188,13 @@ export function NavigationFrame({
       "/search",
     ].includes(path) ||
     (path === "/teaching-class" && !params.section);
-  const showDock = !!user && !typing && !hideTabs;
+  const formOpen=useContext(FormOpen);
+  const showDock = !!user && (!typing||formOpen) && !hideTabs;
   const selection = menu ? items.findIndex((name) => name === menu) : index;
   return (
     <NavigationGuard.Provider value={guard}>
       <KeyboardAvoidingView
-        enabled={!!user}
+        enabled={Platform.OS==="ios" && !!user&&!formOpen}
         behavior="padding"
         style={{ flex: 1, backgroundColor: c.canvas }}
       >
@@ -225,7 +230,7 @@ export function NavigationFrame({
                     group ? "Opens the " + group + " menu" : undefined
                   }
                   onPress={() => (group ? show(group) : choose(name))}
-                  style={s.item}
+                  style={({pressed})=>[s.item, pressed && {opacity:0.65}]}
                 >
                   <Category name={name} size={32} />
                 </Pressable>

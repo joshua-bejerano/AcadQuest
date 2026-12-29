@@ -1,3 +1,4 @@
+import {TableFrame,Pagination} from "../../components/DataTable";
 import {Select} from "./../../components/Fields";
 import { SearchField } from "../../components/SearchField";
 import { useState } from "react";
@@ -7,8 +8,8 @@ import {
   FileUp,
   FolderOpen,
   Check,
-  ChevronLeft,
-  ChevronRight,
+
+
   Trash2,
   Pencil,
 } from "lucide-react";
@@ -267,8 +268,7 @@ export function Banks({
               </p>
             </div>
           ) : (
-            <div className="table bankTable" tabIndex={0}>
-              <table>
+            <TableFrame label="questions" className="bankTable">
                 <thead>
                   <tr>
                     <th>
@@ -364,30 +364,13 @@ export function Banks({
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+              </TableFrame>
           )}
           <div className="spread">
             <small>
-              {b.total} {b.total === 1 ? "question" : "questions"} · Page{" "}
-              {b.page} of {Math.max(1, Math.ceil(b.total / 10))}
+              {b.total} {b.total === 1 ? "question" : "questions"}
             </small>
-            <div className="inline">
-              <button
-                disabled={b.page <= 1}
-                aria-label="Previous questions"
-                onClick={() => b.move(b.page - 1)}
-              >
-                <ChevronLeft />
-              </button>
-              <button
-                aria-label="Next questions"
-                disabled={b.page * 10 >= b.total}
-                onClick={() => b.move(b.page + 1)}
-              >
-                <ChevronRight />
-              </button>
-            </div>
+            <Pagination label="questions" page={b.page-1} pages={Math.ceil(b.total/10)} move={n=>b.move(n+1)}/>
           </div>
           {pick && (
             <div className="formActions">

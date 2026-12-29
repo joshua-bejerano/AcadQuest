@@ -1,3 +1,5 @@
+import { DataTable } from "../DataTable";
+import { answerReview } from "../../../../packages/shared/identification";
 import { openProfile, openConversation } from "../Directory";
 import { api } from "../session";
 import type { QuickAction } from "../QuickActions";
@@ -16,7 +18,7 @@ import { Disclosure } from "../Classroom";
 import { VisibilityControls, availability } from "./Visibility";
 import type { EditorItem } from "./Editor";
 import { Text } from "../../Type";
-import { useState } from "react";
+import React, { useState } from "react";
 import { wallet, type Room } from "../../../../packages/shared";
 import { RecordSheet } from "./RecordSheet";
 import {
@@ -97,72 +99,81 @@ export function People({
   return (
     <>
       {!r.members.length && <Text>No students yet.</Text>}
-      {r.members.map((m) => (
-        <Disclosure
-          leading={<Avatar name={m.name} photo={m.photo} />}
-          actions={ownerActions(r, [
-            {
-              label: "View profile",
-              icon: "person",
-              run: () => openProfile(m.id),
-            },
-            ...(m.active
-              ? [{ label: "Message", run: () => openConversation(m.id) }]
-              : []),
-          ])}
-          key={m.id}
-          title={m.name}
-          detail={
-            m.active
-              ? grades
-                ? "View grades"
-                : "Enrolled"
-              : "Enrollment request"
-          }
-          initial={m.id === target}
-        >
-          <Button label="View profile" onPress={() => openProfile(m.id)} />
-          {m.active ? (
-            <>
-              <Text style={s.note}>
-                {wallet(r, m.id).available} points available
-              </Text>
-              {grades && (
+      {!!r.members.length && (
+        <DataTable
+          search
+          label={grades ? "Grades" : "Students"}
+          rows={r.members}
+          initial={r.members.findIndex((m) => m.id === target)}
+          describe={(m) => m.name}
+          render={(m) => (
+            <Disclosure
+              leading={<Avatar name={m.name} photo={m.photo} />}
+              actions={ownerActions(r, [
+                {
+                  label: "View profile",
+                  icon: "person",
+                  run: () => openProfile(m.id),
+                },
+                ...(m.active
+                  ? [{ label: "Message", run: () => openConversation(m.id) }]
+                  : []),
+              ])}
+              key={m.id}
+              title={m.name}
+              detail={
+                m.active
+                  ? grades
+                    ? "View grades"
+                    : "Enrolled"
+                  : "Enrollment request"
+              }
+              initial={m.id === target}
+            >
+              <Button label="View profile" onPress={() => openProfile(m.id)} />
+              {m.active ? (
                 <>
-                  {r.attempts
-                    .filter((x) => x.student === m.id)
-                    .map((x) => (
-                      <Text key={x.quiz}>
-                        {r.quizzes.find((q) => q.id === x.quiz)?.title} ·{" "}
-                        {x.score === undefined
-                          ? "In progress"
-                          : x.score + " / " + x.order.length}
-                      </Text>
-                    ))}
-                  {r.tasks.map((t) => (
-                    <Text key={t.id}>
-                      {t.title} ·{" "}
-                      {t.work.find((w) => w.student === m.id)?.grade ??
-                        "No grade"}
-                    </Text>
-                  ))}
+                  <Text style={s.note}>
+                    {wallet(r, m.id).available} points available
+                  </Text>
+                  {grades && (
+                    <>
+                      {r.attempts
+                        .filter((x) => x.student === m.id)
+                        .map((x) => (
+                          <Text key={x.quiz}>
+                            {r.quizzes.find((q) => q.id === x.quiz)?.title} ·{" "}
+                            {x.score === undefined
+                              ? "In progress"
+                              : x.score + " / " + x.order.length}
+                          </Text>
+                        ))}
+                      {r.tasks.map((t) => (
+                        <Text key={t.id}>
+                          {t.title} ·{" "}
+                          {t.work.find((w) => w.student === m.id)?.grade ??
+                            "No grade"}
+                        </Text>
+                      ))}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Button
+                    label="Approve enrollment"
+                    onPress={() => act("approveStudent", { id: m.id })}
+                  />
+                  <Button
+                    label="Reject request"
+                    onPress={() => act("rejectStudent", { id: m.id })}
+                  />
                 </>
               )}
-            </>
-          ) : (
-            <>
-              <Button
-                label="Approve enrollment"
-                onPress={() => act("approveStudent", { id: m.id })}
-              />
-              <Button
-                label="Reject request"
-                onPress={() => act("rejectStudent", { id: m.id })}
-              />
-            </>
+            </Disclosure>
           )}
-        </Disclosure>
-      ))}
+        />
+      )}
     </>
   );
 }
@@ -457,9 +468,9 @@ export function Rewards({
       <RecordSheet
         primary
         title="New reward"
-        fields={["title", "cost","file"]}
+        fields={["title", "cost", "file"]}
         submit="Offer reward"
-        save={(d, done,wrap) => act("reward", wrap(d), done)}
+        save={(d, done, wrap) => act("reward", wrap(d), done)}
       />
       {reviewing && claims}
       {r.rewards.map((x) => (
@@ -472,7 +483,11 @@ export function Rewards({
               run: () => act("retireReward", { id: x.id }),
             },
           ])}
-          leading={<RewardImage file={x.file} size={44}><Category name="Reward" /></RewardImage>}
+          leading={
+            <RewardImage file={x.file} size={44}>
+              <Category name="Reward" />
+            </RewardImage>
+          }
           key={x.id}
           title={x.title}
           detail={x.cost + " pts"}
@@ -480,10 +495,16 @@ export function Rewards({
         >
           <RecordSheet
             title="Edit reward"
-            fields={["title", "cost","file"]}
-            initial={{ title: x.title, cost: String(x.cost),file:x.fileName||"" }}
+            fields={["title", "cost", "file"]}
+            initial={{
+              title: x.title,
+              cost: String(x.cost),
+              file: x.fileName || "",
+            }}
             submit="Save changes"
-            save={(d, done,wrap) => act("updateReward", wrap({ ...d, id: x.id }), done)}
+            save={(d, done, wrap) =>
+              act("updateReward", wrap({ ...d, id: x.id }), done)
+            }
           />
           <Button
             label={"Retire " + x.title + " · " + x.cost + " pts"}
@@ -563,7 +584,9 @@ export function Published({
       id: l.id,
       title: l.title,
       hidden: l.hidden,
-      body: l.body,format:l.format,videoUrl:l.videoUrl,
+      body: l.body,
+      format: l.format,
+      videoUrl: l.videoUrl,
       start: l.start,
       end: l.end,
       fileName: l.fileName || (l.file ? "PDF" : undefined),
@@ -711,20 +734,59 @@ export function Published({
               )
             }
           />
-          <Text style={s.label}>Leaderboard</Text>
-          {r.attempts
-            .filter((a) => a.quiz === q.id)
-            .sort(
-              (a, b) =>
-                (b.score ?? -1) - (a.score ?? -1) ||
-                (b.tie || 0) - (a.tie || 0),
-            )
-            .map((a) => (
-              <Text key={a.student}>
-                {r.members.find((m) => m.id === a.student)?.name} ·{" "}
-                {a.score ?? "In progress"} / {q.questions.length}
-              </Text>
-            ))}
+          <DataTable
+            label="Leaderboard"
+            rows={r.attempts
+              .filter((a) => a.quiz === q.id)
+              .sort(
+                (a, b) =>
+                  (b.score ?? -1) - (a.score ?? -1) ||
+                  (b.tie || 0) - (a.tie || 0),
+              )}
+            describe={(a) =>
+              r.members.find((m) => m.id === a.student)?.name || "Student"
+            }
+            render={(a) => (
+              <Disclosure
+                key={a.student}
+                title={
+                  r.members.find((m) => m.id === a.student)?.name || "Student"
+                }
+                detail={(a.score ?? "In progress") + " / " + q.questions.length}
+              >
+                {a.score !== undefined &&
+                  a.order.map((i) => {
+                    const x = answerReview(q.questions[i], a, i);
+                    return (
+                      <React.Fragment key={i}>
+                        <Text style={s.label}>{x.prompt}</Text>
+                        <Text>
+                          {x.response || "Unanswered"} ·{" "}
+                          {x.correct ? "Correct" : "Incorrect"}
+                        </Text>
+                        <Text style={s.note}>Accepted · {x.expected}</Text>
+                        {!q.final && (
+                          <Button
+                            label={
+                              x.correct ? "Mark incorrect" : "Mark correct"
+                            }
+                            onPress={() =>
+                              act("markAnswer", {
+                                id: q.id,
+                                student: a.student,
+                                question: i,
+                                version: a.version,
+                                correct: !x.correct,
+                              })
+                            }
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+              </Disclosure>
+            )}
+          />
           {q.final ? (
             <Text>Finalized</Text>
           ) : q.end > Date.now() ? (

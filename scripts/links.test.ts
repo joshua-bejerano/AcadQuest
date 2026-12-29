@@ -39,6 +39,10 @@ try {
   await post("login", verify).expect(400);
   const send = (purpose: string, address = email) =>
     post("auth/request", { purpose, email: address }).expect(202);
+  mail.fail(true);
+  await post("auth/request",{purpose:"login",email}).expect(503);
+  assert.equal((await users.findOne({email}))?.links?.login,undefined);
+  mail.fail(false);
   const missing = await send("login", "unknown@example.org");
   assert.deepEqual((await send("login")).body, missing.body);
   const first = read();

@@ -1,3 +1,5 @@
+import { DataTable } from "../components/DataTable";
+import { Segments } from "../components/Controls";
 import { useState } from "react";
 import { laurel } from "../../../../packages/shared/laurel";
 import {
@@ -5,6 +7,7 @@ import {
   symbols,
   useReviews,
   useStaff,
+  removalWarning,
   type Review,
   type SummaryListener,
 } from "../../../../packages/shared/ratings";
@@ -14,78 +17,147 @@ import { Clay } from "../components/Discovery";
 import { Dialog, confirmAction } from "../components/Controls";
 import { Select } from "../components/Fields";
 export function Faculty() {
-  const [open, toggle] = useState(false);
   return (
-    <>
-      <button className="chip" onClick={() => toggle(true)}>
-        Manage instructors
-      </button>
-      {open && (
-        <Dialog title="Instructors" close={() => toggle(false)}>
-          <Roster />
-        </Dialog>
-      )}
-    </>
+    <a className="chip" href="/instructors">
+      Manage instructors
+    </a>
   );
 }
-function Roster() {
+export function InstructorsPage() {
   const { data, error, busy, save } = useStaff(api);
+  const [status, filter] = useState("All"),
+    [editing, edit] = useState<{ id: string; name: string }>();
+  const statusOf = (t: { suspended?: boolean; emailVerified: boolean }) =>
+    t.suspended
+      ? "Suspended"
+      : t.emailVerified === false
+        ? "Invited"
+        : "Active";
+  const teachers =
+    data?.teachers.filter((t) => status === "All" || statusOf(t) === status) ||
+    [];
   return (
-    <div className="stack">
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          if (
-            await save({
-              action: "invite",
-              ...Object.fromEntries(new FormData(form)),
-            })
-          )
-            form.reset();
-        }}
-      >
-        <label>
-          Full name
-          <input name="name" required maxLength={100} />
-        </label>
-        <label>
-          Email
-          <input name="email" type="email" required />
-        </label>
-        <button className="primary" disabled={busy}>
-          Invite instructor
+    <section className="stack">
+      <div className="spread">
+        <h1>Instructors</h1>
+        <button className="primary" onClick={() => edit({ id: "", name: "" })}>
+          Add instructor
         </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      {data?.teachers.map((t) => (
-        <div className="spread" key={t.id}>
-          <div>
-            <strong>{t.name}</strong>
-            <small>
-              {t.email} ·{" "}
-              {t.suspended
-                ? "Suspended"
-                : t.emailVerified === false
-                  ? "Invited"
-                  : "Active"}
-            </small>
-          </div>
-          {!t.admin && (
-            <button
-              disabled={busy}
-              onClick={async () => {
-                const label = t.suspended ? "Restore" : "Suspend";
-                if (await confirmAction(label + " " + t.name + "?", label))
-                  await save({ action: label.toLowerCase(), id: t.id });
-              }}
-            >
-              {t.suspended ? "Restore" : "Suspend"}
+      </div>
+      <Segments
+        options={["All", "Active", "Invited", "Suspended"]}
+        current={status}
+        set={filter}
+      />
+      {editing && (
+        <Dialog
+          title={editing.id ? "Edit instructor" : "Add instructor"}
+          close={() => {
+            if (!busy) edit(undefined);
+          }}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              if (
+                await save({
+                  action: editing.id ? "edit" : "invite",
+                  id: editing.id,
+                  ...Object.fromEntries(new FormData(form)),
+                })
+              )
+                edit(undefined);
+            }}
+          >
+            <label>
+              Full name
+              <input
+                defaultValue={editing.name}
+                name="name"
+                required
+                maxLength={100}
+              />
+            </label>
+            {!editing.id && (
+              <label>
+                Email
+                <input name="email" type="email" required />
+              </label>
+            )}
+            <button className="primary" disabled={busy}>
+              {editing.id ? "Save changes" : "Invite instructor"}
             </button>
-          )}
-        </div>
-      ))}
-      <h3>Class instructors</h3>
+          </form>
+          {error && <p role="alert">{error}</p>}
+        </Dialog>
+      )}
+      {!editing && error && <p role="alert">{error}</p>}
+      <DataTable
+        key={status}
+        headers={["Instructor", "Email", "Status", "Classes", "Actions"]}
+        rows={teachers}
+        loading={!data && !error}
+        values={(t) => [
+          t.name,
+          t.email,
+          statusOf(t),
+          data?.classes.filter((r) => r.owner === t.id).length,
+        ]}
+        search={{
+          label: "Search instructors",
+          describe: (t) => ({ title: t.name, detail: t.email }),
+        }}
+        renderRow={(t) => (
+          <tr key={t.id}>
+            <th>
+              <a href={"/users/" + t.id}>{t.name}</a>
+            </th>
+            <td>{t.email}</td>
+            <td>
+              <span className="chip">{statusOf(t)}</span>
+            </td>
+            <td>{data?.classes.filter((r) => r.owner === t.id).length}</td>
+            <td>
+              {!t.admin && (
+                <button disabled={busy} onClick={() => edit(t)}>
+                  Edit
+                </button>
+              )}
+              {!t.admin && (
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    const label = t.suspended ? "Restore" : "Suspend";
+                    if (await confirmAction(label + " " + t.name + "?", label))
+                      await save({ action: label.toLowerCase(), id: t.id });
+                  }}
+                >
+                  {t.suspended ? "Restore" : "Suspend"}
+                </button>
+              )}
+              {!t.admin && (
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      await confirmAction(
+                        "Delete " + t.name + "?",
+                        "Delete",
+                        removalWarning,
+                      )
+                    )
+                      await save({ action: "delete", id: t.id });
+                  }}
+                >
+                  Delete
+                </button>
+              )}
+            </td>
+          </tr>
+        )}
+      />
+      <h2>Class instructors</h2>
       {data?.classes.map((r) => (
         <label key={r.id}>
           {r.name}
@@ -120,7 +192,7 @@ function Roster() {
           </Select>
         </label>
       ))}
-    </div>
+    </section>
   );
 }
 function Comment({ item }: { item: Review }) {

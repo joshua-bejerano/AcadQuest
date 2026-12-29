@@ -7,6 +7,7 @@ import { check } from "./domain.ts";
 import { issueVerification } from "./verification.ts";
 import { sendLink, emailConfigured } from "./email.ts";
 import { origin } from "./origins.ts";
+import { deleteAccount } from "./accountDeletion.ts";
 import { revokeAccount } from "./messages.ts";
 import { rateLimit } from "express-rate-limit";
 const active = {
@@ -71,6 +72,15 @@ export async function faculty(api: Router, worker?: string) {
               });
               check(false, "Invitation failed. Try again.");
             }
+          } else if (b.action === "delete") {
+            const id = z.uuid().parse(b.id);
+            check(id !== res.locals.user.id);
+            await deleteAccount({ managedInstructorId: id });
+            revokeAccount(id);
+          } else if(b.action==="edit"){
+            const id=z.uuid().parse(b.id);
+            const name=z.string().trim().min(1).max(100).parse(b.name);
+            check((await users.updateOne({id,teacher:true,admin:{$ne:true},deletionRequestedAt:{$exists:false}},{$set:{name}})).matchedCount,"Instructor unavailable.");
           } else {
             const id = z.uuid().parse(b.id);
             await mongoose.connection.transaction(async (session) => {

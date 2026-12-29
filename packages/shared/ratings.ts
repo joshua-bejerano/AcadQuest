@@ -73,6 +73,7 @@ function useRemote<T>(api: Client, path: string) {
   }
   return { data, error, busy, save };
 }
+export const removalWarning = "This permanently deletes the instructor account, drafts, question banks, messages and reviews. Reassign all classes first.";
 export function useStaff(api: Client) {
   return useRemote<Staff>(api, "instructors");
 }

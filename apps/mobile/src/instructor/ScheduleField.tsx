@@ -1,3 +1,4 @@
+import {outlined} from "../design";
 import { useState } from "react";
 import {DatePicker} from "../DatePicker";
 import { Pressable, View, Keyboard } from "react-native";
@@ -31,7 +32,7 @@ export function ScheduleField({
   const current = fromLocal(value);
   return (
     <View style={{ gap: 8 }}>
-      <Text style={s.note}>
+      <Text style={s.label}>
         {label}
         {required ? " *" : " (optional)"}
       </Text>
@@ -43,7 +44,8 @@ export function ScheduleField({
         style={({ pressed }) => [
           s.input,
           s.row,
-          { borderColor: c.border, transform: [{ scale: pressed ? 0.98 : 1 }] },
+          outlined(c.mode),
+          { transform: [{ scale: pressed ? 0.98 : 1 }] },
           !!selection && s.focusedInput,
         ]}
         onPress={() => {

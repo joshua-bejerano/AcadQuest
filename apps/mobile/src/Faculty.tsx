@@ -1,3 +1,6 @@
+import { DataTable } from "./DataTable";
+import { router } from "expo-router";
+import { Options } from "./controls";
 import { SvgXml } from "react-native-svg";
 import { laurel } from "../../../packages/shared/laurel";
 import { useState } from "react";
@@ -7,37 +10,46 @@ import {
   symbols,
   useReviews,
   useStaff,
+  removalWarning,
   type Review,
   type SummaryListener,
 } from "../../../packages/shared/ratings";
 import { api } from "./session";
 import { Avatar } from "./Headers";
-import { Sheet, useDialog } from "./Sheet";
+import { FormSheet, Sheet, useDialog } from "./Sheet";
 import { Text } from "../Type";
-import { s, palette as c } from "../ui";
+import { Skeleton, s, palette as c } from "../ui";
 import { Clay } from "./Category";
-import { Input } from "./controls";
+import { Button, Input } from "./controls";
 import { Action, Section } from "./CommunityControls";
 import { elevation } from "./design";
 
 export function Faculty() {
-  const [open, show] = useState(false);
   return (
-    <>
-      <Action label="Manage instructors" secondary onPress={() => show(true)} />
-      {open && (
-        <Sheet title="Instructors" close={() => show(false)}>
-          <Roster />
-        </Sheet>
-      )}
-    </>
+    <Action
+      label="Manage instructors"
+      secondary
+      onPress={() => router.push("/instructors")}
+    />
   );
 }
-function Roster() {
+export function Roster() {
+  const [filter, chooseFilter] = useState("All");
+  const [editing, edit] = useState("");
   const { data, error, busy, save } = useStaff(api);
+  const [inviting, invite] = useState(false);
   const [name, set] = useState(""),
     [email, address] = useState(""),
     [room, select] = useState("");
+  const status = (t: { suspended?: boolean; emailVerified: boolean }) =>
+    t.suspended
+      ? "Suspended"
+      : t.emailVerified === false
+        ? "Invited"
+        : "Active";
+  const filtered =
+    data?.teachers.filter((t) => filter === "All" || status(t) === filter) ||
+    [];
   const ask = useDialog();
   function confirm(label: string, details: string, body: object) {
     ask(label, details, [
@@ -47,53 +59,144 @@ function Roster() {
   }
   return (
     <View style={{ gap: 18 }}>
-      <Input maxLength={100} label="Full name" value={name} set={set} />
-      <Input
-        kind="email"
-        maxLength={254}
-        placeholder="Instructor email address"
-        label="Email"
-        value={email}
-        set={address}
-      />
       <Action
         label="Invite instructor"
-        disabled={busy || !name.trim() || !email.trim()}
-        onPress={async () => {
-          if (await save({ name, email, action: "invite" })) {
-            set("");
-            address("");
-          }
+        onPress={() => {
+          edit("");
+          invite(true);
         }}
       />
-      {error && <Text style={{ color: c.danger }}>{error}</Text>}
-      {data?.teachers.map((t) => (
-        <View key={t.id} style={{ gap: 8 }}>
-          <Text style={s.label}>{t.name}</Text>
-          <Text>
-            {t.email} ·{" "}
-            {t.suspended
-              ? "Suspended"
-              : t.emailVerified === false
-                ? "Invited"
-                : "Active"}
-          </Text>
-          {!t.admin && (
-            <Action
-              secondary
-              disabled={busy}
-              label={t.suspended ? "Restore" : "Suspend"}
-              onPress={() =>
-                confirm(
-                  t.suspended ? "Restore access?" : "Suspend access?",
-                  t.name,
-                  { action: t.suspended ? "restore" : "suspend", id: t.id },
-                )
-              }
+      {inviting && (
+        <FormSheet
+          title={editing ? "Edit instructor" : "Invite instructor"}
+          busy={busy}
+          dirty={
+            name !==
+              (data?.teachers.find((t) => t.id === editing)?.name || "") ||
+            !!email
+          }
+          close={() => {
+            set("");
+            address("");
+            invite(false);
+          }}
+          footer={
+            <Button
+              primary
+              label={editing ? "Save changes" : "Invite instructor"}
+              disabled={busy || !name.trim() || (!editing && !email.trim())}
+              onPress={async () => {
+                if (
+                  await save(
+                    editing
+                      ? { name, id: editing, action: "edit" }
+                      : { name, email, action: "invite" },
+                  )
+                ) {
+                  set("");
+                  address("");
+                  invite(false);
+                }
+              }}
+            />
+          }
+        >
+          <Input maxLength={100} label="Full name" value={name} set={set} />
+          {!editing && (
+            <Input
+              kind="email"
+              maxLength={254}
+              placeholder="Instructor email address"
+              label="Email"
+              value={email}
+              set={address}
             />
           )}
-        </View>
-      ))}
+          {!!error && (
+            <Text accessibilityRole="alert" style={{ color: c.danger }}>
+              {error}
+            </Text>
+          )}
+        </FormSheet>
+      )}
+      {error && <Text style={{ color: c.danger }}>{error}</Text>}
+      <Options
+        items={["All", "Active", "Invited", "Suspended"]}
+        value={filter}
+        set={chooseFilter}
+      />
+      {!data && !error && <Skeleton inline />}
+      {data && (
+        <DataTable
+          key={filter}
+          search
+          rows={filtered}
+          label="Instructors"
+          describe={(t) => t.name + " " + t.email}
+          render={(t) => (
+            <View key={t.id} style={{ gap: 8 }}>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() =>
+                  router.push({ pathname: "/user", params: { id: t.id } })
+                }
+              >
+                <Text style={s.label}>{t.name}</Text>
+              </Pressable>
+              {!t.admin && (
+                <Button
+                  label="Edit"
+                  onPress={() => {
+                    edit(t.id);
+                    set(t.name);
+                    invite(true);
+                  }}
+                />
+              )}
+              <Text>
+                {t.email} ·{" "}
+                {t.suspended
+                  ? "Suspended"
+                  : t.emailVerified === false
+                    ? "Invited"
+                    : "Active"}
+              </Text>
+              {!t.admin && (
+                <Action
+                  secondary
+                  disabled={busy}
+                  label={t.suspended ? "Restore" : "Suspend"}
+                  onPress={() =>
+                    confirm(
+                      t.suspended ? "Restore access?" : "Suspend access?",
+                      t.name,
+                      { action: t.suspended ? "restore" : "suspend", id: t.id },
+                    )
+                  }
+                />
+              )}
+              {!t.admin && (
+                <Action
+                  secondary
+                  disabled={busy}
+                  label="Delete"
+                  onPress={() =>
+                    ask("Delete " + t.name + "?", removalWarning, [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete",
+                        style: "destructive",
+                        onPress: () =>
+                          void save({ action: "delete", id: t.id }),
+                      },
+                    ])
+                  }
+                />
+              )}
+            </View>
+          )}
+        />
+      )}
       <Section label="Class instructors">
         {data?.classes.map((r) => (
           <View key={r.id} style={{ gap: 8 }}>
@@ -335,7 +438,23 @@ export function Reviews({
       )}
       {!!r.error && <Text>{r.error}</Text>}
       {r.editing && (
-        <Sheet title="Your review" close={() => r.edit(false)}>
+        <FormSheet
+          busy={r.busy}
+          dirty={
+            r.text !== (r.mine?.text || "") ||
+            r.scores.some((v, i) => v !== (r.mine?.scores[i] || 0))
+          }
+          footer={
+            <Button
+              primary
+              label="Save review"
+              disabled={r.busy || !r.text.trim() || r.scores.includes(0)}
+              onPress={() => void r.submit()}
+            />
+          }
+          title="Your review"
+          close={() => r.edit(false)}
+        >
           {criteria.map((label, i) => (
             <View key={label}>
               <Text style={s.label}>{label}</Text>
@@ -365,12 +484,7 @@ export function Reviews({
             set={(v) => r.write(v.slice(0, 2000))}
           />
           {!!r.error && <Text>{r.error}</Text>}
-          <Action
-            label="Save review"
-            disabled={r.busy || !r.text.trim() || r.scores.includes(0)}
-            onPress={() => void r.submit()}
-          />
-        </Sheet>
+        </FormSheet>
       )}
     </Section>
   );
