@@ -134,7 +134,7 @@
   transform: translateX(-50%);
   width: 248px;
   background: var(--paper);
-  border-radius: 18px;
+  border-radius: var(--size-cardRadius);
   box-shadow: var(--float);
   padding: 10px;
   max-height: calc(var(--visible-height,100dvh) - var(--header-space,96px) - 24px);
@@ -154,7 +154,7 @@
   align-items: center;
   text-decoration: none;
   gap: 12px;
-  border-radius: 10px;
+  border-radius: var(--size-controlRadius);
   background: none;
   width: 100%;
   justify-content: flex-start;
@@ -190,8 +190,48 @@
 :is(.pageHeading, .studyTitle) select {
   max-width: min(100%, 275px);
 }
+.pageHeading > button.link {
+  min-height: var(--size-control);
+  min-width: var(--size-control);
+  padding-inline: var(--space-2);
+}
+.pageHeading .pageIdentity {
+  flex: 1 1 220px;
+  display: grid;
+  gap: var(--space-1);
+}
 .pageHeading .classroomShare {
-  margin-top: 6px;
+  flex: none;
+  width: var(--size-control);
+  min-height: var(--size-control);
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+}
+.pageHeading .classroomShare span { display: none; }
+.classContext {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--size-detail);
+  color: var(--muted);
+  text-underline-offset: 3px;
+}
+.bankShortcut, .classContext {
+  display: block;
+  padding-block: var(--space-2);
+  text-underline-offset: 3px;
+}
+.bankShortcut { font-size: var(--size-detail); font-weight: 600; }
+@media (max-width: 760px) {
+  .pageHeading .pageIdentity { flex-basis: 100%; }
+  .pageHeading .titleRow { justify-content: space-between; }
+  .pageIdentity .choice { width: 100%; }
+  .pageHeading > .primary { flex: 1; }
+  .pageHeading .bankShortcut { order: 1; padding: 12px 4px; }
+  .pageHeading:has(.bankShortcut) > .primary { font-size: var(--size-detail); padding-inline: 12px; }
 }
 .studyTitle a {
   font-size: 14px;
@@ -274,13 +314,13 @@
       inset 0 1px 3px white;
     backdrop-filter: blur(26px) saturate(160%);
     -webkit-backdrop-filter: blur(26px) saturate(160%);
-    border-radius: 40px;
+    border-radius: var(--pill);
     gap: 6px;
     height: 60px;
     padding: 4px;
   }
   [data-theme="dark"] .glassDock {
-    background: #1c1c1c99;
+    background: color-mix(in srgb, var(--paper) 60%, transparent);
     border-color: #ffffff35;
     box-shadow:
       0 4px 18px #0005,
@@ -343,12 +383,3 @@
   }
 }
 .headRow .routeBack{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;height:44px}
-
-.cogniPulse{height:20px;display:inline-flex;align-items:center;gap:4px}
-.cogniPulse i{background:currentColor;width:6px;height:6px;border-radius:50%;opacity:.5}
-@media(prefers-reduced-motion:no-preference){
-.cogniPulse i{animation:cogniWave 1050ms ease-in-out infinite}
-.cogniPulse i:nth-child(2){animation-delay:137ms}
-.cogniPulse i:last-child{animation-delay:273ms}
-}
-@keyframes cogniWave{22%{transform:translateY(-5px);opacity:1}44%,100%{transform:translateY(0);opacity:.5}}

@@ -1,3 +1,6 @@
+import { feedChanged } from "../../../../packages/shared/usePosts";
+import {useNotices,type Center} from "../../../../packages/shared/useNotices";
+import {NoticeStack} from "./NoticeStack";
 import {
   createContext,
   useContext,
@@ -16,6 +19,7 @@ import { api, serverUrl } from "../services/api";
 
 type Outgoing = Pick<DirectMessage, "id" | "text">;
 const Inbox = createContext<{
+  center:Center;
   items?: Conversation[];
   active: boolean;
   error: string;
@@ -36,6 +40,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   const [typing, setTyping] = useState("");
   const socket = useRef<Socket | null>(null);
   const watching = useRef("");
+  const center=useNotices(api,account,active,watching);
+  const updates=center.refresh;
   const lastTyped = useRef(0);
   const refresh = useRef(() => {});
   const watch = useCallback((peer: string) => {
@@ -107,7 +113,11 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       }
     }
     refresh.current = sync;
+    live.on("posts",feedChanged);
+    live.on("notices",()=>updates.current());
     live.on("connect", () => {
+      feedChanged("");
+      updates.current();
       if (watching.current) live.emit("join", { peer: watching.current });
       void sync();
     });
@@ -141,7 +151,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       socket.current = null;
       live.removeAllListeners().disconnect();
     };
-  }, [active, account]);
+  }, [active, account,updates]);
   async function send(peer: string, message: Outgoing) {
     const live = socket.current;
     if (live?.connected) {
@@ -169,7 +179,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   }
   return (
     <Inbox.Provider
-      value={{
+      value={{center,
         items,
         active,
         error,
@@ -181,6 +191,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {account&&<NoticeStack center={center}/>}
     </Inbox.Provider>
   );
 }

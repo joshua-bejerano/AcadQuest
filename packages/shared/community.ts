@@ -23,6 +23,7 @@ export const defaults = {
   address: false,
   previews: false,
   messageNotifications: true,
+  notificationSound:true,notificationHaptics:true,
   classNotifications: true,
 };
 export type Preferences = typeof defaults;

@@ -1,7 +1,7 @@
 import { Clay } from "./Discovery";
 import React, { useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { TriangleAlert, X } from "lucide-react";
+import { Ellipsis, TriangleAlert, X } from "lucide-react";
 export const DismissDialog = React.createContext<(() => void) | null>(null);
 export function Dialog({
   title,
@@ -53,7 +53,8 @@ export function Dialog({
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("resize", place);
       el.close();
-      if (trigger instanceof HTMLElement) trigger.focus();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
     };
   }, [anchor]);
   async function dismiss() {
@@ -210,6 +211,54 @@ export const confirmDiscard = () =>
     "Your edits will be lost.",
   );
 
+// A dialog keeps row actions above sticky headers and out of scrolling table clips.
+export function RecordActions({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  const [open, show] = React.useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="round recordOptions"
+        ref={trigger}
+        aria-label={"More actions for " + title}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => show(true)}
+      >
+        <Ellipsis aria-hidden />
+      </button>
+      {open && (
+        <Dialog
+          title={title}
+          close={() => show(false)}
+          anchor={
+            window.matchMedia("(min-width: 761px)").matches
+              ? trigger
+              : undefined
+          }
+        >
+          <div
+            className="recordActions"
+            onClick={(event) => {
+              if ((event.target as Element).closest("button:enabled,a[href]"))
+                show(false);
+            }}
+          >
+            {children}
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 export function Segments({
   options,
   current,
@@ -219,8 +268,21 @@ export function Segments({
   current: string;
   set: (x: string) => void;
 }) {
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rail.current;
+    const active = el?.querySelector("button[aria-pressed=true]");
+    if (!el || !active || el.scrollWidth <= el.clientWidth) return;
+    const { left, right } = active.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    if (left < box.left || right > box.right)
+      el.scrollLeft += (left + right - box.left - box.right) / 2;
+  }, [current]);
   return (
-    <div className="segments">
+    <div
+      ref={rail}
+      className={"segments" + (options.length > 3 ? " filterRail" : "")}
+    >
       {options.map((x) => (
         <button
           type="button"

@@ -25,7 +25,7 @@ import { wordHtml } from "./word-html.ts";
 import { lessonMime } from "../../packages/shared/documents.ts";
 import multer from "multer";
 import express from "express";
-import helmet from "helmet";
+import { databaseUri, securityHeaders } from "./security.ts";
 import cors from "cors";
 import { rateLimit } from "express-rate-limit";
 import bcrypt from "bcrypt";
@@ -40,7 +40,7 @@ import {
 import {
   sendOtp,sendLink,securityNotice,emailConfigured,type Purpose,
 } from "./email.ts";
-import { publication, classChanges, registerPush, unregisterPush, indexPush } from "./push.ts";
+import { notificationRoutes, publication, classChanges, stampPublications, registerPush, unregisterPush, indexPush } from "./push.ts";
 import { createHmac, randomInt, randomUUID, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -53,7 +53,7 @@ import type { Room } from "../../packages/shared/index.ts";
 import { workspaceSearch, searchPageSize } from "../../packages/shared/search.ts";
 const secret = z.string().min(32).parse(process.env.JWT_SECRET);
 import {production,origin,allowedOrigins,isAllowedOrigin,apiOrigin} from "./origins.ts";
-await mongoose.connect(z.string().parse(process.env.MONGO_URI), {
+await mongoose.connect(databaseUri(z.string().parse(process.env.MONGO_URI), production), {
   ignoreUndefined: true,
 }).catch(() => {
   throw Error("Database connection failed. Check MONGO_URI, network access and credentials.");
@@ -292,28 +292,24 @@ export const app = express(),
 const pdfjsRoot = dirname(
   dirname(createRequire(import.meta.url).resolve("pdfjs-dist")),
 );
+securityHeaders(app, apiOrigin);
 app.use(guard);
-if(worker==="messaging")app.post("/internal/events",express.json({limit:"2kb"}),(req,res)=>{
+import {postsChanged} from "./messages.ts";
+import {discussion, removePosts} from "./posts.ts";
+if(worker==="messaging")app.post("/internal/events",express.json({limit:"2kb"}),async(req,res)=>{
  const event=z.discriminatedUnion("type",[
+ z.object({type:z.literal("posts"),id:z.string().min(1).max(100)}),
  z.object({type:z.literal("profile"),id:z.uuid(),peer:z.uuid().optional(),visible:z.boolean().optional()}),
  z.object({type:z.literal("session"),sid:z.uuid()}),
  z.object({type:z.literal("account"),id:z.uuid(),except:z.uuid().optional()})
  ]).parse(req.body);
- if(event.type==="profile")changed(event.id,event.peer,event.visible);
+ if(event.type==="posts")await postsChanged(event.id);
+ else if(event.type==="profile")changed(event.id,event.peer,event.visible);
  else if(event.type==="session")revoke(event.sid);
  else revokeAccount(event.id,event.except);
  res.sendStatus(204);
 });
 if (worker||process.env.RENDER === "true") app.set("trust proxy", 1);
-app.use(helmet({contentSecurityPolicy:{directives:{"media-src":["'self'","https:"],"connect-src":["'self'",apiOrigin,apiOrigin.replace(/^http/,"ws")]}}}));
-// Only the invitation scanner needs to compile the bundled QR reader.
-app.get(
-  /^\/classes\/?$/,
-  helmet.contentSecurityPolicy({
-    directives: { "script-src": ["'self'", "'wasm-unsafe-eval'"] },
-  }),
-);
-
 app.get("/healthz", async (_req, res) => {
   res.set("Cache-Control", "no-store");
   if (mongoose.connection.readyState !== 1) return res.sendStatus(503);
@@ -339,7 +335,6 @@ api.use(
     res.set("Cache-Control", "no-store");
     next();
   },
-  express.json({ limit: "1mb" }),
 );
 app.use("/api/v1", api);
 const reads = rateLimit({ limit: 600, windowMs: 60000 });
@@ -381,6 +376,8 @@ api.use(
     next();
   },
 );
+// Check the origin and request budget before parsing untrusted bodies.
+api.use(express.json({ limit: "1mb" }));
 api.get("/pdfjs/viewer.mjs", (_req, res) =>
   res.sendFile(join(import.meta.dirname, "viewer.mjs")),
 );
@@ -528,6 +525,7 @@ api.get("/material/:ticket", async (req, res) => {
   try {
     access = jwt.verify(req.params.ticket, secret, {
       audience: "material",
+      algorithms: ["HS256"],
     }) as jwt.JwtPayload;
   } catch {
     throw new Invalid("Attachment link expired.");
@@ -850,7 +848,7 @@ api.post(
     } else {
       const old =
         req.headers.cookie?.match(/(?:^|; )refresh=([a-f0-9]+)/)?.[1] ??
-        z.string().parse(req.body?.refresh);
+        z.string().min(1).max(256).parse(req.body?.refresh);
       const s = await sessions().findOneAndUpdate(
         { hash: digest(old), end: { $gt: new Date() } },
         { $set: { sid, hash, end } },
@@ -893,7 +891,7 @@ api.post(
 async function authenticate(token: string) {
   let payload: jwt.JwtPayload;
   try {
-    payload = jwt.verify(token, secret) as jwt.JwtPayload;
+    payload = jwt.verify(token, secret, { algorithms: ["HS256"] }) as jwt.JwtPayload;
   } catch {
     return;
   }
@@ -909,7 +907,8 @@ export function attachMessaging(server: import("node:http").Server) {
   return attach(server, authenticate, allowedOrigins);
 }
 api.use(async (req, res, next) => {
-  const auth = await authenticate(req.headers.authorization?.slice(7) || "");
+  const bearer = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization || "");
+  const auth = bearer && await authenticate(bearer[1]);
   if (!auth) return res.sendStatus(401);
   res.locals.user = auth.user;
   res.locals.sid = auth.sid;
@@ -977,11 +976,13 @@ if (!worker || worker==="people" || worker==="reviews") await faculty(api,worker
 if (!worker || worker==="learning" || worker==="people") await portal(api, changed);
 if (!worker || worker==="people" || worker==="media") await community(api, changed);
 if (!worker || worker==="messaging") await messaging(api);
+if (!worker || worker==="learning") await discussion(api);
 if (!worker || worker==="learning") {
  await imports(api);
  await banks(api);
  await analytics(api);
 }
+notificationRoutes(api);
 api.post("/push/register", async (req, res) => {
   await registerPush(res.locals.user.id, res.locals.sid, req.body);
   res.json({ ok: true });
@@ -993,7 +994,7 @@ api.post("/push/unregister", async (req, res) => {
 api.post("/logout", async (_req, res) => {
   await sessions().deleteOne({ sid: res.locals.sid });
   revoke(res.locals.sid);
-  res.clearCookie("refresh", { path: "/api/v1/refresh" });
+  res.clearCookie("refresh", { path: "/api/v1/refresh", secure: production, httpOnly: true, sameSite: "strict" });
   res.json({ ok: true });
 });
 api.get("/rooms", async (req, res) => {
@@ -1257,8 +1258,10 @@ api.post("/files/:room/:target", multipart, payload, async (req, res) => {
   }
   const row = await rooms().findOne({ "data.id": room });
   check(row);
-  const student = req.body?.student;
-  const supplement = req.body?.supplement;
+  const { student, supplement } = z.object({
+    student: z.string().min(1).max(100).optional(),
+    supplement: z.string().min(1).max(512).optional(),
+  }).parse(req.body ?? {});
   const item = materialTarget(row.data, target, u.id, student, supplement);
   check(item.file, "No attachment.");
   const ticket = jwt.sign(
@@ -1342,6 +1345,7 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
     act(row.data, res.locals.user, op, { ...req.body, code: room });
     for (const id of materialIds) await retireMaterial(id, session);
     if (op === "deleteClass") {
+      await removePosts(room,session);
       const removed = await rooms().deleteOne({ _id: row._id }, { session });
       check(
         removed.deletedCount === 1,
@@ -1374,6 +1378,7 @@ api.post("/rooms/:room/:op", multipart, payload, async (req, res) => {
       check(own || !item.fileHidden, "This attachment is locked.");
       await saveMaterial(req, item, session, op === "lesson");
     }
+    if (before) stampPublications(before, row.data);
     await rooms().replaceOne(
       { _id: row._id },
       { data: row.data, rev: row.rev + 1 },

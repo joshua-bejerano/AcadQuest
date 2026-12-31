@@ -1,12 +1,11 @@
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
-import { Text } from "../../Type";
 import { CommunityScreen } from "../CommunityScreen";
-import { title } from "../CommunityControls";
 import {
   AccountOptions,
   Blocks,
   Help,
+  MyReviews,
   PreferencesPage,
   SettingsMenu,
 } from "../ProfileSettings";
@@ -17,6 +16,8 @@ export default function Account() {
     switch (section) {
       case "Help and support":
         return <Help />;
+      case "Reviews":
+        return <MyReviews />;
       case "Privacy":
       case "Notifications":
         return <PreferencesPage section={section} />;
@@ -30,10 +31,13 @@ export default function Account() {
     }
   }
   return (
-    <CommunityScreen>
-      <Text accessibilityRole="header" style={title}>
-        {section || "Account settings"}
-      </Text>
+    <CommunityScreen
+      title={
+        section === "Notifications"
+          ? "Notification settings"
+          : section || "Account settings"
+      }
+    >
       <View key={section} style={{ gap: 24 }}>
         {content()}
       </View>

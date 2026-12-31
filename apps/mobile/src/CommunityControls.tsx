@@ -1,3 +1,4 @@
+import { controlRadius } from "../../../packages/shared/design";
 import {Loader} from "./Loader";
 import { useContext, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
@@ -79,7 +80,7 @@ export function Action({
         {
           backgroundColor: secondary ? colors.secondary : c.ink,
           minHeight: secondary ? 48 : 54,flexShrink:1,paddingVertical:10,
-          borderRadius: 12,
+          borderRadius: controlRadius,
           paddingHorizontal: 24,
           justifyContent: "center",
           opacity: pressed ? 0.72 : disabled ? 0.5 : 1,
@@ -164,26 +165,22 @@ export function Toggle({
           width: 50,
           height: 32,
           padding: 2,
-          borderRadius: 20,
-          backgroundColor: value
-            ? c.mode === "dark"
-              ? "#484848"
-              : "#222222"
-            : "#929292",
+          borderRadius: controlRadius,
+          backgroundColor: value ? c.primary : c.strong,
         }}
       >
         <Animated.View
           style={{
             width: 28,
             height: 28,
-            backgroundColor: "#FFFFFF",
-            borderRadius: 16,
+            backgroundColor: c.onPrimary,
+            borderRadius: controlRadius,
             justifyContent: "center",
             alignItems: "center",
             transform: [{ translateX: slide }],
           }}
         >
-          {value && <Check color="#222222" size={16} strokeWidth={2.4} />}
+          {value && <Check color={c.primary} size={16} strokeWidth={2.4} />}
         </Animated.View>
       </View>
     </Pressable>

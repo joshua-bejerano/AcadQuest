@@ -1,6 +1,11 @@
 export type Question = {
   kind?: "identification";
   accepted?: string[];
+  caseSensitive?: boolean;
+  points?: number;
+  feedback?: string;
+  answerFeedback?: string[];
+  fractions?: number[];
   prompt: string;
   choices: string[];
   key: number;
@@ -28,8 +33,9 @@ export type Attempt = {
   choices: number[][];
   answers: Record<number, number|string>;
   overrides?: Record<number,boolean>;
-  review?: {prompt:string;response:string;correct:boolean;expected:string}[];
+  review?: {prompt:string;response:string;correct:boolean;expected:string;earned:number;points:number;feedback?:string}[];
   version: number;
+  possible?: number;
   score?: number;
   tie?: number;
   submitted?: number;

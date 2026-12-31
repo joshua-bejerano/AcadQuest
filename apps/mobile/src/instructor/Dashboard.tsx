@@ -1,4 +1,5 @@
-import { ClassSelector } from "../Selection";
+import {motion} from "../design";
+import { ClassSelector, StatusFilter } from "../Selection";
 import { QuickPress } from "../QuickActions";
 import type { Destination } from "../../../../packages/shared/search";
 import { displayTime } from "../../../../packages/shared/access";
@@ -8,7 +9,7 @@ import {
   type Dashboard as Data,
 } from "../../../../packages/shared/teaching";
 import type { Room } from "../../../../packages/shared";
-import { Card, Options, Summary } from "../controls";
+import { Card, Summary } from "../controls";
 import { Text } from "../../Type";
 import { View } from "react-native";
 import { Row, s, palette as c } from "../../ui";
@@ -82,7 +83,7 @@ export function Analytics({
           onPress={review}
           style={({ pressed }) => ({
             gap: 8,
-            transform: [{ scale: pressed ? 0.98 : 1 }],
+            opacity: pressed ? motion.pressedOpacity : 1,
           })}
         >
           <Text style={s.body}>
@@ -131,10 +132,10 @@ export function AnalyticsFilters({
         value={room}
         onChange={(id) => filter(id, term)}
       />
-      <Options
+      <StatusFilter title="Term"
         items={["All terms", ...terms]}
         value={term}
-        set={(t) => {
+        onChange={(t) => {
           if (t !== term) filter(room, t);
         }}
       />

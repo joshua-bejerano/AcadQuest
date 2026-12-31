@@ -6,7 +6,7 @@ export default function WelcomeRoute() {
   return (
     <SafeAreaView
       edges={["left", "right"]}
-      style={[s.fill, { backgroundColor: c.surface }]}
+      style={[s.fill, { backgroundColor: c.canvas }]}
     >
       <Credentials />
     </SafeAreaView>

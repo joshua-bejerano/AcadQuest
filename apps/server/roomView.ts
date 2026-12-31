@@ -76,14 +76,14 @@ export function roomView(
       const accessible =
         statusOf(q, now) === "Available" && activeAttempts.has(q.id);
       const submitted=r.attempts.find(a=>a.quiz===q.id&&a.score!==undefined);
-      if(submitted&&(q.final||now>=q.end))submitted.review=submitted.order.map(i=>answerReview(q.questions[i],submitted,i));
+      if(submitted && (!q.start || now >= q.start) && (q.final || now >= q.end))submitted.review=submitted.order.map(i=>answerReview(q.questions[i],submitted,i));
       redactFile(q, !accessible);
       return {
         ...q,
         questionCount: q.questions.length,
         fileName: undefined,
         questions: accessible
-          ? q.questions.map(({ prompt, choices,kind }) => ({ prompt, choices,...(kind&&{kind}) }))
+          ? q.questions.map(({ prompt, choices,kind,points,caseSensitive }) => ({ prompt, choices,points,caseSensitive,...(kind&&{kind}) }))
           : [],
       };
     }),

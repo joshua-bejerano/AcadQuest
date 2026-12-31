@@ -1,3 +1,4 @@
+import { Skeleton } from "../layouts/Loading";
 import { localSearch } from "../../../../packages/shared/search";
 import { SearchField } from "./SearchField";
 import React, { useState } from "react";
@@ -103,7 +104,7 @@ export function DataTable<T>({
     [selected, select] = useState(-1);
   if (loading)
     return (
-      <div className="skeleton" role="status" aria-label="Loading records" />
+      <Skeleton label="Loading records" />
     );
   const list = rows.map((row, i) => ({ row, i, cells: values(row) }));
   if (sort >= 0)

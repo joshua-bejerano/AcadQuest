@@ -2,11 +2,12 @@ import { sectionLabel } from "../../../../../packages/shared/design";
 import { DataTable } from "../../components/DataTable";
 import { useState } from "react";
 import { SubjectCover } from "../../components/Art";
-import { param } from "../../routes/routes";
-import { Segments } from "../../components/Controls";
+import { ClassFeed } from "../../components/ClassPosts";
+import { href, param, recordHref } from "../../routes/routes";
+import { RecordActions, Segments } from "../../components/Controls";
 import { Invitation } from "./Invitation";
 import type { Room } from "../../../../../packages/shared";
-import {Clay,quantity} from "../../components/Discovery";
+import { Clay, quantity } from "../../components/Discovery";
 import { ChevronRight } from "lucide-react";
 
 export function ClassTable({
@@ -18,6 +19,25 @@ export function ClassTable({
   open: (id: string) => void;
   remove: (id: string) => void;
 }) {
+  const tools = (r: Room) => (
+    <div className="rowLinks">
+      <Invitation room={r} />
+      <RecordActions title={r.name}>
+        {["Lessons", "Assessments", "Students", "Grades"].map((tab) => (
+          <a key={tab} href={href(tab, r.id)}>
+            {tab}
+          </a>
+        ))}
+        <button
+          type="button"
+          className="link destructive"
+          onClick={() => remove(r.id)}
+        >
+          Delete class
+        </button>
+      </RecordActions>
+    </div>
+  );
   const params = new URLSearchParams(location.search);
   const [view, setView] = useState(
     params.get("view") === "List" ? "List" : "Grid",
@@ -62,22 +82,18 @@ export function ClassTable({
                     r.year,
                     r.section,
                     r.semester,
-                    quantity(r.members.filter((m) => m.active).length,"student"),
-                    quantity(r.lessons.length,"lesson"),
-                    quantity(r.quizzes.length,"assessment"),
+                    quantity(
+                      r.members.filter((m) => m.active).length,
+                      "student",
+                    ),
+                    quantity(r.lessons.length, "lesson"),
+                    quantity(r.quizzes.length, "assessment"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
               </button>
-              <Invitation room={r} />
-              <button
-                className="link destructive"
-                aria-label={"Delete " + r.name}
-                onClick={() => remove(r.id)}
-              >
-                Delete class
-              </button>
+              {tools(r)}
             </article>
           ))}
         </div>
@@ -98,14 +114,7 @@ export function ClassTable({
                   <SubjectCover name={r.name} />
                   {r.name}
                 </button>
-                <Invitation room={r} />
-                <button
-                  className="link destructive"
-                  aria-label={"Delete " + r.name}
-                  onClick={() => remove(r.id)}
-                >
-                  Delete class
-                </button>
+                {tools(r)}
               </th>
               <td>{r.members.filter((m) => m.active).length}</td>
               <td>{r.lessons.length}</td>
@@ -119,31 +128,21 @@ export function ClassTable({
 }
 export function Classroom({
   instructor,
+  creating,
+  closeCreate,
   room: r,
-  go,
   create,
   regenerate,
   remove,
 }: {
   instructor: string;
+  creating: boolean;
+  closeCreate: () => void;
   room: Room;
-  go: (x: string) => void;
   create: (x: string) => void;
   regenerate: () => Promise<unknown>;
   remove: () => void;
 }) {
-  const sections = [
-    ["Lessons", r.lessons.length],
-    ["Assessments", r.quizzes.length],
-    ["Activities", r.tasks.length],
-    ["Grades", r.attempts.length],
-    ["Rewards", r.rewards.length],
-    ["Attendance", (r.attendance || []).length],
-  ] as const;
-  const metrics = [
-    ["Enrolled students", r.members.filter((m) => m.active).length],
-    ["Pending requests", r.members.filter((m) => !m.active).length],
-  ] as const;
   return (
     <>
       <div className="detailHero">
@@ -167,51 +166,30 @@ export function Classroom({
           </details>
         </section>
       </div>
-      <nav className="classroomNav" aria-label="Classroom sections">
-        {sections.map(([label, count]) => (
-          <button
-            className="classroomNavItem"
-            key={label}
-            onClick={() => go(label)}
-          >
-            <Clay name={label}/><span>{label}</span>
-            <small>{count}</small>
+      <ClassFeed
+        key={r.id}
+        room={r}
+        creating={creating}
+        closeCreate={closeCreate}
+        link={(section, id) => recordHref({ section, id, room: r.id })}
+      />
+      <section className="panel classroomQuickActions">
+        <h2>Quick actions</h2>
+        <a className="line" href={href("Students", r.id) + "&filter=Enrolled"}>
+          <Clay name="Students" /><span>View enrolled students</span><ChevronRight aria-hidden />
+        </a>
+        {[
+          ["New lesson", "Add lesson"],
+          ["Create assessment", "Create assessment"],
+          ["New activity", "Assign activity"],
+        ].map(([action, label]) => (
+          <button className="line" key={action} onClick={() => create(action)}>
+            <Clay name={label} />
+            <span>{label}</span>
+            <ChevronRight aria-hidden />
           </button>
         ))}
-      </nav>
-      <div className="duo">
-        <section className="panel">
-          <h2>Class overview</h2>
-          <div className="classroomMetrics">
-            {metrics.map(([label, count]) => (
-              <div className="classroomMetric" key={label}>
-                <small>{label}</small>
-                <strong>{count}</strong>
-              </div>
-            ))}
-          </div>
-          <button className="line" onClick={() => go("Students")}>
-            Manage students <ChevronRight aria-hidden />
-          </button>
-        </section>
-        <section className="panel classroomQuickActions">
-          <h2>Quick actions</h2>
-          {[
-            ["New lesson", "Add lesson"],
-            ["Create assessment", "Create assessment"],
-            ["New activity", "Assign activity"],
-          ].map(([action, label]) => (
-            <button
-              className="line"
-              key={action}
-              onClick={() => create(action)}
-            >
-              <Clay name={label}/><span>{label}</span>
-              <ChevronRight aria-hidden />
-            </button>
-          ))}
-        </section>
-      </div>
+      </section>
     </>
   );
 }

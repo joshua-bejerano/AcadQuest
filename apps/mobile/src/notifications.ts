@@ -7,12 +7,8 @@ import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import type { client } from "../../../packages/shared/client";
 
-let recipient = "",
-  conversation = "";
+let recipient = "";
 const seen = new Set<string>();
-export function watchingConversation(id: string) {
-  conversation = id;
-}
 const key = (n: Notifications.Notification) =>
   String(n.request.content.data?.eventId || n.request.identifier);
 Notifications.setNotificationHandler({
@@ -20,15 +16,11 @@ Notifications.setNotificationHandler({
     const data = n.request.content.data;
     const id = key(n);
     const show =
+      AppState.currentState !== "active" &&
       !!recipient &&
       (!data?.userId || data.userId === recipient) &&
       !!n.request.content.title &&
-      !seen.has(id) &&
-      !(
-        conversation &&
-        data?.url === "/conversation?id=" + conversation &&
-        AppState.currentState === "active"
-      );
+      !seen.has(id);
     seen.add(id);
     if (seen.size > 128) seen.delete(seen.values().next().value!);
     return {
@@ -48,12 +40,12 @@ export function usePushRegistration(
     recipient = account;
     return () => {
       recipient = "";
-      conversation = "";
     };
   }, [account]);
   useEffect(() => {
     if (
-      !account || (Platform.OS==="ios"&&Constants.expoConfig?.extra?.unsignedIOS) ||
+      !account ||
+      (Platform.OS === "ios" && Constants.expoConfig?.extra?.unsignedIOS) ||
       Platform.OS === "web" ||
       Constants.executionEnvironment === "storeClient"
     )
@@ -99,18 +91,24 @@ export function usePushRegistration(
         const projectId =
           Constants.expoConfig?.extra?.eas?.projectId ??
           Constants.easConfig?.projectId;
-        if (!projectId) return;
+        const direct =
+          Platform.OS === "android" &&
+          (await api.call("notifications/config")).fcm;
+        if (!projectId && !direct) return;
         let installation = await secure.getItemAsync("push.installation");
         if (!installation) {
           installation = randomUUID();
           await secure.setItemAsync("push.installation", installation);
         }
-        const token = (
-          await Notifications.getExpoPushTokenAsync({
-            projectId,
-            devicePushToken: native,
-          })
-        ).data;
+        const token = direct
+          ? "fcm:" +
+            (native ?? (await Notifications.getDevicePushTokenAsync())).data
+          : (
+              await Notifications.getExpoPushTokenAsync({
+                projectId,
+                devicePushToken: native,
+              })
+            ).data;
         if (!valid() || token === last) return;
         await api.call("push/register", { token, installation, account });
         last = token;
@@ -148,15 +146,15 @@ export function usePushRegistration(
 
 export function useNotificationTaps(
   account: string,
-  ready: boolean,
   teacher: boolean,
   market: (v: string) => void,
+  api: ReturnType<typeof client>,
 ) {
   const opened = useRef("");
   useEffect(() => {
-    if (!ready || !account) return;
+    if (!account) return;
     function open({ notification: n }: Notifications.NotificationResponse) {
-      const { url, userId } = n.request.content.data ?? {};
+      const { url, userId, eventId } = n.request.content.data ?? {};
       Notifications.clearLastNotificationResponse();
       if (
         (userId && userId !== account) ||
@@ -183,6 +181,8 @@ export function useNotificationTaps(
       )
         return;
       opened.current = key(n);
+      if (typeof eventId === "string")
+        void api.call("notifications/read", { ids: [eventId] }).catch(() => {});
       if (path === "/class-rewards") market("History");
       router.navigate(url as never);
     }
@@ -190,5 +190,5 @@ export function useNotificationTaps(
     const last = Notifications.getLastNotificationResponse();
     if (last) open(last);
     return () => sub.remove();
-  }, [ready, account, teacher, market]);
+  }, [account, teacher, market, api]);
 }

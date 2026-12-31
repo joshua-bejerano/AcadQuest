@@ -18,6 +18,8 @@ import {
   View,
 } from "react-native";
 
+import {motion,themes} from "./design";
+import {ThemeMode} from "../palette";
 import { FullWindowOverlay } from "react-native-screens";
 export const FormOpen = createContext(false);
 type Layer = {
@@ -33,6 +35,7 @@ export const ReduceMotion = createContext(true);
 
 // Updating a form must not move it above its own confirmation or remount inputs.
 export function OverlayHost({ children }: { children: ReactNode }) {
+  const backgroundColor = themes[useContext(ThemeMode)].canvas;
   const [stack, set] = useState<Layer[]>([]);
   const exits = useRef(new Map<string, NonNullable<Layer["exit"]>>());
   const publish = useCallback((id: string, entry?: Layer) => {
@@ -72,7 +75,7 @@ export function OverlayHost({ children }: { children: ReactNode }) {
   return (
     <Portal.Provider value={publish}>
       <View
-        style={styles.root}
+        style={[styles.root,{backgroundColor}]}
         accessibilityElementsHidden={!!top}
         importantForAccessibility={top ? "no-hide-descendants" : "auto"}
       >
@@ -80,7 +83,7 @@ export function OverlayHost({ children }: { children: ReactNode }) {
         {top?.exiting && <View style={StyleSheet.absoluteFill} />}
       </View>
       {/* iOS transparent route controllers are presented above the React root. */}
-      {Platform.OS === "ios" && stack[0]?.exit ? (
+      {Platform.OS === "ios" && top ? (
         <FullWindowOverlay>{layers}</FullWindowOverlay>
       ) : (
         layers
@@ -97,7 +100,7 @@ function OverlayLayer({ entry, active }: { entry: Layer; active: boolean }) {
     if (reduce) return opacity.setValue(1);
     const fade = Animated.timing(opacity, {
       toValue: 1,
-      duration: 150,
+      duration: motion.feedbackMs,
       useNativeDriver: true,
     });
     fade.start();

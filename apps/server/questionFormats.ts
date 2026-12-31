@@ -114,19 +114,38 @@ function moodle(text: string) {
         question: { prompt: "", choices: [], key: -1, tie: false },
         errors: [],
       };
+      if (type === "shortanswer")
+        Object.assign(row.question, {
+          kind: "identification",
+          accepted: [],
+          fractions: [],
+          answerFeedback: [],
+        });
       single = "";
       attachments = false;
       check(n <= limit * 3, "Too many XML entries.");
     }
     if (p === "quiz/question/answer")
       fraction = String(tag.attributes.fraction ?? "");
-    if (p === "quiz/question/answer" || p === "quiz/question/questiontext")
+    if (
+      p === "quiz/question/answer" ||
+      p === "quiz/question/questiontext" ||
+      ["feedback", "generalfeedback"].includes(tag.name)
+    )
       html = tag.attributes.format === "html";
     if (tag.name === "file") attachments = true;
-    if (tag.name === "text" || tag.name === "single") content = "";
+    if (
+      tag.name === "text" ||
+      ["single", "defaultgrade", "usecase"].includes(tag.name)
+    )
+      content = "";
   });
   const append = (s: string) => {
-    if (path.at(-1) === "text" || path.at(-1) === "single") content += s;
+    if (
+      path.at(-1) === "text" ||
+      ["single", "defaultgrade", "usecase"].includes(path.at(-1)!)
+    )
+      content += s;
   };
   parser.on("text", append);
   parser.on("cdata", append);
@@ -140,7 +159,31 @@ function moodle(text: string) {
     if (p === "quiz/question/questiontext/text")
       q.prompt = html ? plain(content) : content.trim();
     if (p === "quiz/question/single") single = content.trim().toLowerCase();
-    if (p === "quiz/question/answer/text") {
+    const value = html ? plain(content) : content.trim();
+    if (p === "quiz/question/defaultgrade") q.points = Number(content);
+    if (p === "quiz/question/generalfeedback/text") q.feedback = value;
+    if (p === "quiz/question/usecase")
+      q.caseSensitive = /^(1|true)$/i.test(content.trim());
+    if (q.kind && p === "quiz/question/answer/text") {
+      if (!fraction.trim() || !(+fraction >= 0 && +fraction <= 100))
+        row.errors.push("Use a fraction between 0 and 100.");
+      if (+fraction > 0) {
+        if (value.includes("*"))
+          row.errors.push(
+            "Replace wildcard answers with explicit alternatives.",
+          );
+        q.accepted!.push(value);
+        q.fractions!.push(+fraction);
+        q.answerFeedback!.push("");
+      }
+    } else if (
+      q.kind &&
+      p === "quiz/question/answer/feedback/text" &&
+      +fraction > 0
+    ) {
+      if (q.answerFeedback!.length)
+        q.answerFeedback![q.answerFeedback!.length - 1] = value;
+    } else if (p === "quiz/question/answer/text") {
       if (q.choices.length >= 10) {
         check(false, "Question " + n + " exceeds the 10-choice limit.");
       }
@@ -154,11 +197,11 @@ function moodle(text: string) {
     }
     if (p === "quiz/question") {
       if (row.type !== "category") {
-        if (!["truefalse", "multichoice"].includes(row.type))
+        if (!["truefalse", "multichoice", "shortanswer"].includes(row.type))
           row.errors.push(
             "Unsupported Moodle type " +
               row.type +
-              ". Use single-answer multichoice or truefalse.",
+              ". Use single-answer multichoice, truefalse or shortanswer.",
           );
         if (single === "false" || single === "0")
           row.errors.push("Multiple correct answers are unsupported.");
@@ -171,7 +214,11 @@ function moodle(text: string) {
           q.choices.reverse();
           q.key = 1 - q.key;
         }
-        row.type = row.type === "truefalse" ? "TRUE_FALSE" : "MCQ";
+        row.type = q.kind
+          ? "SHORTANSWER"
+          : row.type === "truefalse"
+            ? "TRUE_FALSE"
+            : "MCQ";
         row.topic = category;
         rows.push(row);
       }
@@ -223,9 +270,74 @@ export async function parseBank(file: Express.Multer.File) {
     mode: "bank",
     total: rows.length,
     mcq,
-    tf: rows.length - mcq,
-    points: rows.length,
+    tf: rows.filter((r) => r.type === "TRUE_FALSE").length,
+    identification: rows.filter((r) => r.type === "SHORTANSWER").length,
+    points: rows.reduce((s, r) => s + (r.question.points ?? 1), 0),
     valid: 0,
     errors: [],
   } as Preview;
+}
+
+export function moodleExport(
+  rows: import("../../packages/shared/banks").StoredQuestion[],
+) {
+  const text = (s: string) =>
+    "<text>" +
+    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") +
+    "</text>";
+  let category = "";
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n' +
+    rows
+      .map((q) => {
+        const prefix =
+          q.topic === category
+            ? ""
+            : '<question type="category"><category>' +
+              text("$course$/" + q.topic) +
+              "</category></question>\n";
+        category = q.topic;
+        const type = q.kind
+          ? "shortanswer"
+          : q.type === "TRUE_FALSE"
+            ? "truefalse"
+            : "multichoice";
+        const feedback = (tag: string, s?: string) =>
+          s
+            ? "<" + tag + ' format="plain_text">' + text(s) + "</" + tag + ">"
+            : "";
+        return (
+          prefix +
+          '<question type="' +
+          type +
+          '"><name>' +
+          text(q.prompt.slice(0, 100)) +
+          '</name><questiontext format="plain_text">' +
+          text(q.prompt) +
+          "</questiontext><defaultgrade>" +
+          (q.points ?? 1) +
+          "</defaultgrade>" +
+          feedback("generalfeedback", q.feedback) +
+          (q.kind
+            ? "<usecase>" + Number(!!q.caseSensitive) + "</usecase>"
+            : type === "multichoice"
+              ? "<single>true</single>"
+              : "") +
+          (q.accepted ?? q.choices)
+            .map(
+              (v, i) =>
+                '<answer format="plain_text" fraction="' +
+                (q.kind ? (q.fractions?.[i] ?? 100) : q.key === i ? 100 : 0) +
+                '">' +
+                text(type === "truefalse" ? v.toLowerCase() : v) +
+                feedback("feedback", q.answerFeedback?.[i]) +
+                "</answer>",
+            )
+            .join("") +
+          "</question>"
+        );
+      })
+      .join("\n") +
+    "\n</quiz>"
+  );
 }

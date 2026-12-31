@@ -5,8 +5,15 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
+    # Keep the existing service identifier and deployed API hostname.
+    dockerCommand: node apps/server/dist/apps/server/main.js
     healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 30
     envVars:
+      - key: NODE_ENV
+        value: production
+      - key: WEB_DIST
+        value: /app/apps/instructor-web/dist
       - key: MONGO_URI
         sync: false
       - key: RESEND_API_KEY

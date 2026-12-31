@@ -1,3 +1,4 @@
+import { colors, darkColors } from "../../packages/shared/design.ts";
 import {publicOrigin} from "../../packages/shared/deployment.ts";
 import { markUrl } from "../../packages/shared/brand.ts";
 import { createElement as h } from "react";
@@ -162,6 +163,8 @@ export function renderDocument(
           "head",
           null,
           h("meta", { charSet: "utf-8" }),
+          h("script", { src: "/theme-init.js" }),
+          h("style", null, `html{color-scheme:light;background:var(--canvas,${colors.canvas})}html[data-theme=dark]{color-scheme:dark;--canvas:${darkColors.canvas}}`),
           h("meta", {
             name: "viewport",
             content: "width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content",

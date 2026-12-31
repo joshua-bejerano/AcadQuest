@@ -1,3 +1,4 @@
+import {RoleBadge} from "../../components/RoleBadge";
 import { Avatar } from "../../components/Avatar";
 import { DataTable } from "../../components/DataTable";
 import React from "react";
@@ -79,7 +80,7 @@ export function StudentsPage({
                     }
                   />
                 )}{" "}
-                <Avatar name={m.name} photo={m.photo} /> {m.name}
+                <Avatar name={m.name} photo={m.photo} /> {m.name} <RoleBadge role="Student"/>
               </th>
               <td>{r.name}</td>
               <td>

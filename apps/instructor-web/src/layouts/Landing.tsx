@@ -1,36 +1,33 @@
+import {tools} from "../../../../packages/shared/learningTools";
 import {useEffect,useRef,useState, type CSSProperties,type ReactNode} from "react";
 import {ArrowUpRight,ArrowRight,Check,Pause,Play} from "lucide-react";
 import {markUrl} from "../../../../packages/shared/brand";
 import {blues} from "../../../../packages/shared/design";
 import {Dialog} from "../components/Controls";
+import attendance from "../../../mobile/assets/clay/calendar.png";
+import activity from "../../../mobile/assets/clay/notebook.png";
+import messages from "../../../mobile/assets/clay/chat.png";
+import exam from "../../../mobile/assets/clay/quiz.png";
 import {Footer} from "./Footer";
 import "../styles/landing.css";
 
 const previews=import.meta.glob<string>("../assets/showcase/*.webp",{eager:true,import:"default"});
 const asset=(key:string)=>previews["../assets/showcase/"+key+".webp"];
-const tools=[
- ["Classes","school","classes","Join your class","Find the right class with an invitation code or QR scan."],
- ["Lessons","lesson","reading","Pick up a lesson","Read notes, open files and mark your lesson complete."],
- ["Quizzes","quiz","attempt","Test yourself","Check your answers and submit before time runs out."],
- ["Grades","chart","grades","Check your progress","See how individual scores add up across subjects."],
- ["Merit points","coin","students","Earn merit points","Follow your class leaderboard as you finish assessments."],
- ["Rewards","gift","rewardready","Choose a reward","Use earned points to request a reward from your instructor."],
-];
 const faces=["berry","petal","square","spark","drop","orange","leaf","ruby","cloud","cream","diamond","mint"];
 const tops=["Your class is ready!","Midterm quiz","25 points earned"];
 const start="/login#register";
 const custom=(vars:Record<string,string|number>)=>vars as CSSProperties;
 
-function Buddy({id}:{id:number}){
+function Buddy({id,icon}:{id:number;icon?:string}){
  const art=tools[id%6][1];
  return <span aria-hidden className={"buddy "+faces[id]}><span className="feet"/><span className="mover">
  <span className="arms"/><span className="shape"/><span className="face"><i/><i/><b/></span>
- <img className="prop" alt="" src={asset(art)}/></span></span>;
+ <img className="prop" alt="" src={icon??asset(art)}/></span></span>;
 }
 function Parade({small=false}:{small?:boolean}){
  return <div aria-hidden className={small?"parade mini":"parade"}>
  {(small?[0,1,5,6,2,7,9]:[9,7,8,6,3,4,1,0,2,5,10,1,11]).map((id,i)=>{
- const bubble=small?-1:[7,9,5].indexOf(i);
+ const bubble=small?-1:[7,8,5].indexOf(i);
  return <div key={i} style={custom({"--i":i})}><Buddy id={id}/>{bubble>=0&&<span className="speech" style={custom({"--beat":bubble})}>{tops[bubble]}</span>}</div>
  })}
  </div>
@@ -75,7 +72,7 @@ function Progress(){
   return ()=>{observer.disconnect();window.clearInterval(timer)};
  },[]);
  return <section ref={root} className="report" data-enter="">
- <div><span className="micro">A day in Cogni</span><h2>One class.<br/> <em>One place.</em></h2><p>From the first reading to the reward you’ve been saving for, follow a sample day in Visual Design.</p><Buddy id={8}/></div>
+ <div><span className="micro">A day in Cogni</span><h2>One class.<br/> <em>One place.</em></h2><p>From the first reading to the reward you’ve been saving for, follow a sample day in Visual Design.</p><Buddy id={8} icon={asset("chart")}/></div>
  <div className="timeline"><strong>Visual Design · Example</strong>
  {["Joined Visual Design","Read Color and Contrast","Submitted Midterm Quiz","Checked quiz results","Viewed the merit leaderboard","Requested extra study time"].map((label,i)=>
  <div key={label} data-current={active===i} data-done={active>i}><img src={asset(tools[i][1])} alt=""/>{label}<Check aria-hidden size={16}/></div>)}</div>
@@ -92,11 +89,13 @@ export default function Landing({downloads}:{downloads:ReactNode}){
     }
   },{rootMargin:"0px 0px -4%"});
   root.current!.querySelectorAll("[data-enter]").forEach(el=>observer.observe(el));
-  return ()=>observer.disconnect();
+  const visibility=new IntersectionObserver(entries=>entries.forEach(entry=>entry.target.toggleAttribute("data-rest",!entry.isIntersecting)),{rootMargin:"100px"});
+  root.current!.querySelectorAll(".parade,.team,.ribbon,.extras,.paths,.walk,.report").forEach(el=>visibility.observe(el));
+  return ()=>{observer.disconnect();visibility.disconnect()};
  },[]);
  return <div className="campus" ref={root} data-paused={paused} style={custom({"--sky":blues.sky,"--deep":blues.prussian})}>
  <header id="overview">
-  <a className="wordmark" href="#overview"><img src={markUrl.light} alt=""/>Cogni</a>
+  <a className="wordmark" href="#overview"><img src={markUrl.light} alt=""/><img src={markUrl.dark} alt=""/>Cogni</a>
   <nav aria-label="Explore Cogni"><a href="#features">Features</a><a href="#learn">How it works</a><a href="#roles">For you</a><a href="#download">Download</a></nav>
   <div><a href="/login">Log in</a><a className="pill" href={start}>Get started</a></div>
  </header>
@@ -123,7 +122,7 @@ export default function Landing({downloads}:{downloads:ReactNode}){
      <span className="role"><img alt="" src={asset(art)}/>{name}</span><Buddy id={i}/>
      <span className="plaque"><strong>{name}<small>{title}</small></strong><ArrowUpRight/></span>
     </button>)}</div>
-   <div className="extras" data-enter="">{["Attendance","Activities","Messages","Examinations"].map((name,i)=><div key={name}><Buddy id={6+i}/>{name}</div>)}</div>
+   <div className="extras" data-enter="">{["Attendance","Activities","Messages","Examinations"].map((name,i)=><div key={name}><Buddy id={6+i} icon={[attendance,activity,messages,exam][i]}/>{name}</div>)}</div>
   </section>
   <Walkthrough/><Progress/>
   <section id="roles">

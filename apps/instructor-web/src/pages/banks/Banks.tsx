@@ -1,5 +1,7 @@
-import {TableFrame,Pagination} from "../../components/DataTable";
-import {Select} from "./../../components/Fields";
+import { Skeleton } from "../../layouts/Loading";
+import { ShortAnswer } from "../../components/ShortAnswer";
+import { TableFrame, Pagination } from "../../components/DataTable";
+import { Select } from "./../../components/Fields";
 import { SearchField } from "../../components/SearchField";
 import { useState } from "react";
 import {
@@ -8,8 +10,6 @@ import {
   FileUp,
   FolderOpen,
   Check,
-
-
   Trash2,
   Pencil,
 } from "lucide-react";
@@ -49,6 +49,15 @@ export function Banks({
     [dest, to] = useState("");
   const [name, rename] = useState("");
 
+  const download = (path: string, ext: string) =>
+    b.run(async () => {
+      const bytes = await api.call(path);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes]));
+      a.download = "Cogni-Questions." + ext;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    });
   const { bank, active, banks, selected, pick, busy, preview } = b;
   function close() {
     if (!busy) {
@@ -165,6 +174,14 @@ export function Banks({
                     Import
                   </button>
                   <button
+                    disabled={busy || !bank.count}
+                    onClick={() =>
+                      download("banks/" + bank.id + "/export", "xml")
+                    }
+                  >
+                    Export XML
+                  </button>
+                  <button
                     className="primary"
                     disabled={busy}
                     onClick={() => start("New question")}
@@ -207,6 +224,16 @@ export function Banks({
                   max="100"
                   value={b.tf}
                   onChange={(e) => b.setTf(e.target.value)}
+                />
+              </label>
+              <label>
+                Identification
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={b.short}
+                  onChange={(e) => b.setShort(e.target.value)}
                 />
               </label>
             </div>
@@ -254,7 +281,7 @@ export function Banks({
             )}
           </div>
           {b.loading ? (
-            <div role="status" className="skeleton" />
+            <Skeleton />
           ) : !b.rows.length ? (
             <div className="empty">
               <LibraryBig />
@@ -269,108 +296,113 @@ export function Banks({
             </div>
           ) : (
             <TableFrame label="questions" className="bankTable">
-                <thead>
-                  <tr>
-                    <th>
-                      <input
-                        aria-label="Select this page"
-                        type="checkbox"
-                        checked={b.rows.every((x) => selected.includes(x.id))}
-                        onChange={(e) =>
-                          b.select(
-                            e.target.checked
-                              ? [
-                                  ...new Set([
-                                    ...selected,
-                                    ...b.rows.map((x) => x.id),
-                                  ]),
-                                ]
-                              : selected.filter(
-                                  (id) => !b.rows.some((x) => x.id === id),
-                                ),
-                          )
-                        }
-                      />
+              <thead>
+                <tr>
+                  <th>
+                    <input
+                      aria-label="Select this page"
+                      type="checkbox"
+                      checked={b.rows.every((x) => selected.includes(x.id))}
+                      onChange={(e) =>
+                        b.select(
+                          e.target.checked
+                            ? [
+                                ...new Set([
+                                  ...selected,
+                                  ...b.rows.map((x) => x.id),
+                                ]),
+                              ]
+                            : selected.filter(
+                                (id) => !b.rows.some((x) => x.id === id),
+                              ),
+                        )
+                      }
+                    />
+                  </th>
+                  {(["prompt", "type", "topic"] as const).map((key, i) => (
+                    <th
+                      key={key}
+                      aria-sort={
+                        b.sort === key
+                          ? b.dir === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
+                      <button onClick={() => b.order(key)}>
+                        {["Question", "Type", "Topic"][i]}{" "}
+                        {b.sort === key ? (b.dir === "asc" ? "↑" : "↓") : "↕"}
+                      </button>
                     </th>
-                    {(["prompt", "type", "topic"] as const).map((key, i) => (
-                      <th
-                        key={key}
-                        aria-sort={
-                          b.sort === key
-                            ? b.dir === "asc"
-                              ? "ascending"
-                              : "descending"
-                            : "none"
-                        }
-                      >
-                        <button onClick={() => b.order(key)}>
-                          {["Question", "Type", "Topic"][i]}{" "}
-                          {b.sort === key ? (b.dir === "asc" ? "↑" : "↓") : "↕"}
-                        </button>
-                      </th>
-                    ))}
-                    {!pick && <th>Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {b.rows.map((q) => (
-                    <tr key={q.id}>
-                      <td>
-                        <input
-                          aria-label={"Select " + q.prompt}
-                          type="checkbox"
-                          checked={selected.includes(q.id)}
-                          onChange={() => b.toggle(q.id)}
-                        />
-                      </td>
-                      <td>
-                        <details open={q.id === b.q}>
-                          <summary>{q.prompt}</summary>
-                          {q.choices.map((v, i) => (
-                            <p key={i}>
-                              {i === q.key && <Check aria-label="Correct" />}{" "}
-                              {v}
-                            </p>
-                          ))}
-                        </details>
-                        {pick && (
-                          <small>
-                            {banks.find((x) => x.id === q.bank)?.name}
-                          </small>
-                        )}
-                      </td>
-                      <td>{kindLabel[q.type]}</td>
-                      <td>{q.topic || "—"}</td>
-                      {!pick && (
-                        <td>
-                          <div className="inline">
-                            <button
-                              disabled={busy}
-                              aria-label={"Edit " + q.prompt}
-                              onClick={() => start("Edit question", q)}
-                            >
-                              <Pencil />
-                            </button>
-                            <button
-                              disabled={busy}
-                              aria-label={"Delete " + q.prompt}
-                              onClick={() => remove([q.id])}
-                            >
-                              <Trash2 />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
                   ))}
-                </tbody>
-              </TableFrame>
+                  {!pick && <th>Actions</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((q) => (
+                  <tr key={q.id}>
+                    <td>
+                      <input
+                        aria-label={"Select " + q.prompt}
+                        type="checkbox"
+                        checked={selected.includes(q.id)}
+                        onChange={() => b.toggle(q.id)}
+                      />
+                    </td>
+                    <td>
+                      <details open={q.id === b.q}>
+                        <summary>{q.prompt}</summary>
+                        {q.accepted?.join(" / ")}
+                        {q.choices.map((v, i) => (
+                          <p key={i}>
+                            {i === q.key && <Check aria-label="Correct" />} {v}
+                          </p>
+                        ))}
+                      </details>
+                      {pick && (
+                        <small>
+                          {banks.find((x) => x.id === q.bank)?.name}
+                        </small>
+                      )}
+                    </td>
+                    <td>{kindLabel[q.type]}</td>
+                    <td>{q.topic || "—"}</td>
+                    {!pick && (
+                      <td>
+                        <div className="inline">
+                          <button
+                            disabled={busy}
+                            aria-label={"Edit " + q.prompt}
+                            onClick={() => start("Edit question", q)}
+                          >
+                            <Pencil />
+                          </button>
+                          <button
+                            disabled={busy}
+                            aria-label={"Delete " + q.prompt}
+                            onClick={() => remove([q.id])}
+                          >
+                            <Trash2 />
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </TableFrame>
           )}
           <div className="spread">
             <small>
               {b.total} {b.total === 1 ? "question" : "questions"}
             </small>
-            <Pagination label="questions" page={b.page-1} pages={Math.ceil(b.total/10)} move={n=>b.move(n+1)}/>
+            <Pagination
+              label="questions"
+              page={b.page - 1}
+              pages={Math.ceil(b.total / 10)}
+              move={(n) => b.move(n + 1)}
+            />
           </div>
           {pick && (
             <div className="formActions">
@@ -404,7 +436,7 @@ export function Banks({
           {dialog === "Import questions" ? (
             <div className="importPanel">
               <p>
-                Use single-answer multiple choice or true/false questions.
+                Use multiple choice, true/false or Moodle XML short answers.
                 Preview up to 100 at a time.
               </p>
               <div className="inline wrap">
@@ -412,16 +444,7 @@ export function Banks({
                   <button
                     disabled={busy}
                     key={ext}
-                    onClick={() =>
-                      b.run(async () => {
-                        const bytes = await api.call("banks/template/" + ext);
-                        const a = document.createElement("a");
-                        a.href = URL.createObjectURL(new Blob([bytes]));
-                        a.download = "Cogni-Questions." + ext;
-                        a.click();
-                        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-                      })
-                    }
+                    onClick={() => download("banks/template/" + ext, ext)}
                   >
                     {formatNames[ext]} template
                   </button>
@@ -451,7 +474,8 @@ export function Banks({
                 <>
                   <strong>
                     {preview.valid} of {preview.total} valid · {preview.mcq}{" "}
-                    multiple choice · {preview.tf} true or false
+                    multiple choice · {preview.tf} true or false ·{" "}
+                    {preview.identification ?? 0} identification
                   </strong>
                   {preview.errors.map((e) => (
                     <p key={e} role="alert">
@@ -467,7 +491,9 @@ export function Banks({
                         <p>{r.question.choices.join(" / ")}</p>
                         <small>
                           Answer ·{" "}
-                          {r.question.choices[r.question.key] || "Missing"}
+                          {r.question.accepted?.join(" / ") ||
+                            r.question.choices[r.question.key] ||
+                            "Missing"}
                         </small>
                         {r.errors.map((e) => (
                           <p key={e} role="alert">
@@ -578,43 +604,47 @@ export function Banks({
                       onChange={(e) => patch({ prompt: e.target.value })}
                     />
                   </label>
-                  <fieldset>
-                    <legend>Choose the correct answer</legend>
-                    {editing.choices.map((x, i) => (
-                      <div className="inline" key={i}>
-                        <input
-                          type="radio"
-                          name="key"
-                          aria-label={"Correct answer " + (i + 1)}
-                          checked={editing.key === i}
-                          onChange={() => patch({ key: i })}
-                        />
-                        <input
-                          readOnly={editing.type === "TRUE_FALSE"}
-                          value={x}
-                          aria-label={"Choice " + (i + 1)}
-                          placeholder={"Choice " + (i + 1)}
-                          maxLength={5000}
-                          onChange={(e) =>
-                            patch({
-                              choices: editing.choices.map((v, j) =>
-                                j === i ? e.target.value : v,
-                              ),
-                            })
-                          }
-                        />
-                        {editing.choices.length > 2 &&
-                          action("Remove", () =>
-                            edit(removeChoice(editing, i)),
-                          )}
-                      </div>
-                    ))}
-                    {editing.type === "MCQ" &&
-                      editing.choices.length < 10 &&
-                      action("Add choice", () =>
-                        patch({ choices: [...editing.choices, ""] }),
-                      )}
-                  </fieldset>
+                  {editing.kind ? (
+                    <ShortAnswer q={editing} patch={patch} />
+                  ) : (
+                    <fieldset>
+                      <legend>Choose the correct answer</legend>
+                      {editing.choices.map((x, i) => (
+                        <div className="inline" key={i}>
+                          <input
+                            type="radio"
+                            name="key"
+                            aria-label={"Correct answer " + (i + 1)}
+                            checked={editing.key === i}
+                            onChange={() => patch({ key: i })}
+                          />
+                          <input
+                            readOnly={editing.type === "TRUE_FALSE"}
+                            value={x}
+                            aria-label={"Choice " + (i + 1)}
+                            placeholder={"Choice " + (i + 1)}
+                            maxLength={5000}
+                            onChange={(e) =>
+                              patch({
+                                choices: editing.choices.map((v, j) =>
+                                  j === i ? e.target.value : v,
+                                ),
+                              })
+                            }
+                          />
+                          {editing.choices.length > 2 &&
+                            action("Remove", () =>
+                              edit(removeChoice(editing, i)),
+                            )}
+                        </div>
+                      ))}
+                      {editing.type === "MCQ" &&
+                        editing.choices.length < 10 &&
+                        action("Add choice", () =>
+                          patch({ choices: [...editing.choices, ""] }),
+                        )}
+                    </fieldset>
+                  )}
                   <label className="inline">
                     <input
                       type="checkbox"

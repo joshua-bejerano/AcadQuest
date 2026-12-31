@@ -9,7 +9,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { glass } from "./src/design";
+import { glass, radius } from "./src/design";
 import { Category } from "./src/Category";
 import { BlurTargetView } from "expo-blur";
 import { GlassDock, DockClearance, dockBottom } from "./src/GlassDock";
@@ -203,7 +203,7 @@ export function NavigationFrame({
             showDock ? dockBottom(insets.bottom) + glass.height : insets.bottom
           }
         >
-          <BlurTargetView ref={target} style={{ flex: 1 }}>
+          <BlurTargetView ref={target} style={{ flex: 1, backgroundColor:c.canvas }}>
             {children}
           </BlurTargetView>
         </DockClearance.Provider>
@@ -252,7 +252,7 @@ export function NavigationFrame({
                 alignItems: "center",
                 gap: 12,
                 minHeight: 48,
-                borderRadius: 12,
+                borderRadius: radius.field,
                 paddingHorizontal: 12,
                 backgroundColor:
                   name === page

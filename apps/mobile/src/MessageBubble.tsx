@@ -1,3 +1,4 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { Pressable, View } from "react-native";
 import { useContext } from "react";
 import type { Person, DirectMessage } from "../../../packages/shared/community";
@@ -69,7 +70,7 @@ export function MessageBubble({
           <View
             style={{
               backgroundColor: mine ? colors.outgoing : colors.incoming,
-              borderRadius: 20,
+              borderRadius: surfaceRadius,
               borderBottomRightRadius: mine ? 4 : 20,
               borderBottomLeftRadius: mine ? 20 : 4,
               paddingHorizontal: 17,

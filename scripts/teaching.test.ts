@@ -341,6 +341,24 @@ try {
   await t.call(path+"finalize",{id:examId});
   await assert.rejects(t.call(path+"markAnswer",{...mark,version:2,correct:true}));
   await t.call(path+"deleteExam",{id:examId});
+  const weighted={...identification,points:4,caseSensitive:true,fractions:[100,50],feedback:"Read the notes.",answerFeedback:["Correct","Partial credit"]};
+  await t.call(path+"quiz",{...exam,questions:[weighted,{...weighted,prompt:"Another capital question"}]});
+  const id2=(await getRoom()).quizzes.at(-1)!.id;
+  await s.call(path+"start",{id:id2});
+  const liveQuiz=(await s.rooms())[0].quizzes.find(x=>x.id===id2)!;
+  assert(!JSON.stringify(liveQuiz).includes("Partial credit"));
+  await s.call(path+"answer",{id:id2,question:0,answer:"Tokyo   City",version:0});
+  await s.call(path+"answer",{id:id2,question:1,answer:"tokyo",version:1});
+  await s.call(path+"submit",{id:id2,version:2});
+  const weightedResult=async()=>(await s.rooms())[0].attempts.find(x=>x.quiz===id2)!;
+  assert.equal((await weightedResult()).score,2);
+  assert.equal((await weightedResult()).possible,8);
+  await t.call(path+"markAnswer",{...mark,id:id2,version:2,correct:true});
+  assert.equal((await weightedResult()).score,4);
+  await t.call(path+"close",{id:id2});
+  assert.equal((await weightedResult()).review!.find(x=>x.prompt===weighted.prompt)?.feedback,"Read the notes.\nPartial credit");
+  await t.call(path+"finalize",{id:id2});
+  await t.call(path+"deleteExam",{id:id2});
   await t.call(path + "activity", {
     title: "Probability journal",
     due: Date.now() - 1000,

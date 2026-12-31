@@ -1,3 +1,4 @@
+import { controlRadius } from "../../../packages/shared/design";
 import { useState } from "react";
 import { Pressable, TextInput, View, type TextInputProps } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
@@ -22,7 +23,7 @@ export function AuthField({ label, issue, password, ...input }: FieldProps) {
           flexDirection: "row",
           alignItems: "center",
           minHeight: 62,
-          borderRadius: 14,
+          borderRadius: controlRadius,
           borderWidth: focused ? 2 : 1,
           borderColor: issue ? c.danger : focused ? c.ink : c.strong,
           paddingHorizontal: focused ? 12 : 13,

@@ -2,13 +2,13 @@
 .publicBar{padding:20px var(--pad);border-bottom:var(--rule)}
 .entry{flex:1;display:grid;place-items:center;padding:clamp(32px,7vh,84px) var(--pad)}
 .entry.verification{min-height:100dvh}
-.entry article{width:min(100%,536px);background:var(--paper);border:var(--rule);border-radius:26px;padding:0 32px 32px;box-shadow:var(--float)}
+.entry article{width:min(100%,536px);background:var(--paper);border:var(--rule);border-radius:var(--curve);padding:0 32px 32px;box-shadow:var(--float)}
 .authLabel{text-align:center;display:flex;align-items:center;justify-content:center;height:66px;border-bottom:var(--rule);margin:0 -32px 28px;font-weight:700}
 .entry h1{font-size:24px;margin-bottom:8px}
 .entry p{color:var(--muted);margin-bottom:20px}
 .entry form,.verificationBody{gap:14px}
 .verificationBody{display:grid}
-.entry .authField label{display:flex;align-items:center;border:var(--edge);padding-inline:16px;gap:12px;border-radius:12px}
+.entry .authField label{display:flex;align-items:center;border:var(--edge);padding-inline:16px;gap:12px;border-radius:var(--pill)}
 .entry .authField label:focus-within{outline:2px solid var(--ink);outline-offset:-2px}
 .entry .authField label:has([aria-invalid=true]){border-color:var(--danger)}
 .entry .authField input{border:0;background:none;flex:1;padding:0;min-height:56px}
@@ -21,7 +21,7 @@
 .settingsLayout{display:grid;grid-template-columns:minmax(252px,28%) minmax(0,1fr);gap:clamp(32px,8vw,140px);min-height:calc(100dvh - 200px)}
 .settingsLayout nav{padding-right:28px;border-right:var(--rule)}
 .settingsLayout h1,.settingsContent>h2{font-size:26px;margin:16px 0 30px}
-.settingsLayout nav button{height:56px;padding:12px;gap:16px;justify-content:start;text-align:left;border-radius:12px;width:100%;background:none;font-weight:500}
+.settingsLayout nav button{height:56px;padding:12px;gap:16px;justify-content:start;text-align:left;border-radius: var(--size-controlRadius);width:100%;background:none;font-weight:500}
 .settingsLayout nav button > :last-child{margin-left:auto;display:none}
 .settingsLayout nav button:is([aria-current],:hover){background:var(--surface);font-weight:600}
 .settingsContent{max-width:695px}

@@ -15,7 +15,7 @@ if (viewport) {
   viewport.addEventListener("resize", measure);
 }
 const page = resolvePage(location.pathname)?.page;
-// The animated landing preview has its own frozen desktop components and CSS.
+// The landing page uses the shared theme and its own layout stylesheet.
 const landing = page === "Landing" && location.hash !== "#sign-in";
 const confirming =
   page === "Verify email" || (page === "Delete account" && !!location.hash);

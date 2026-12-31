@@ -93,7 +93,7 @@ export function ActivitiesPage({
                   <FileText />
                   <b>{t.title}</b>
                   <VisibilityStatus item={t} />
-                  <small>{r.name}</small>
+                  {tab === "Submissions" && <small>{r.name}</small>}
                   <small>
                     {t.work.length} / {members.length} submitted
                   </small>

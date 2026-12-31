@@ -1,3 +1,4 @@
+import {RoleBadge} from "./components/RoleBadge";
 import {Select} from "./components/Fields";
 import { Avatar } from "./components/Avatar";
 import { useVerification } from "../../../packages/shared/useVerification";
@@ -38,15 +39,14 @@ import {InstructorsPage} from "./pages/Faculty";
 import { StudentsPage } from "./pages/students/StudentsPage";
 
 import { Brand } from "./layouts/Navigation";
-import { Loading } from "./layouts/Loading";
-import { reviewItems, attendanceTarget } from "../../../packages/shared/search";
+import { Loading, Skeleton } from "./layouts/Loading";
+import { attendanceTarget } from "../../../packages/shared/search";
 
 import {
   href,
   param,
   resolvePage,
   roleDestination,
-  recordHref,
   infoPages,
 } from "./routes/routes";
 import type { Draft } from "../../../packages/shared/teaching";
@@ -62,7 +62,7 @@ import { Footer } from "./layouts/Footer";
 import { InfoPage } from "./pages/info/InfoPage";
 import { applyAppearance, currentAppearance } from "./theme";
 
-import { Plus, ChevronRight, LogOut } from "lucide-react";
+import { Plus, SquarePen, LogOut } from "lucide-react";
 const create: Record<string, string> = {
   Classes: "New classroom",
   Lessons: "New lesson",
@@ -139,14 +139,11 @@ export function Portal() {
     [msg, notify] = useState(""),
     [busy, setBusy] = useState(false),
     [modal, setModal] = useState(""),
+    [posting, postTo] = useState(""),
     [status, segment] = useQueryFilter("filter", "All"),
     [collapsed, collapse] = useState(false),
     [loading, load] = useState(true),
     [success, saved] = useState("");
-  const reviews = React.useMemo(
-    () => (student ? [] : reviewItems(rooms)),
-    [rooms, modal, student],
-  );
   const search = params.get("q") || "";
   const target = params.get("target") || undefined;
   useEffect(() => {
@@ -631,7 +628,7 @@ export function Portal() {
         {avatar}
         <div>
           <b>{user}</b>
-          <small>{profile.admin ? "Administrator" : "Instructor"}</small>
+          <RoleBadge role={profile.admin ? "Administrator" : "Instructor"}/>
         </div>
       </div>
       <button
@@ -694,20 +691,6 @@ export function Portal() {
   );
   const list = (items: React.ReactNode[], text = "No matching items") =>
     items.length ? <div className="list">{items}</div> : empty(text);
-  const queue = () =>
-    list(
-      reviews.map(({ title, detail, value }) => (
-        <a key={recordHref(value)} className="line" href={recordHref(value)}>
-          <span>
-            {title}
-            <small>{detail}</small>
-          </span>
-          <ChevronRight />
-        </a>
-      )),
-      "All caught up",
-    );
-
   const newAction = create[tab] && !r ? "New classroom" : create[tab];
   const entry = (x: string) => (
     <button
@@ -788,11 +771,7 @@ export function Portal() {
       return (
         <React.Suspense
           fallback={
-            <div
-              className="skeleton"
-              role="status"
-              aria-label="Loading analytics"
-            />
+            <Skeleton label="Loading analytics" />
           }
         >
           <Analytics rooms={rooms} />
@@ -819,9 +798,10 @@ export function Portal() {
             </p>
           )}
           <Classroom
+            creating={posting === r.id}
+            closeCreate={() => postTo("")}
             instructor={user}
             room={r}
-            go={navigate}
             create={createItem}
             remove={() => void removeClass(r.id)}
             regenerate={async () => {
@@ -845,9 +825,7 @@ export function Portal() {
             collapsed,
             collapse: toggleNavigation,
             savingNav,
-            setModal,
             busy,
-            reviewCount: reviews.length,
           }}
         />
       );
@@ -1013,7 +991,7 @@ export function Portal() {
   }
   return (
     <InboxProvider><div className="portal" data-page={tab}>
- <AppHeader admin={profile.admin} user={user} parent={parent==="Assessments"?assessmentLabel(kind):parent} room={r?.id} rooms={rooms} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>toggleNavigation(!collapsed)} refresh={()=>tab==="Question Banks"?reloadBanks(n=>n+1):run(async()=>{},true)} alerts={()=>setModal("Needs review")} pending={reviews.length>0} nested={!!section[tab]||tab==="Person"||tab==="Shared profile"}/>
+ <AppHeader admin={profile.admin} user={user} parent={parent==="Assessments"?assessmentLabel(kind):parent} room={r?.id} rooms={rooms} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>toggleNavigation(!collapsed)} refresh={()=>tab==="Question Banks"?reloadBanks(n=>n+1):run(async()=>{},true)} nested={!!section[tab]||tab==="Person"||tab==="Shared profile"}/>
  <div className="workspace">
         <VisibilityContext.Provider
           value={{
@@ -1039,11 +1017,21 @@ export function Portal() {
                 room={r}
                 parent={section[tab]}
                 resource={resource}
+                classroom={r && !section[tab] && !["Question Banks", "Analytics", "Classes"].includes(tab) &&
+                  (rooms.length > 1 ? (
+                    <Select aria-label="Classroom" value={r.id} onChange={e=>navigate(tab,e.target.value)}>
+                      {rooms.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+                    </Select>
+                  ) : <a className="classContext" title={r.name} href={href("Classroom", r.id)}>{r.name}</a>)}
               >
-                {r&&!section[tab]&&!["Question Banks","Analytics","Classes"].includes(tab)&&<Select aria-label="Classroom" value={r.id} onChange={e=>navigate(tab,e.target.value)}>{rooms.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
+
 {tab==="Lesson viewer"&&<ShareLink/>}
 {tab === "Classroom" && r
-                  ? editRecord(
+                  ? <div className="inline wrap">
+                    <button className="primary" onClick={() => postTo(r.id)}>
+                      <SquarePen aria-hidden /> New post
+                    </button>
+                    {editRecord(
                       "Edit classroom",
                       ["name", "section", "year", "semester"],
                       (d) => action("rename", d),
@@ -1053,7 +1041,8 @@ export function Portal() {
                         year: r.year || "",
                         semester: r.semester || "",
                       },
-                    )
+                    )}
+                  </div>
                   : newAction
                     ? entry(newAction)
                     : null}
@@ -1065,7 +1054,7 @@ export function Portal() {
               )}
             {!modal && error}
             {success && <Toast message={success}/>}
-            <React.Suspense fallback={<div className="skeleton" role="status" aria-label="Loading page" />}>
+            <React.Suspense fallback={<Skeleton label="Loading page" />}>
               {content()}
             </React.Suspense>
           </main>
@@ -1088,8 +1077,6 @@ export function Portal() {
             <ActionForm {...record} run={run} busy={busy} />
           ) : modal === "Account" ? (
             account
-          ) : modal === "Needs review" ? (
-            queue()
           ) : null}
         </Dialog>
       )}

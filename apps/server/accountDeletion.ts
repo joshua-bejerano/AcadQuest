@@ -31,6 +31,7 @@ export async function deleteAccount(
     };
     const account = await users.findOne(target, { session });
     check(account, "Account unavailable or credentials changed.");
+    for(const collection of ["notifications","pushJobs"])await db.collection(collection).deleteMany({$or:[{user:id},{"event.sender":id}]},{session});
     await db.collection("sessions").deleteMany({ user: id }, { session });
     await db.collection("accountDeletionTokens").deleteMany({user:id},{session});
     const owned = { "data.owner": id };
@@ -59,7 +60,7 @@ export async function deleteAccount(
       account.teacher &&
       (await rooms.findOne(owned, { session, projection: { _id: 1 } }))
     ) {
-      check(!("managedInstructorId" in request), "Reassign all classes before deleting this instructor.");
+      check(!("managedInstructorId" in request), "An instructor who owns classes cannot be deleted.");
       if (!account.deletionRequestedAt)
         await users.updateOne(
           target,

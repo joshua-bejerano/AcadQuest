@@ -1,9 +1,11 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { useCallback, useContext, type ReactNode } from "react";
 import { BackHandler, View, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, type Href } from "expo-router";
 import { X } from "lucide-react-native";
-import { HeaderButton, BackButton } from "./Headers";
+import { MainHeader, type HeaderQuery } from "./Search";
+import { PageHeader, HeaderButton, BackButton } from "./Headers";
 import { communityColors, contentInset } from "./design";
 import { useDockInset } from "./GlassDock";
 import { SessionContext } from "./session";
@@ -32,12 +34,16 @@ export function useBack(fallback?: Href, intercept?: () => void) {
 }
 export function CommunityScreen({
   children,
+  title,
+  search,
   close = false,
   fullWidth = false,
   footer,
   actions,
 }: {
   children: ReactNode;
+  title?: string;
+  search?: HeaderQuery;
   close?: boolean;
   fullWidth?: boolean;
   actions?: ReactNode;
@@ -53,31 +59,42 @@ export function CommunityScreen({
   };
   return (
     <View style={[s.fill, { backgroundColor: c.canvas, paddingTop: safe.top }]}>
-      <View
-        style={[
-          frame,
-          s.row,
-          {
-            justifyContent: "space-between",
-            ...inset,
-            paddingVertical: 8,
-          },
-        ]}
-      >
+      {title ? (
+        <MainHeader
+          search={search}
+          detail={
+            <PageHeader title={title} category={title} back={back}>
+              {actions}
+            </PageHeader>
+          }
+        />
+      ) : (
         <View
-          style={{
-            borderRadius: 24,
-            backgroundColor: communityColors[c.mode].secondary,
-          }}
+          style={[
+            frame,
+            s.row,
+            {
+              justifyContent: "space-between",
+              ...inset,
+              paddingVertical: 8,
+            },
+          ]}
         >
-          {close ? (
-            <HeaderButton subtle icon={X} label="Close" action={back} />
-          ) : (
-            <BackButton action={back} />
-          )}
+          <View
+            style={{
+              borderRadius: surfaceRadius,
+              backgroundColor: communityColors[c.mode].secondary,
+            }}
+          >
+            {close ? (
+              <HeaderButton subtle icon={X} label="Close" action={back} />
+            ) : (
+              <BackButton action={back} />
+            )}
+          </View>
+          {actions}
         </View>
-        {actions}
-      </View>
+      )}
       <ScrollView
         style={s.fill}
         keyboardShouldPersistTaps="handled"

@@ -62,7 +62,7 @@ try {
   await page.getByRole("button", { name: "Preview Grades" }).click();
   await page.getByRole("dialog", { name: "Grades" }).waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Sign In", exact: true }).first().click();
+  await page.getByRole("link", { name: "Log in", exact: true }).first().click();
   await page.waitForURL(/\/login$/);
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).first().click();

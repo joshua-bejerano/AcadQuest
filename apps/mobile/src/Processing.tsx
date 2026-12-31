@@ -1,3 +1,5 @@
+import {ThemeMode} from "../palette";
+import { useFloat } from "./Loader";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import {
   Animated,
@@ -34,6 +36,7 @@ export function Processing() {
 }
 type State = NonNullable<ReturnType<typeof snapshot>>;
 function Scene({ state }: { state: State }) {
+  useContext(ThemeMode);
   const q = state.question;
   const reduce = useContext(ReduceMotion);
   const safe = useSafeAreaInsets(),
@@ -47,10 +50,11 @@ function Scene({ state }: { state: State }) {
   const [motion] = useState(() => ({
     entry: new Animated.Value(0),
     piece: new Animated.Value(0),
-    wave: new Animated.Value(0),
+
     exit: new Animated.Value(0),
   }));
-  const { entry, piece, wave, exit } = motion;
+  const { entry, piece, exit } = motion;
+  const wave = useFloat(!!q || state.phase !== "pending");
   const done = state.phase === "success" || state.phase === "failure";
   useEffect(() => {
     Keyboard.dismiss();
@@ -77,27 +81,6 @@ function Scene({ state }: { state: State }) {
     animation.start();
     return () => animation.stop();
   }, [entry, piece, reduce]);
-  useEffect(() => {
-    if (reduce || q || done) {
-      wave.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence(
-        [1, 0].map((toValue) =>
-          Animated.timing(wave, {
-            toValue,
-            duration: 860,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: true,
-            isInteraction: false,
-          }),
-        ),
-      ),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [reduce, wave, q, done]);
   useEffect(() => {
     if (!done || reduce) return;
     const animation = Animated.timing(exit, {
@@ -127,7 +110,7 @@ function Scene({ state }: { state: State }) {
       style={[
         s.fill,
         {
-          backgroundColor: "rgba(0,0,0,.39)",
+          backgroundColor: c.backdrop,
           opacity: Animated.multiply(
             entry.interpolate({
               inputRange: [0, 0.48],
@@ -243,7 +226,7 @@ function Scene({ state }: { state: State }) {
                   position: "absolute",
                   bottom: 0,
                   right: 0,
-                  borderRadius: 40,
+                  borderRadius: radius.pill,
                   padding: 9,
                   backgroundColor: c.ink,
                 }}
@@ -269,7 +252,7 @@ function Scene({ state }: { state: State }) {
             StyleSheet.absoluteFill,
             centered,
             {
-              backgroundColor: "rgba(0,0,0,.38)",
+              backgroundColor: c.backdrop,
               paddingVertical: Math.max(safe.bottom, safe.top) + 12,
             },
           ]}

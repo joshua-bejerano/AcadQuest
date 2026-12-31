@@ -12,6 +12,8 @@ import {
   localTime,
   setAcademicZone,
   statusOf,
+  lessonLabel,
+  displayTime,
 } from "../packages/shared/access.ts";
 
 assert.equal(fromLocal("2027-01-01T08:00"), Date.UTC(2027, 0, 1));
@@ -20,6 +22,9 @@ setAcademicZone("America/New_York");
 assert(Number.isNaN(fromLocal("2027-03-14T02:30")));
 setAcademicZone("Asia/Manila");
 assert.equal(statusOf({ start: 123, end: 124 }, 124), "Closed");
+assert.equal(lessonLabel({start:5000,publishedAt:1000},2000), "Scheduled for " + displayTime(5000));
+assert.equal(lessonLabel({start:5000,publishedAt:1000},5000), "Published " + displayTime(1000));
+assert.equal(lessonLabel({}, 1000), "Publication date unavailable");
 const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 try {
   process.env.JWT_SECRET = randomUUID();
@@ -151,6 +156,26 @@ try {
   const bank = "banks/" + a + "/";
   const inspect = async (id = a) =>
     (await t.get("banks/questions?banks=" + id)).body;
+  const shortBank=(await t.post("banks",{name:"Short answers"})).body.id;
+  const shortPath="banks/"+shortBank+"/";
+  const xml=Buffer.from(`<quiz><question type="shortanswer"><questiontext format="html"><text><![CDATA[<p>Language &amp; runtime?</p>]]></text></questiontext><defaultgrade>4</defaultgrade><usecase>1</usecase><generalfeedback><text>Check spelling.</text></generalfeedback><answer fraction="100"><text>JavaScript</text><feedback><text>Right!</text></feedback></answer><answer fraction="50"><text>JS</text><feedback><text>Expand this</text></feedback></answer></question></quiz>`);
+  const shortPreview=(await t.file(shortPath+"preview",xml,"test.xml")).body;
+  assert.equal(shortPreview.identification,1);
+  assert.equal(shortPreview.points,4);
+  await t.post(shortPath+"confirm",{token:shortPreview.token});
+  const stored=(await inspect(shortBank)).rows[0];
+  assert.equal(stored.type,"SHORTANSWER");
+  assert.equal(stored.prompt,"Language & runtime?");
+  assert.deepEqual(stored.accepted,["JavaScript","JS"]);
+  assert.deepEqual(stored.fractions,[100,50]);
+  assert.equal(stored.caseSensitive,true);
+  await other.get(shortPath+"export",400);
+  const exported=await t.get(shortPath+"export");
+  const roundTrip=(await t.file(bank+"preview",Buffer.from(exported.text??exported.body),"export.xml")).body;
+  assert.deepEqual(roundTrip.rows[0].question,shortPreview.rows[0].question);
+  const picked=(await t.post("banks/select",{banks:[shortBank],ids:[],MCQ:0,TRUE_FALSE:0,SHORTANSWER:1})).body[0];
+  assert.deepEqual(picked.answerFeedback,["Right!","Expand this"]);
+  assert.equal(picked.feedback,"Check spelling.");
   const types = ["txt", "xml", "xlsx"];
   for (const ext of types) {
     const template = await t.get("banks/template/" + ext);

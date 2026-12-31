@@ -279,15 +279,15 @@ export function Attempt({
     return (
       <section className="studyCard">
         <Clay name="diploma"/><h2>
-          Submitted · {a.score} / {a.order.length}
+          Submitted · {a.score} / {a.possible??a.order.length}
         </h2>
         <strong>
-          {a.score * 100 >= q.pass * a.order.length
+          {a.score * 100 >= q.pass * (a.possible??a.order.length)
             ? "Passed"
             : "Below passing score"}
         </strong>
         <p>Passing threshold · {q.pass}%</p>
-        {a.review?.map((x,i)=><details key={i}><summary>{x.prompt} · {x.correct?"Correct":"Incorrect"}</summary><p>Your answer · {x.response||"Unanswered"}</p><p>Accepted · {x.expected}</p></details>)}
+        {a.review?.map((x,i)=><details key={i}><summary>{x.prompt} · {x.correct ? "Correct" : x.earned>0 ? "Partial credit" : "Incorrect"}</summary><p>Your answer · {x.response||"Unanswered"}</p><p>Accepted · {x.expected}</p><p>{x.earned} / {x.points} {x.feedback}</p></details>)}
         {room.ledger.some((e) => e.ref === q.id && e.amount > 0) && (
           <p>1 merit point earned</p>
         )}
@@ -326,7 +326,7 @@ export function Attempt({
         </div>
         <progress max={total} value={step + 1} aria-label="Question progress" />
         <h2 className="studyText">{question.prompt}</h2>
-        {question.kind&&<div className="stack"><label>Your answer<input maxLength={500} value={value} disabled={busy} onChange={e=>write(e.target.value)}/></label>
+        {question.kind&&<div className="stack"><small>{question.points??1} pt · {question.caseSensitive?"Match case":"Case insensitive"}</small><label>Your answer<input autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={500} value={value} disabled={busy} onChange={e=>write(e.target.value)}/></label>
           <button type="button" disabled={busy||!value.trim()||!unsaved} onClick={()=>{write(value.trim());void act("answer",{question:i,answer:value.trim(),version:a.version})}}>Save answer</button>
           {unsaved&&<button type="button" disabled={busy} onClick={()=>write(undefined)}>Discard edit</button>}</div>}
         {a.choices[i].map((j, k) => (

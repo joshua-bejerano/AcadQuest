@@ -36,7 +36,7 @@ header select {
 .dropzone {
   border: 1px dashed var(--strong);
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
 }
 .dropzone.dragging {
   border-color: var(--ink);
@@ -50,7 +50,7 @@ header select {
 .fileInfo {
   background: var(--surface);
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--size-cardRadius);
 }
 .fileInfo img {
   height: 56px;
@@ -141,7 +141,7 @@ dialog:has(form input[type="datetime-local"]) {
   overflow-wrap: anywhere;
 }
 .pickCounts {
-  grid-template-columns: 1fr 140px 140px;
+  grid-template-columns: minmax(140px,1fr) repeat(3,minmax(96px,130px));
   border-block: var(--rule);
   padding-block: 16px;
   align-items: center;
@@ -276,6 +276,14 @@ dialog:has(form input[type="datetime-local"]) {
   border-color: var(--tone);
   background: color-mix(in srgb, var(--tone) 9%, var(--paper));
 }
+.table{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain;border:var(--rule);border-radius: var(--size-cardRadius);background:var(--paper)}
+.table :is(th,td){padding:12px 16px;line-height:1.4;vertical-align:middle;overflow-wrap:anywhere}
+.table thead th{height:50px;font-weight:600}
+.table tbody :is(td,th){height:58px;border-bottom:var(--rule)}
+.table tbody tr:last-child>:is(td,th){border-bottom:0}
+.table tbody tr:is(:hover,:focus-within,[data-target=true],:has(input:checked))>:is(td,th){background:var(--selected)}
+.table :is(a,button){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
 @media (max-width: 760px) {
   .attendancePage .sessionTime {
     display: inline;
@@ -399,8 +407,43 @@ dialog:has(form input[type="datetime-local"]) {
     padding: 12px 0;
   }
   .table thead tr {
-    padding: 4px 0;
+    padding: 2px var(--gap);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    background: var(--surface);
   }
+  .table thead tr th { flex: none; }
+  .table thead th button {
+    min-height: var(--size-control);
+    padding-inline: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .table tbody tr {
+    padding: var(--gap);
+    gap: var(--space-2) var(--gap);
+  }
+  .table tbody tr:last-child { border-bottom: none; }
+  .table tbody tr :is(th,td):empty { display: none; }
+  .table tbody tr:is(:focus-within,[data-target=true],:has(input:checked)) { background: var(--selected); }
+  .recordsTable tbody tr td[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px 12px;
+    overflow-wrap: anywhere;
+  }
+  .recordsTable tbody tr td[data-label]:empty,
+  .recordsTable tbody tr td[data-label="Actions"]::before { display: none; }
+  .recordsTable tbody tr td[data-label="Actions"] { justify-content: flex-start; }
+  .table table { width: 100%; }
+  .table { border-radius: var(--size-cardRadius); overflow: clip; }
+  .table tbody tr > :is(td, th) { height: auto; border-bottom: none; }
+  .table tbody tr > :is(td, th) :is(button,a) { overflow-wrap: break-word; }
   .table thead th,
   .table thead th:first-child,
   .table tbody th:first-child,
@@ -426,7 +469,7 @@ dialog:has(form input[type="datetime-local"]) {
   }
   .recordsTable tbody td[data-label]::before,
   .exams td[data-label]::before {
-    content: attr(data-label) " · ";
+    content: attr(data-label) " ";
     color: var(--muted);
     font-size: var(--size-caption);
   }
@@ -449,10 +492,7 @@ dialog:has(form input[type="datetime-local"]) {
   .table tbody button:not(.classLink) {
     min-height: var(--size-control);
   }
-  .table thead button {
-    max-width: 100%;
-    min-height: 40px;
-  }
+
 }
 @media (max-width: 480px) {
   .bankTop .inline > svg {
@@ -573,12 +613,76 @@ dialog:has(form input[type="datetime-local"]) {
   }
 }
 
-.table{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain;border:var(--rule);border-radius:18px;background:var(--paper)}
-.table :is(th,td){padding:12px 16px;line-height:1.4;vertical-align:middle;overflow-wrap:anywhere}
-.table thead th{height:50px;font-weight:600}
-.table tbody :is(td,th){height:58px;border-bottom:var(--rule)}
-.table tbody tr:last-child>:is(td,th){border-bottom:0}
-.table tbody tr:is(:hover,:focus-within,[data-target=true],:has(input:checked))>:is(td,th){background:var(--selected)}
-.table :is(a,button){max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .table .answerReview{min-width:min(245px,65vw);white-space:normal;display:grid;gap:8px;padding:12px 0;border-top:var(--rule)}
 .table .answerReview p{margin:0}
+
+/* A single scrollable filter row keeps the first record within reach. */
+.portal .segments.filterRail {
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  gap: var(--space-2);
+  padding: 4px;
+  margin-block: -4px;
+  scroll-padding-inline: 4px;
+}
+.portal .filterRail > button {
+  flex: none;
+  min-height: var(--size-control);
+  white-space: nowrap;
+}
+.rowLinks {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  flex-wrap: wrap;
+}
+.rowLinks > a, .lessonActions > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.exams .rowLinks { flex-wrap: nowrap; white-space: nowrap; }
+.exams .rowLinks > a { white-space: nowrap; flex: none; }
+.exams td:first-child .inline { flex-wrap: nowrap; }
+.exams td:first-child .inline > svg { flex: none; }
+.portal button.recordOptions, .portal .table tbody button.recordOptions {
+  width: var(--size-control);
+  height: var(--size-control);
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.portal .recordOptions:is(:hover,:focus-visible,[aria-expanded=true]) { background: var(--selected); }
+.recordActions, .recordActions .visibilityActions { display: grid; gap: var(--space-1); }
+.portal .recordActions :is(button,a), .portal .table tbody .recordActions button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  background: transparent;
+  font-size: var(--size-detail);
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+  border-radius: var(--pill);
+  min-height: var(--size-touch);
+  padding: 8px 12px;
+}
+.portal .recordActions :is(button,a):hover, .portal .table tbody .recordActions button:hover {
+  background: var(--selected);
+}
+.portal .recordActions .destructive { color: var(--danger); }
+.lessonActions > a { margin-left: auto; }
+.lessonActions > small { flex: 1 1 auto; }
+@media (min-width: 761px) {
+  .exams table { min-width: 675px; }
+  .exams tr > :last-child { width: 1%; }
+  .exams .rowLinks { gap: 14px; }
+}
+
+.roleBadge {display:inline-flex;align-items:center;vertical-align:middle;flex:none;padding:4px 10px;font-size:12px;font-weight:600;line-height:16px;letter-spacing:normal;text-transform:none;background:var(--selected,var(--surface));color:var(--ink);border-radius:var(--size-controlRadius);white-space:nowrap}

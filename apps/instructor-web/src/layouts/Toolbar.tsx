@@ -3,7 +3,7 @@ import type { Room } from "../../../../packages/shared";
 import { SearchField } from "../components/SearchField";
 import { workspaceSearch } from "../../../../packages/shared/search";
 import { recordHref } from "../routes/routes";
-import { PanelLeft, RefreshCw, Bell } from "lucide-react";
+import { PanelLeft, RefreshCw } from "lucide-react";
 export function Toolbar({
   collapsed,
   savingNav,
@@ -14,10 +14,8 @@ export function Toolbar({
   tab,
   parent,
   busy,
-  setModal,
   refresh,
   nested,
-  pending,
   desktop = false,
 }: {
   collapsed: boolean;
@@ -29,10 +27,8 @@ export function Toolbar({
   tab: string;
   parent: string;
   busy: boolean;
-  setModal: (x: string) => void;
   refresh: () => void;
   nested: boolean;
-  pending: boolean;
   desktop?: boolean;
 }) {
   const [shortSearch, shorten] = useState(window.innerWidth < 1100);
@@ -90,10 +86,6 @@ export function Toolbar({
       )}
       <button title="Refresh" disabled={busy} onClick={refresh}>
         <RefreshCw />
-      </button>
-      <button title="Notifications" onClick={() => setModal("Needs review")}>
-        <Bell />
-        {pending && <i />}
       </button>
     </header>
   );

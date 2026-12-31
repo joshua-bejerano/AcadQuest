@@ -214,13 +214,13 @@ export function GlassDock({
 const styles = StyleSheet.create({
   shell: {
     maxWidth: layout.nativePageWidth,
-    borderRadius: radius.pill,
+    borderRadius: radius.circle,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
   clip: {
     overflow: "hidden",
-    borderRadius: radius.pill,
+    borderRadius: radius.circle,
     height: glass.height,
     padding: glass.padding,
     flexDirection: "row",
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: glass.gap,
   },
-  surface: { borderRadius: radius.pill },
+  surface: { borderRadius: radius.circle },
   round: { borderRadius: glass.button / 2 },
   lens: { overflow: "hidden" },
 });

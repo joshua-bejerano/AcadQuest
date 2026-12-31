@@ -1,8 +1,9 @@
+import { RoleBadge } from "../RoleBadge";
 import { useCallback, useContext, useState } from "react";
-import { FlatList, Pressable, TextInput, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, SquarePen, X } from "lucide-react-native";
-import { Avatar, HeaderButton, BackButton } from "../Headers";
+import { SquarePen } from "lucide-react-native";
+import { Avatar, HeaderButton, PageHeader } from "../Headers";
 import { useBack } from "../CommunityScreen";
 import { QuickPress } from "../QuickActions";
 import { Directory, openConversation, openProfile } from "../Directory";
@@ -12,16 +13,15 @@ import { sizes } from "../../../../packages/shared/design";
 import { roleOf } from "../../../../packages/shared/community";
 import { SessionContext } from "../session";
 import { Text } from "../../Type";
-import { Action, title } from "../CommunityControls";
+import { MainHeader } from "../Search";
+import { Action } from "../CommunityControls";
 import { Button, Skeleton, s, pageFrame, palette as c } from "../../ui";
 
 export default function Messages() {
   const { account, teacher } = useContext(SessionContext)!;
   const { items, error, refresh } = useInbox();
-  const [query, set] = useState("");
   const [compose, start] = useState(false);
   const dismissComposer = useCallback(() => {
-    set("");
     start(false);
   }, []);
   const back = useBack(
@@ -30,12 +30,7 @@ export default function Messages() {
   );
   const safe = useSafeAreaInsets();
   const colors = communityColors[c.mode];
-  const search = query.trim().toLowerCase();
-  const list = items?.filter((x) =>
-    (x.peer.name + " " + x.latest.text).toLowerCase().includes(search),
-  );
   function toggle() {
-    set("");
     start(!compose);
   }
   return (
@@ -50,82 +45,27 @@ export default function Messages() {
         },
       ]}
     >
-      <View
-        style={[
-          pageFrame,
-          {
-            paddingHorizontal: contentInset,
-            paddingTop: 8,
-            gap: 12,
-            paddingBottom: 10,
-          },
-        ]}
-      >
-        <View
-          style={[
-            s.row,
-            { justifyContent: "space-between", marginHorizontal: -10 },
-          ]}
-        >
-          <BackButton action={back} />
-          <Text
-            numberOfLines={1}
-            style={[title, s.fill, { fontSize: 22, textAlign: "center" }]}
-          >
-            {compose ? "New message" : "Messages"}
-          </Text>
-          {compose && <View style={{ width: sizes.control }} />}
-          {!compose && (
-            <HeaderButton
-              label="New message"
-              icon={SquarePen}
-              action={toggle}
-            />
-          )}
-        </View>
-
-        <View
-          style={[
-            s.row,
-            {
-              borderRadius: 30,
-              paddingHorizontal: 16,
-              backgroundColor: colors.surface,
-            },
-          ]}
-        >
-          <Search size={20} color={colors.muted} />
-          <TextInput
-            accessibilityLabel="Search"
-            placeholder={compose ? "Search users by name" : "Search messages"}
-            placeholderTextColor={colors.muted}
-            value={query}
-            onChangeText={set}
-            keyboardAppearance={c.mode}
-            autoCorrect={false}
-            maxLength={100}
-            style={[
-              s.input,
-              s.fill,
-              { borderWidth: 0, minHeight: 50, paddingHorizontal: 0 },
-            ]}
-          />
-          {!!query && (
-            <Pressable
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Clear"
-              onPress={() => set("")}
-            >
-              <X size={18} color={c.ink} />
-            </Pressable>
-          )}
-        </View>
-      </View>
+      <MainHeader
+        detail={
+          <PageHeader back={back} title={compose ? "New message" : "Messages"}>
+            {!compose && (
+              <HeaderButton
+                label="New message"
+                icon={SquarePen}
+                action={toggle}
+              />
+            )}
+          </PageHeader>
+        }
+        search={{
+          placeholder: compose ? "Search users by name" : "Search messages",
+          category: compose ? "Users" : "Messages",
+        }}
+      />
       <FlatList
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        data={compose ? [] : list}
+        data={compose ? [] : items}
         keyExtractor={(x) => x.peer.id}
         contentContainerStyle={[
           pageFrame,
@@ -141,7 +81,7 @@ export default function Messages() {
               <Text style={s.note}>Search for anyone on Cogni.</Text>
               <Directory
                 contacts
-                query={query.trim()}
+                query=""
                 close={(navigate) => navigate()}
               />
             </View>
@@ -158,14 +98,12 @@ export default function Messages() {
           ) : (
             <View style={{ paddingTop: 40, gap: 12 }}>
               <Text style={s.heading}>
-                {search ? "No matches" : "No messages yet"}
+                No messages yet
               </Text>
               <Text style={s.note}>
-                {search
-                  ? "Try a different name or message."
-                  : "Find someone on Cogni to start a private conversation."}
+                Find someone on Cogni to start a private conversation.
               </Text>
-              {!search && <Action label="Find someone" onPress={toggle} />}
+              <Action label="Find someone" onPress={toggle} />
             </View>
           )
         }
@@ -206,10 +144,14 @@ export default function Messages() {
                         })}
                   </Text>
                 </View>
-                <Text style={[t.caption, { color: colors.muted }]}>
-                  {roleOf(peer)}
-                  {peer.online ? " · Online" : ""}
-                </Text>
+                <View style={s.row}>
+                  <RoleBadge role={roleOf(peer)} />
+                  {peer.online && (
+                    <Text style={[t.caption, { color: colors.muted }]}>
+                      Online
+                    </Text>
+                  )}
+                </View>
                 <View style={s.row}>
                   <Text
                     numberOfLines={2}
@@ -231,7 +173,7 @@ export default function Messages() {
                       style={{
                         minWidth: 22,
                         paddingHorizontal: 5,
-                        borderRadius: 20,
+                        borderRadius: sizes.controlRadius,
                         backgroundColor: c.primary,
                       }}
                     >

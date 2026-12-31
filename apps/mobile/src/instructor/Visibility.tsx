@@ -1,3 +1,4 @@
+import {motion} from "../design";
 import { View, Pressable } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
 import {
@@ -36,7 +37,7 @@ export function VisibilityControls({
                 gap: 6,
                 minHeight: 44,
                 paddingHorizontal: 4,
-                transform: [{ scale: pressed ? 0.98 : 1 }],
+                opacity: pressed ? motion.pressedOpacity : 1,
               },
             ]}
           >

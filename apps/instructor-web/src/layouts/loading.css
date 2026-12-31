@@ -1,0 +1,13 @@
+.cogniPulse{height:18px;display:inline-flex;align-items:center;gap:3px}
+.cogniPulse i{background:currentColor;width:4px;height:4px;border-radius:50%;opacity:.5}
+@media(prefers-reduced-motion:no-preference){
+.cogniPulse i{animation:cogniWave var(--loaderMs) ease-in-out infinite}
+.cogniPulse i:nth-child(2){animation-delay:137ms}
+.cogniPulse i:last-child{animation-delay:273ms}
+}
+@keyframes cogniWave{22%{transform:translateY(-4px);opacity:1}44%,100%{transform:translateY(0);opacity:.5}}
+.loadingArt > img { width:112px; height:112px; object-fit:contain; }
+@media (prefers-reduced-motion:no-preference) {
+  .loadingArt { animation: loadingFloat var(--floatMs) ease-in-out infinite alternate; }
+}
+@keyframes loadingFloat { to { transform: translateY(-5px) rotate(3deg); } }

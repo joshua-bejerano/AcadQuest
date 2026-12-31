@@ -34,6 +34,7 @@ export function useBanks(
   const [preview, review] = useState<Preview>(),
     [progress, update] = useState(0),
     [mcq, setMcq] = useState("0"),
+    [short, setShort] = useState("0"),
     [tf, setTf] = useState("0");
   const bank = banks.find((b) => b.id === active[0]),
     path = "banks/" + bank?.id + "/";
@@ -168,15 +169,19 @@ export function useBanks(
     return run(async () => {
       const clean =
         prior?.filter(
-          (x) => x.prompt.trim() || x.choices.some((c) => c.trim()),
+          (x) =>
+            x.prompt.trim() ||
+            x.accepted?.some((a) => a.trim()) ||
+            x.choices.some((c) => c.trim()),
         ) || [];
-      if (![mcq, tf].every((x) => /^\d{1,3}$/.test(x) && +x <= 100))
+      if (![mcq, tf, short].every((x) => /^\d{1,3}$/.test(x) && +x <= 100))
         throw Error("Enter whole counts from 0 to 100.");
       const chosen = await call("banks/select", {
         banks: active,
         ids: selected,
         MCQ: +mcq,
         TRUE_FALSE: +tf,
+        SHORTANSWER: +short,
         prior: clean.map((x) => x.prompt),
       });
       onPick?.([...clean, ...chosen]);
@@ -223,6 +228,8 @@ export function useBanks(
     setMcq,
     tf,
     setTf,
+    short,
+    setShort,
     pick,
     add,
     upload,

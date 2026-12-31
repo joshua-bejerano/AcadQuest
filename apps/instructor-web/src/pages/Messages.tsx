@@ -1,3 +1,5 @@
+import {RoleBadge} from "../components/RoleBadge";
+import { Skeleton } from "../layouts/Loading";
 import { useEffect, useRef, useState, useLayoutEffect, Fragment } from "react";
 import { useViewport } from "../hooks/useViewport";
 import { Back } from "../components/Back";
@@ -127,7 +129,7 @@ export function Messages() {
         </label>
         <Segments options={["All", "Unread"]} current={filter} set={set} />
         {error && <p role="alert">{error}</p>}
-        {!list && !error && <div className="skeleton" />}
+        {!list && !error && <Skeleton />}
         {list?.map(({ peer: p, unread, latest }) => (
           <a
             className="conversation"
@@ -335,7 +337,7 @@ function Thread({
     return (
       <section className="empty">
         <Back action={back} label="Back to messages" fallback="/messages" />
-        {error ? <p role="alert">{error}</p> : <div className="skeleton" />}
+        {error ? <p role="alert">{error}</p> : <Skeleton />}
       </section>
     );
   const p = history.peer;
@@ -372,7 +374,7 @@ function Thread({
           <Avatar {...p} />
           <a href={"/users/" + peer}>
             <strong>{p.name}</strong>
-            <small>{typing === peer ? "Typing…" : roleOf(p)}</small>
+            {typing===peer?<small>Typing…</small>:<RoleBadge role={roleOf(p)}/>}
           </a>
           <button
             className="round"

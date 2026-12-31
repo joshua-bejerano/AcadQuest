@@ -1,9 +1,10 @@
+import { closeHttp, handleShutdown } from "./shutdown.ts";
 import express from "express";
 import { request as http } from "node:http";
 import { request as https } from "node:https";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import helmet from "helmet";
+import { securityHeaders } from "./security.ts";
 export const domains = [
   "identity",
   "people",
@@ -68,6 +69,7 @@ export const guard: express.RequestHandler = (req, res, next) => {
 };
 export async function gateway() {
   const app = express();
+  securityHeaders(app, process.env.API_URL);
   const targets = new Map(
     domains.map((d, i) => [
       d,
@@ -79,6 +81,15 @@ export async function gateway() {
   );
   if (process.env.RENDER === "true") app.set("trust proxy", 1);
   const server = createServer(app);
+  const upgraded = new Set<import("node:stream").Duplex>();
+  server.on("upgrade", (_request, socket) => {
+    upgraded.add(socket);
+    socket.once("close", () => upgraded.delete(socket));
+  });
+  handleShutdown(server, async () => {
+    for (const socket of upgraded) socket.destroy();
+    await closeHttp(server);
+  });
 
   app.get("/healthz", async (_req, res) => {
     const ok = await Promise.all(
@@ -93,12 +104,15 @@ export async function gateway() {
   function proxy(req: import("node:http").IncomingMessage, ip: string) {
     const path = req.url!,
       t = targets.get(domainFor(path))!;
-    const headers = {
+    const headers: import("node:http").OutgoingHttpHeaders = {
       ...req.headers,
       host: t.host,
       "x-cogni-service": key,
       "x-forwarded-for": ip,
     };
+    delete headers.forwarded;
+    delete headers["x-forwarded-host"];
+    delete headers["x-forwarded-proto"];
     return (t.protocol === "https:" ? https : http)(t, {
       path,
       headers,
@@ -148,30 +162,6 @@ export async function gateway() {
       })
       .end();
   });
-  app.use(
-    helmet({
-      contentSecurityPolicy: {
-        directives: {
-          "media-src": ["'self'", "https:"],
-          "connect-src": [
-            "'self'",
-            ...(process.env.API_URL
-              ? [
-                  process.env.API_URL,
-                  process.env.API_URL.replace(/^http/, "ws"),
-                ]
-              : []),
-          ],
-        },
-      },
-    }),
-  );
-  app.get(
-    /^\/classes\/?$/,
-    helmet.contentSecurityPolicy({
-      directives: { "script-src": ["'self'", "'wasm-unsafe-eval'"] },
-    }),
-  );
   if (process.env.WEB_DIST)
     app.use(
       (await import("../instructor-web/serve.ts")).documents(

@@ -1,3 +1,4 @@
+import { controlRadius } from "../../../packages/shared/design";
 import { useState } from "react";
 import { Pressable, View, ScrollView } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
@@ -42,7 +43,7 @@ export function ClockPicker({
                   justifyContent: "center",
                   alignItems: "center",
                   backgroundColor: parts[i] === pad(n) ? c.selected : c.paper,
-                  borderRadius: 16,
+                  borderRadius: controlRadius,
                 }}
               >
                 <Text style={s.label}>{pad(n)}</Text>
@@ -181,7 +182,7 @@ export function DatePicker({
                     minHeight: 44,
                     alignItems: "center",
                     justifyContent: "center",
-                    borderRadius: 24,
+                    borderRadius: controlRadius,
                     opacity: disabled ? 0.35 : 1,
                     backgroundColor:
                       active || pressed ? c.selected : "transparent",

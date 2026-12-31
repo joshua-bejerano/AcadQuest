@@ -1,9 +1,11 @@
+import { MemberName } from "./RoleBadge";
 import {Loader} from "./Loader";
 import { useContext, useEffect, useState } from "react";
 import {  View } from "react-native";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
-import { Pills, Action } from "./CommunityControls";
+import { StatusFilter } from "./Selection";
+import { Action } from "./CommunityControls";
 import { roleOf, type DirectoryUser } from "../../../packages/shared/community";
 import { ThemeMode } from "../palette";
 import { Text } from "../Type";
@@ -57,12 +59,11 @@ export function UserResult({
     >
       <Avatar name={person.name} photo={person.photo} size={54} />
       <View style={[s.fill, { gap: 4 }]}>
-        <Text style={s.label}>{person.name}</Text>
+        <MemberName name={person.name} role={roleOf(person)}/>
         <Text style={[s.note, { color: colors.muted }]}>
-          {roleOf(person)}
-          {person.institution ? " · " + person.institution : ""}
+          {person.institution}
           {person.shared
-            ? " · " +
+            ? (person.institution?" · ":"") +
               person.shared +
               (person.shared === 1 ? " shared class" : " shared classes")
             : ""}
@@ -88,12 +89,13 @@ export function Directory({
   onRole?: (role: string) => void;
 }) {
   const { directoryVersion } = useContext(SessionContext)!;
+
   const [localRole, filter] = useState("All");
   const role = initialRole ?? selectedRole ?? localRole;
   return (
     <View style={{ gap: 12 }}>
       {!initialRole && (
-        <Pills
+        <StatusFilter title="Role"
           items={["All", "Students", "Instructors", "Administrators"]}
           value={role}
           onChange={onRole ?? filter}

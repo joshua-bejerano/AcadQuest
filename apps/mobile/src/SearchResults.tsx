@@ -1,6 +1,8 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { Loader } from "./Loader";
 import { Action, Segmented } from "./CommunityControls";
-import { FormSheet, ReduceMotion } from "./Sheet";
+import { StatusFilter } from "./Selection";
+import { ReduceMotion } from "./Sheet";
 
 import { Category, Clay } from "./Category";
 import React, { useEffect, useMemo, useState } from "react";
@@ -13,11 +15,18 @@ import {
 } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 
-import { SearchField, SuggestionRow } from "./Search";
+import { MainHeader, ResultsField, SuggestionRow } from "./Search";
 import { BackButton } from "./Headers";
 import { useBack } from "./CommunityScreen";
-import { Directory } from "./Directory";
-import { workspaceResults } from "./workspaceResults";
+import { useStaff } from "../../../packages/shared/ratings";
+import { useSuggestions } from "../../../packages/shared/useSuggestions";
+import { useInbox } from "./Inbox";
+import { Directory, openConversation } from "./Directory";
+import {
+  workspaceResults,
+  pageMatches,
+  leaderboardRows,
+} from "./workspaceResults";
 import type { Room } from "../../../packages/shared/index";
 import {
   searchPageSize,
@@ -27,7 +36,7 @@ import { api, SessionContext } from "./session";
 import { Text } from "../Type";
 import { palette as c, s, pageFrame } from "../ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { contentInset, elevation } from "./design";
+import { contentInset } from "./design";
 
 function openResult(record: Destination, teacher: boolean, type?: string) {
   const base = { roomId: record.room, item: record.id, ...(type && { type }) };
@@ -61,21 +70,45 @@ function openResult(record: Destination, teacher: boolean, type?: string) {
   if (pathname) router.push({ pathname, params: base });
 }
 
+const noQuestions = () => [];
+
 export function SearchResultsScreen() {
   const focused = useIsFocused();
-  const { teacher, rooms, select, say, recentSearches, teachingRevision } =
-    React.useContext(SessionContext)!;
+  const {
+    admin,
+    bankSearch,
+    teacher,
+    rooms,
+    select,
+    say,
+    recentSearches,
+    teachingRevision,
+  } = React.useContext(SessionContext)!;
   const params = useLocalSearchParams<{
     q?: string;
     category?: string;
     page?: string;
+    roomId?: string;
   }>();
   const [text, change] = useState(typeof params.q === "string" ? params.q : "");
-  const [mode, switchMode] = useState("Learning");
-  const [role, filter] = useState("All");
-  const [category, choose] = useState(
-    params.category === "Classes" ? "Classes" : "All",
+  const [mode, switchMode] = useState(
+    params.category === "Users" ? "Users" : "Learning",
   );
+  const inbox = useInbox();
+  const bank =
+    teacher && params.category === "Questions" ? bankSearch.current : null;
+  const extra =
+    admin && params.category === "Instructors"
+      ? "Instructors"
+      : !teacher &&
+          (params.category === "Students" || params.category === "Grades")
+        ? params.category
+        : params.category === "Messages"
+          ? "Messages"
+          : bank
+            ? "Questions"
+            : undefined;
+  const [role, filter] = useState("All");
   const [snapshot, loaded] = useState<{ rooms: Room[]; revision: number }>();
   const revision = teachingRevision.current;
   const summary = snapshot?.revision === revision ? snapshot.rooms : undefined;
@@ -85,12 +118,30 @@ export function SearchResultsScreen() {
     searchPageSize * Math.max(1, Math.floor(Number(params.page) || 1)),
   );
   const safe = useSafeAreaInsets();
-  const back = useBack();
+  const back = useBack(teacher ? "/instructor" : "/");
   const people = mode === "Users";
   const query = text.trim();
   const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const index = useMemo(
+    () => workspaceResults(teacher ? (summary ?? []) : rooms, teacher),
+    [teacher, summary, rooms],
+  );
+  const categories = extra
+    ? ["All", extra, ...index.categories.slice(1)]
+    : index.categories;
+  const [category, choose] = useState(() =>
+    params.category && categories.includes(params.category)
+      ? params.category
+      : "All",
+  );
+  const scoped = !!extra && category === extra && !people;
+  const staff = useStaff(api, focused && scoped && category === "Instructors");
+  const questions = useSuggestions(
+    bank?.source ?? noQuestions,
+    focused && scoped && bank ? query : "",
+  );
   useEffect(() => {
-    if (!focused || !teacher || people || summary) return;
+    if (!focused || !teacher || people || scoped || summary) return;
     const controller = new AbortController();
     const { signal } = controller;
     fail("");
@@ -103,22 +154,72 @@ export function SearchResultsScreen() {
         if (!signal.aborted) fail(error.message || "Could not load classes.");
       });
     return () => controller.abort();
-  }, [focused, teacher, people, attempt, summary, revision]);
-  const index = useMemo(
-    () => workspaceResults(teacher ? (summary ?? []) : rooms, teacher),
-    [teacher, summary, rooms],
-  );
-  const results = useMemo(
-    () => (people ? [] : index.find(query, category)),
-    [index, people, query, category],
-  );
+  }, [focused, teacher, people, attempt, summary, revision, scoped]);
+  const source = !scoped
+    ? { error, loading: teacher && !summary, retry: () => retry((n) => n + 1) }
+    : category === "Messages"
+      ? { error: inbox.error, loading: !inbox.items, retry: inbox.refresh }
+      : category === "Instructors"
+        ? { error: staff.error, loading: !staff.data, retry: staff.reload }
+        : {
+            error: questions.failed ? questions.message : "",
+            loading: questions.loading,
+            retry: questions.retry,
+          };
+  const results = useMemo(() => {
+    if (people) return [];
+    if (!scoped)
+      return index.find(
+        query,
+        category,
+        category === params.category ? params.roomId : undefined,
+      );
+    if (bank) return questions.items;
+    if (category === "Grades")
+      return index.find(query, "Classes").map(({ title, detail, value }) => ({
+        title,
+        detail,
+        value: value.room,
+      }));
+    if (category === "Messages")
+      return pageMatches(
+        (inbox.items ?? []).map(({ peer, latest }) => ({
+          title: peer.name,
+          detail: latest.text,
+          value: peer.id,
+        })),
+        query,
+      );
+    if (category === "Instructors")
+      return pageMatches(
+        (staff.data?.teachers ?? []).map(({ id, name, email }) => ({
+          title: name,
+          detail: email,
+          value: id,
+        })),
+        query,
+      );
+    return pageMatches(leaderboardRows(rooms, params.roomId), query);
+  }, [
+    people,
+    scoped,
+    index,
+    query,
+    category,
+    params.category,
+    params.roomId,
+    bank,
+    questions.items,
+    inbox.items,
+    staff.data,
+    rooms,
+  ]);
   function reset() {
     extend(searchPageSize);
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
   const reduced = React.useContext(ReduceMotion);
-  const [expanded, expand] = useState(true),
-    [draft, setDraft] = useState<string>();
+  const [expanded, expand] = useState(true);
   function toggle(show: boolean) {
     if (!reduced)
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -141,43 +242,40 @@ export function SearchResultsScreen() {
     reset();
     toggle(true);
   }
-  const tiles = (sheet: boolean) => (
+  const tiles = () => (
     <View
       style={{
         flexDirection: "row",
-        flexWrap: sheet ? "wrap" : "nowrap",
+        flexWrap: "nowrap",
         gap: 10,
       }}
     >
-      {index.categories.map((name) => {
-        const selected = (sheet ? draft : category) === name;
+      {categories.map((name) => {
+        const selected = category === name;
         return (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ selected }}
             key={name}
             onPress={() => {
-              if (sheet) setDraft(name);
-              else {
-                choose(name);
-                reset();
-              }
+              choose(name);
+              reset();
             }}
-            style={{ width: sheet ? "30%" : 90, alignItems: "center", gap: 7 }}
+            style={{ width: 90, alignItems: "center", gap: 7 }}
           >
             <View
               style={{
                 width: "100%",
-                aspectRatio: sheet ? 1 : 1.6,
+                aspectRatio: 1.6,
                 alignItems: "center",
                 justifyContent: "center",
-                borderRadius: 16,
+                borderRadius: surfaceRadius,
                 backgroundColor: selected ? c.selected : c.paper,
                 borderWidth: selected ? 2 : 1,
                 borderColor: selected ? c.ink : c.line,
               }}
             >
-              <Category name={name} size={sheet ? 48 : 36} />
+              <Category name={name} size={36} />
             </View>
             <Text
               numberOfLines={2}
@@ -194,13 +292,33 @@ export function SearchResultsScreen() {
       })}
     </View>
   );
-  function open(item: Destination) {
+  function open(item: (typeof results)[number]["value"]) {
     Keyboard.dismiss();
     if (query)
       recentSearches.current = [
         query,
         ...recentSearches.current.filter((term) => term !== query),
       ].slice(0, 3);
+    if (typeof item === "string") {
+      if (category === "Messages") return openConversation(item);
+      if (category === "Grades") {
+        select(item);
+        return router.push({ pathname: "/grades", params: { roomId: item } });
+      }
+      if (category === "Instructors")
+        return router.push({
+          pathname: "/instructors",
+          params: { target: item },
+        });
+      return router.push({
+        pathname: "/students",
+        params: { roomId: params.roomId, item },
+      });
+    }
+    if (!("room" in item)) {
+      bank?.select(item);
+      return router.back();
+    }
     select(item.room);
     say("");
     const type =
@@ -223,25 +341,47 @@ export function SearchResultsScreen() {
         },
       ]}
     >
-      <View
-        style={[
-          pageFrame,
-          s.row,
-          { paddingHorizontal: contentInset, paddingVertical: 10 },
-        ]}
+      <MainHeader
+        detail={
+          <View style={s.row}>
+            <BackButton
+              action={() => {
+                Keyboard.dismiss();
+                back();
+              }}
+            />
+            <View style={s.fill}>
+              <Segmented
+                items={["Learning", "Users"]}
+                value={mode}
+                onChange={(value) => {
+                  switchMode(value);
+                  reset();
+                }}
+              />
+            </View>
+          </View>
+        }
       >
-        <BackButton action={back} />
-        <View style={s.fill}>
-          <Segmented
-            items={["Learning", "Users"]}
-            value={mode}
-            onChange={(value) => {
-              switchMode(value);
-              reset();
-            }}
-          />
-        </View>
-      </View>
+        <ResultsField
+          placeholder={
+            people
+              ? "Search users by name"
+              : category === "Questions"
+                ? "Search questions or topics"
+                : "Search " +
+                  (category === "All" ? "Cogni" : category.toLowerCase())
+          }
+          value={text}
+          change={(value) => {
+            change(value);
+            reset();
+          }}
+          submit={search}
+          expanded={expanded}
+          onExpand={toggle}
+        />
+      </MainHeader>
       <ScrollView
         ref={scroll}
         keyboardDismissMode="on-drag"
@@ -262,73 +402,28 @@ export function SearchResultsScreen() {
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {tiles(false)}
+            {tiles()}
           </ScrollView>
         )}
-        <View
-          style={[
-            elevation(c),
-            {
-              padding: 18,
-              borderRadius: 24,
-              backgroundColor: c.paper,
-              gap: 14,
-            },
-          ]}
-        >
-          <Pressable
-            onPress={() => toggle(!expanded)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            style={s.row}
-          >
-            <Text style={s.heading}>{people ? "Who?" : "What?"}</Text>
-            {!expanded && (
-              <Text style={s.fill} numberOfLines={1}>
-                {query || "Search"}
-              </Text>
-            )}
-          </Pressable>
-          {expanded && (
-            <SearchField
-              submit={search}
-              value={text}
-              change={(value) => {
-                change(value);
-                reset();
-              }}
-              placeholder={
-                people
-                  ? "Search users by name"
-                  : "Search " +
-                    (category === "All" ? "Cogni" : category.toLowerCase())
-              }
-              escape={back}
-            />
-          )}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            Keyboard.dismiss();
-            setDraft(people ? role : category);
-          }}
-          style={[
-            s.row,
-            elevation(c),
-            {
-              padding: 18,
-              borderRadius: 18,
-              backgroundColor: c.paper,
-              justifyContent: "space-between",
-            },
-          ]}
-        >
-          <Text style={s.note}>Filters</Text>
-          <Text style={s.label}>{people ? role : category}</Text>
-        </Pressable>
+        {(people || !expanded) && (
+          <StatusFilter
+            title={people ? "Role" : "Content type"}
+            items={
+              people
+                ? ["All", "Students", "Instructors", "Administrators"]
+                : categories
+            }
+            value={people ? role : category}
+            onChange={(value) => {
+              if (people) filter(value);
+              else choose(value);
+              search();
+            }}
+          />
+        )}
         {people ? (
           <Directory
+            contacts={params.category === "Users"}
             query={query}
             initialRole={role}
             close={(go) => {
@@ -338,12 +433,12 @@ export function SearchResultsScreen() {
           />
         ) : (
           <>
-            {error ? (
+            {source.error ? (
               <>
-                <Text style={s.note}>{error}</Text>
-                <Action label="Retry" onPress={() => retry((n) => n + 1)} />
+                <Text style={s.note}>{source.error}</Text>
+                <Action label="Retry" onPress={source.retry} />
               </>
-            ) : teacher && !summary ? (
+            ) : source.loading ? (
               <Loader color={c.accent} />
             ) : !query && category === "All" ? (
               <>
@@ -382,6 +477,10 @@ export function SearchResultsScreen() {
                     />
                   ))}
               </>
+            ) : scoped && bank && query.length < 2 ? (
+              <Text style={s.note}>
+                Type at least 2 characters to search questions.
+              </Text>
             ) : !results.length ? (
               <View style={{ alignItems: "center", gap: 10 }}>
                 <Clay name="folder" size={72} />
@@ -395,10 +494,20 @@ export function SearchResultsScreen() {
                 </Text>
                 {results.slice(0, limit).map(({ title, detail, value }) => (
                   <SuggestionRow
-                    key={[value.room, value.section, value.id].join("/")}
+                    key={
+                      typeof value === "string"
+                        ? value
+                        : "room" in value
+                          ? [value.room, value.section, value.id].join("/")
+                          : value.id
+                    }
                     title={title}
                     subtitle={detail}
-                    category={value.section}
+                    category={
+                      typeof value !== "string" && "room" in value
+                        ? value.section
+                        : category
+                    }
                     open={() => open(value)}
                   />
                 ))}
@@ -433,41 +542,6 @@ export function SearchResultsScreen() {
           onPress={expanded ? search : () => toggle(true)}
         />
       </View>
-      {draft !== undefined && (
-        <FormSheet
-          title="Filters"
-          close={() => setDraft(undefined)}
-          footer={
-            <View style={[s.row, { justifyContent: "space-between" }]}>
-              <Action
-                label="Clear all"
-                secondary
-                onPress={() => setDraft("All")}
-              />
-              <Action
-                label="Show results"
-                onPress={() => {
-                  if (people) filter(draft);
-                  else choose(draft);
-                  setDraft(undefined);
-                  search();
-                }}
-              />
-            </View>
-          }
-        >
-          <Text style={s.heading}>{people ? "Role" : "Content type"}</Text>
-          {people ? (
-            <Segmented
-              items={["All", "Students", "Instructors", "Administrators"]}
-              value={draft}
-              onChange={setDraft}
-            />
-          ) : (
-            tiles(true)
-          )}
-        </FormSheet>
-      )}
     </View>
   );
 }

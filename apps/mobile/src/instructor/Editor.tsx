@@ -1,3 +1,4 @@
+import {ShortAnswer} from "./ShortAnswer";
 import {completeQuestion,questionMode} from "../../../../packages/shared/identification";
 import {
   formats,
@@ -386,7 +387,7 @@ export function Editor({
                 set={(prompt) => update({ prompt })}
               />
               <Options items={["Multiple choice","Identification"]} value={q.kind?"Identification":"Multiple choice"} set={value=>{if((value==="Identification")!==!!q.kind)update(questionMode(value==="Identification"))}}/>
-              {q.kind?<><Input label="Accepted answers · one per line" multi value={q.accepted?.join("\n")} set={v=>update({accepted:v.split("\n")})} issue={completeQuestion(q)?"":"Complete the prompt and enter 1–20 distinct answers, up to 500 characters each."}/><Text style={s.note}>Case and extra spaces are ignored.</Text></>:<>
+              {q.kind?<ShortAnswer q={q} patch={update}/>:<>
               {q.choices.map((v, i) => (
                 <Input
                   key={i}
@@ -497,7 +498,7 @@ export function Editor({
             <Text key={i} style={s.body}>
               {i + 1}. {x.prompt}
               {"\n"}
-              {x.choices.join(" · ")}
+              {x.kind?(x.points??1)+" pt · "+(x.caseSensitive?"Match case":"Ignore case"):x.choices.join(" · ")}
               {"\n"}Answer · {x.accepted?.join(" / ") || x.choices[x.key] || "Select a correct answer"}
             </Text>
           ))}

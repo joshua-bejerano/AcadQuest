@@ -11,6 +11,10 @@ export function documents(root = resolve(import.meta.dirname, "dist")) {
   const web = express();
   const entry = builtEntry(root);
   web.disable("x-powered-by");
+  web.get("/theme-init.js", (_req, res) =>
+    res.set("Cache-Control", "no-cache").sendFile(resolve(root, "theme-init.js")),
+  );
+  web.get("/notifications-sw.js",(_req,res)=>res.set("Cache-Control","no-cache").sendFile(resolve(root,"notifications-sw.js")));
   web.use("/brand", express.static(resolve(root, "brand")));
   web.get("/manifest.webmanifest", (_req, res) =>
     res.sendFile(resolve(root, "manifest.webmanifest")),

@@ -1,3 +1,4 @@
+import {totalPoints} from "../../packages/shared/identification.ts";
 import type { Router } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
@@ -133,7 +134,8 @@ export function summarize(
         }
       }
       const rows = attempts.get(q.id) || [];
-      if (!q.questions.length) continue;
+      const possible=totalPoints(q.questions);
+      if (!possible) continue;
       if (
         rows.length ||
         (q.end >= from && (q.start || 0) < to && (q.start || 0) <= now)
@@ -147,7 +149,7 @@ export function summarize(
       let score = 0,
         time = 0;
       for (const a of rows) {
-        const ratio = a.score! / q.questions.length;
+        const ratio = a.score! / possible;
         score += ratio;
         time = Math.max(time, a.submitted!);
         result.distribution[
@@ -335,7 +337,7 @@ export async function analytics(api: Router) {
                   start: "$$q.start",
                   end: "$$q.end",
                   final: "$$q.final",
-                  questions: { length: { $size: "$$q.questions" } },
+                  questions: { $map:{input:"$$q.questions",as:"question",in:{points:{$ifNull:["$$question.points",1]}}} },
                 },
               },
             },

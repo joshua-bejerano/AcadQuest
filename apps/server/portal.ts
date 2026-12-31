@@ -1,4 +1,5 @@
-import { classChanges, publication } from "./push.ts";
+import {gradingFields} from "./questionFields.ts";
+import { classChanges, stampPublications, publication } from "./push.ts";
 import { detailsSchema } from "./community.ts";
 import { multipart, payload, saveMaterial } from "./material.ts";
 import type { Router } from "express";
@@ -37,7 +38,7 @@ const draftSchema = z.object({
   questions: z
     .array(
       z.object({
-        kind:z.literal("identification").optional(),accepted:z.array(z.string().max(500)).max(20).optional(),
+        ...gradingFields,kind:z.literal("identification").optional(),accepted:z.array(z.string().max(500)).max(20).optional(),
         prompt: text,
         choices: z.array(text).max(10),
         // A draft may have no selected choice. Publishing still requires a valid index.
@@ -273,6 +274,7 @@ export async function portal(api: Router, changed: (id: string) => void) {
         if (material.file||d.kind==="lesson") Object.assign(created, material);
         if (prior) await drafts().deleteOne({ _id: prior._id }, { session });
       }
+      stampPublications(before, r);
       await rooms().updateOne(
         { _id: row._id },
         { $set: { data: r }, $inc: { rev: 1 } },

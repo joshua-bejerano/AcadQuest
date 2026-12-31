@@ -1,10 +1,11 @@
+import { ClassFeed } from "../components/ClassPosts";
 import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Room } from "../../../../packages/shared";
 import {
   displayTime,
+  lessonDate,
   statusOf,
-  windowLabel,
 } from "../../../../packages/shared/access";
 import {
   studentTasks,
@@ -22,7 +23,6 @@ export type Actions = {
   busy: boolean;
   run: (work: () => Promise<unknown>, message?: string) => Promise<void>;
 };
-export const alertsUrl = "/student/dashboard?view=alerts";
 export const joinUrl = "/classes?view=join";
 export function destination(section: string, room: string, id: string) {
   if (section === "Classes") return href("Classroom", room);
@@ -154,35 +154,9 @@ export function Classroom({
             <progress value={done} max={room.lessons.length} />
           </label>
         )}
-        <a className="chip" href={"/users/"+room.owner}>Meet your instructor</a><a className="primary" href={href("Lessons",room.id)}>View lessons</a>
+        <a className="chip" href={"/users/"+room.owner}>Meet your instructor</a>
       </div></div>
-      <div className="studyGrid">
-        {(
-          [
-            "Lessons",
-            "Assessments",
-            "Activities",
-            "Students",
-            "Grades",
-            "Rewards",
-          ] as const
-        ).map((name) => (
-          <a
-            className="studyTile"
-            key={name}
-            href={
-              name === "Students"
-                ? href("Classroom", room.id) + "?view=leaderboard"
-                : href(name, room.id) +
-                  (name === "Assessments" ? "&view=tests" : "")
-            }
-          >
-            <Clay name={name} />
-            {name === "Students" ? "Merit leaderboard" : name}
-            <ChevronRight size={18} />
-          </a>
-        ))}
-      </div>
+      <ClassFeed key={room.id} room={room} link={(section,id)=>destination(section,room.id,id)}/>
     </>
   );
 }
@@ -259,32 +233,6 @@ export function Tasks({
     </>
   );
 }
-type Lesson = { room: Room; lesson: Room["lessons"][number] };
-function LessonRows({
-  rows,
-  now,
-  empty = "No lessons here yet.",
-}: {
-  rows: Lesson[];
-  now: number;
-  empty?: string;
-}) {
-  return rows.length ? (
-    rows.map(({ room, lesson: l }) => (
-      <Row
-        key={room.id + l.id}
-        title={l.title}
-        detail={[room.name, l.term, l.body?.slice(0, 140)]
-          .filter(Boolean)
-          .join(" · ")}
-        value={l.done.length ? "Completed" : windowLabel(l, now)}
-        url={destination("Lessons", room.id, l.id)}
-      />
-    ))
-  ) : (
-    <p>{empty}</p>
-  );
-}
 export function Lessons({ rooms, now }: { rooms: Room[]; now: number }) {
   const [filter, set] = useState("All");
   const rows = rooms.flatMap((room) =>
@@ -301,7 +249,7 @@ export function Lessons({ rooms, now }: { rooms: Room[]; now: number }) {
         current={filter}
         set={set}
       />
-      {rows.length?<div className="listings">{rows.map(({room,lesson:l})=><Tile key={l.id} name={l.title} kind="Lessons" detail={[room.name,l.term].filter(Boolean).join(" · ")} badge={l.done.length?"Completed":windowLabel(l,now)} url={destination("Lessons",room.id,l.id)}/>)}</div>:<p>No matching lessons.</p>}
+      {rows.length?<div className="listings">{rows.map(({room,lesson:l})=><Tile key={l.id} name={l.title} kind="Lessons" detail={[lessonDate(l,now),room.name,l.term].filter(Boolean).join(" · ")} badge={l.done.length?"Completed":statusOf(l,now)} url={destination("Lessons",room.id,l.id)}/>)}</div>:<p>No matching lessons.</p>}
     </>
   );
 }
@@ -316,31 +264,19 @@ export function overview(active: Room[], now: number) {
       .filter((l) => !l.done.length && statusOf(l, now) === "Available")
       .map((lesson) => ({ lesson, room })),
   );
-  const vouchers = active.flatMap((room) =>
-    room.claims
-      .filter((x) => x.status === "approved")
-      .map((claim) => ({ room, claim })),
-  );
-  return {
-    pending,
-    lessons,
-    vouchers,
-    count: pending.length + lessons.length + vouchers.length,
-  };
+  return { pending, lessons };
 }
 export function Home({
   rooms,
   now,
-  alerts,
   summary,
 }: {
   rooms: Room[];
   now: number;
-  alerts: boolean;
   summary: ReturnType<typeof overview>;
 }) {
-  const { pending, lessons, vouchers } = summary;const mobile=useViewport("mobile");
-  if (!alerts && !rooms.some((room) => room.members[0]?.active))
+  const { pending, lessons } = summary;const mobile=useViewport("mobile");
+  if (!rooms.some((room) => room.members[0]?.active))
     return (
       <section className="studyCard">
         <Clay name="school"/><h2>
@@ -361,59 +297,18 @@ export function Home({
         </div>
       </section>
     );
-  if(!alerts){
  const active=rooms.filter(r=>r.members[0]?.active)
  const rewards=active.flatMap(r=>r.rewards.map(x=>({r,x})))
  return <div className="discovery">
  {mobile&&lessons.length>0&&<a className="resume" href={destination("Lessons",lessons[0].room.id,lessons[0].lesson.id)}>
- <div><small>Continue learning</small><strong>{lessons[0].lesson.title}</strong><small>{lessons[0].room.name}</small><progress aria-label="Lesson progress" max={lessons[0].room.lessons.length} value={lessons[0].room.lessons.filter(l=>l.done.length).length}/></div>
+ <div><small>Continue learning</small><strong>{lessons[0].lesson.title}</strong><small>{lessonDate(lessons[0].lesson,now)} · {lessons[0].room.name}</small><progress aria-label="Lesson progress" max={lessons[0].room.lessons.length} value={lessons[0].room.lessons.filter(l=>l.done.length).length}/></div>
  <Media name={lessons[0].lesson.title} kind="Lessons"/></a>}
  <Collection title={mobile?"Your classes":"My classes"} url="/classes">{active.map(r=><Tile key={r.id} name={r.name} kind="Classes" badge={mobile?r.lessons.filter(l=>l.done.length).length+" of "+quantity(r.lessons.length,"lesson"):undefined} progress={mobile&&r.lessons.length?Math.round(100*r.lessons.filter(l=>l.done.length).length/r.lessons.length):undefined} detail={[r.instructor,r.section,mobile?r.semester:quantity(r.lessons.length,"lesson")].filter(Boolean).join(" · ")} url={href("Classroom",r.id)}/>)}</Collection>
  <Collection title="Explore" pills>{["Classes","Lessons","Assessments","Activities","Grades","Rewards"].map(name=><a href={href(name)} key={name}><Clay name={name}/>{name==="Assessments"?"All tasks":name}</a>)}<a href={joinUrl}><Clay name="students"/>Join a class</a></Collection>
- {!!lessons.length&&<Collection title={mobile?"Recent lessons":"Continue learning"} url="/lessons">{lessons.map(({room,lesson})=><Tile key={lesson.id} name={lesson.title} kind="Lessons" detail={[room.name,lesson.term].filter(Boolean).join(" · ")} url={destination("Lessons",room.id,lesson.id)}/>)}</Collection>}
+ {!!lessons.length&&<Collection title={mobile?"Recent lessons":"Continue learning"} url="/lessons">{lessons.map(({room,lesson})=><Tile key={lesson.id} name={lesson.title} kind="Lessons" detail={[lessonDate(lesson,now),room.name,lesson.term].filter(Boolean).join(" · ")} url={destination("Lessons",room.id,lesson.id)}/>)}</Collection>}
  {!!pending.length&&<Collection title="Pending tasks" url="/assessments">{pending.map(x=><Tile key={x.id} kind={x.kind==="Quiz"?"Assessments":"Activities"} name={x.title} badge={x.state} detail={[x.room.name,x.due&&displayTime(x.due)].filter(Boolean).join(" · ")} url={destination(x.kind==="Quiz"?"Assessments":"Activities",x.room.id,x.id)}/>)}</Collection>}
  {!!rewards.length&&<Collection title="Available rewards" url="/rewards">{rewards.map(({r,x})=><Tile key={x.id} kind="Rewards" name={x.title} product={x.file} detail={x.cost+" merit points · "+r.name} url={destination("Rewards",r.id,x.id)}/>)}</Collection>}
  </div>
- }
- return <>
-      <div className="studyColumns">
-        <section className="studyCard">
-          <div className="spread">
-            <h2>Pending tasks</h2>
-            <a href="/assessments">All tasks</a>
-          </div>
-          <TaskRows tasks={pending} />
-        </section>
-        <section className="studyCard">
-          <div className="spread">
-            <h2>Lessons to complete</h2>
-            <a href="/lessons">All lessons</a>
-          </div>
-          <LessonRows
-            empty="You have no unfinished lessons available."
-            rows={lessons}
-            now={now}
-          />
-        </section>
-      </div>
-        <section className="studyCard">
-          <h2>Approved rewards</h2>
-          {vouchers.length ? (
-            vouchers.map(({ room, claim }) => (
-              <Row
-                key={claim.id}
-                title={claim.title}
-                detail={room.name}
-                url={
-                  href("Rewards", room.id) + "&view=Vouchers&claim=" + claim.id
-                }
-              />
-            ))
-          ) : (
-            <p>No approved rewards yet.</p>
-          )}
-        </section>
-</>
 }
 export function Grades({ rooms }: { rooms: Room[] }) {
   return (
@@ -438,7 +333,7 @@ export function Grades({ rooms }: { rooms: Room[] }) {
                   room.quizzes.find((q) => q.id === a.quiz)?.title ||
                   "Assessment"
                 }
-                value={a.score + " / " + a.order.length}
+                value={a.score + " / " + (a.possible??a.order.length)}
                 url={destination("Assessments", room.id, a.quiz)}
               />
             ))}

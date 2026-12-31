@@ -44,11 +44,12 @@ export function client(
   let instructorSetup = false;
   function validateSession(value: Session) {
     if (
-      !value?.id ||
-      !value.token ||
+      typeof value?.id !== "string" || !value.id ||
+      typeof value.token !== "string" || !value.token ||
       typeof value.teacher !== "boolean" ||
+      (value.admin !== undefined && typeof value.admin !== "boolean") ||
       (value.admin && !value.teacher) ||
-      (storage && !value.refresh)
+      (storage && (typeof value.refresh !== "string" || !value.refresh))
     )
       throw Error(
         "Invalid account response. Check the API version and sign in again.",
@@ -68,6 +69,8 @@ export function client(
     const requested = session;
     const response = await send(url + "/api/v1/" + path, {
       signal,
+      redirect: "error",
+      cache: "no-store",
       method: data ? "POST" : "GET",
       ...(path === "navigation" ? { keepalive: true } : {}),
       credentials: storage ? "omit" : "include",
@@ -101,7 +104,7 @@ export function client(
     if (
       response.ok &&
       (path === "assessments/import/template" ||
-        path.startsWith("banks/template/") ||
+        path.startsWith("banks/template/") || (path.startsWith("banks/")&&path.endsWith("/export")) ||
         (path.startsWith("attendance/") && path.includes("/export.")))
     )
       return new Uint8Array(await response.arrayBuffer());

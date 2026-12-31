@@ -12,6 +12,8 @@ export const blues = {
 export const colors = {
   canvas: "#FFFFFF",
   paper: "#FFFFFF",
+  outgoing: "#393939",
+  onOutgoing: "#FFFFFF",
   surface: "#F7F7F7",
   field: "#F2F2F2",
   group: "#F7F7F7",
@@ -42,29 +44,31 @@ export const colors = {
 };
 export type Appearance = "system" | "light" | "dark";
 export const darkColors: Record<keyof typeof colors, string> = {
-  canvas: "#121212",
-  paper: "#1B1B1B",
-  surface: "#242424",
-  field: "#2D2D2D",
-  group: "#1B1B1B",
+  canvas: "#101010",
+  paper: "#1C1C1C",
+  outgoing: "#424242",
+  onOutgoing: "#FFFFFF",
+  surface: "#252525",
+  field: "#252525",
+  group: "#1C1C1C",
   accent: blues.sky,
   primary: blues.sky,
-  onPrimary: "#1B1B1B",
+  onPrimary: "#1C1C1C",
   pressed: blues.ice,
-  selected: blues.deep,
+  selected: "#333333",
   backdrop: "rgba(0, 0, 0, 0.6)",
   pdfInk: "#FF8A6B",
   pdfSurface: "#3B2420",
   wordInk: "#8DB7FF",
   wordSurface: "#1C2A3F",
-  ink: "#F7F7F7",
-  muted: "#B0B0B0",
+  ink: "#F5F5F5",
+  muted: "#B3B3B3",
   tertiary: "#A3A3A3",
   placeholder: "#A3A3A3",
   disabled: "#737373",
-  border: "#444444",
+  border: "#515151",
   strong: "#696969",
-  line: "#393939",
+  line: "#333333",
   success: "#8DE290",
   positive: "#9BE79B",
   error: "#FF8A6B",
@@ -80,7 +84,11 @@ export function themeColors(
     ? darkColors
     : colors;
 }
+// Expanded search, controls and content surfaces share one curve.
+export const surfaceRadius = 24;
+export const controlRadius = 999;
 export const sizes = {
+  cardInset: 20,
   gap: 16,
   gutter: 20,
   nativePageWidth: 680,
@@ -90,11 +98,15 @@ export const sizes = {
   tabIcon: 28,
   navMenuIcon: 27,
   navGap: 4,
-  cardRadius: 16,
-  controlRadius: 12,
-  rowGap: 12,
+  cardRadius: surfaceRadius,
+  controlRadius,
+  rowGap: 14,
   touch: 48,
-  radius: 14,
+  fieldHeight: 56,
+  actionHeight: 50,
+  sheetRadius: surfaceRadius,
+  controlIcon: 22,
+  radius: surfaceRadius,
   control: 44,
   buttonIcon: 18,
   buttonGap: 8,
@@ -106,6 +118,15 @@ export const sizes = {
   title: 28,
   caption: 13,
 };
+export const motionTiming = {
+  pressMs: 100,
+  feedbackMs: 150,
+  panelMs: 210,
+  enterMs: 300,
+  pulseMs: 740,
+  floatMs: 860,
+  loaderMs: 1050,
+} as const;
 export const spacing = [4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80] as const;
 export const shadow = "0 2px 8px rgba(0,0,0,0.08)";
 export const floatingShadow = "0 4px 20px rgba(0,0,0,0.10)";

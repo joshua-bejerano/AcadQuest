@@ -13,7 +13,10 @@ await once(socket, "listening");
 const port = socket.address().port;
 socket.close();
 await once(socket, "close");
-const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+const dbPassword = randomUUID();
+const mongo = await MongoMemoryReplSet.create({ replSet: {
+  count: 1, auth: { enable: true, customRootName: "test", customRootPwd: dbPassword },
+} });
 const origin = "https://cogni-learning.online";
 const proc = spawn(process.execPath, ["apps/server/dist/apps/server/main.js"], {
   env: {
@@ -24,7 +27,7 @@ const proc = spawn(process.execPath, ["apps/server/dist/apps/server/main.js"], {
     API_URL: origin,
     WEB_ORIGIN: origin,
     PORT: String(port),
-    MONGO_URI: mongo.getUri(),
+    MONGO_URI: mongo.getUri().replace("mongodb://", "mongodb://test:" + dbPassword + "@") + "&authSource=admin",
     JWT_SECRET: randomUUID(),
     ANDROID_SHA256_FINGERPRINTS: Array(32).fill("AA").join(":"),
     IOS_TEAM_ID: "AB12345678",
@@ -45,6 +48,7 @@ try {
   }
   for (const path of [
     "/healthz",
+    "/classes",
     "/student/dashboard",
     "/classes/example",
     "/lessons/example/edit",
@@ -58,6 +62,12 @@ try {
   ]) {
     const r = await fetch(url + path);
     assert.equal(r.status, 200, path);
+    if (path === "/classes") {
+      const policy = r.headers.get("content-security-policy");
+      assert.match(policy, /wasm-unsafe-eval/);
+      assert.match(policy, /frame-ancestors 'none'/);
+      assert.match(policy, /connect-src [^;]*wss:/);
+    }
     if (path.startsWith("/.well-known/"))
       assert.match(await r.text(), /com\.acadquest\.student/);
     if (r.headers.get("content-type")?.includes("text/html")) {
@@ -74,7 +84,8 @@ try {
   if (proc.exitCode === null) {
     const exited = once(proc, "exit");
     proc.kill();
-    await exited;
+    const [code] = await exited;
+    assert.equal(code, 0, "Production service should drain on SIGTERM");
   }
   await mongo.stop();
 }

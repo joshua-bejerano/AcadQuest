@@ -1,3 +1,4 @@
+import {totalPoints} from "../../../../../packages/shared/identification.ts";
 import { DataTable } from "../../components/DataTable";
 import React from "react";
 import type { Room } from "../../../../../packages/shared";
@@ -39,7 +40,7 @@ export function GradesPage({
             <td key={q.id}>
               {r.attempts.find((a) => a.quiz === q.id && a.student === m.id)
                 ?.score ?? "—"}{" "}
-              / {q.questions.length}
+              / {totalPoints(q.questions)}
             </td>
           ))}
           {tasks.map((t) => (

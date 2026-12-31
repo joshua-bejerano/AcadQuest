@@ -11,6 +11,8 @@ import * as secure from "expo-secure-store";
 import { usePushRegistration } from "./notifications";
 import * as Notifications from "expo-notifications";
 import { client } from "../../../packages/shared/client";
+import type { Source } from "../../../packages/shared/search";
+import type { StoredQuestion } from "../../../packages/shared/banks";
 import type { Room } from "../../../packages/shared/index";
 import type { Appearance } from "../../../packages/shared/design";
 import {backendOrigin,publicOrigin} from "../../../packages/shared/deployment";
@@ -35,10 +37,16 @@ const refreshKey =
 export const api = client(serverUrl, {
   get: () => secure.getItemAsync(refreshKey),
   set: (s) =>
-    s ? secure.setItemAsync(refreshKey, s) : secure.deleteItemAsync(refreshKey),
+    s ? secure.setItemAsync(refreshKey, s, {
+      keychainAccessible: secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    }) : secure.deleteItemAsync(refreshKey),
 });
 function useSession() {
-  const systemColor = useColorScheme();
+  const scheme = useColorScheme();
+  // During an activity/controller handoff there may be no current scheme.
+  const lastScheme = React.useRef(scheme);
+  if (scheme === "dark" || scheme === "light") lastScheme.current = scheme;
+  const systemColor = scheme==="light"||scheme==="dark"?scheme:lastScheme.current;
   const [appearanceReady, markReady] = useState(false);
   const [photo, setPhoto] = useState<string>();
   const [admin, setAdmin] = useState(false);
@@ -138,6 +146,8 @@ function useSession() {
     (value: number) => value + 1,
     0,
   );
+  // Bank selection belongs to the mounted editor. Keep questions out of route URLs.
+  const bankSearch = React.useRef<{source: Source<StoredQuestion>; select: (item: StoredQuestion) => void} | null>(null);
   const recentSearches = React.useRef<string[]>([]);
   const teachingRevision = React.useRef(0);
   async function run(
@@ -260,6 +270,7 @@ function useSession() {
     void Notifications.dismissAllNotificationsAsync().catch(() => {});
     void Notifications.setBadgeCountAsync(0).catch(() => {});
     recentSearches.current = [];
+    bankSearch.current = null;
     setRooms([]);
     setUser("");
     setPhoto(undefined);
@@ -281,6 +292,7 @@ function useSession() {
     directoryVersion,
     refreshDirectory,
     recentSearches,
+    bankSearch,
     teachingRevision,
     teacher,
     admin,

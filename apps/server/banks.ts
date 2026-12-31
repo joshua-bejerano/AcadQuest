@@ -1,10 +1,11 @@
+import { gradingFields } from "./questionFields.ts";
 import mongoose from "mongoose";
 import type { Router } from "express";
 import { randomUUID, randomInt, createHash } from "node:crypto";
 import multer from "multer";
 import { z } from "zod";
 import { check, Invalid } from "./domain.ts";
-import { bankTemplate, parseBank } from "./questionFormats.ts";
+import { moodleExport, bankTemplate, parseBank } from "./questionFormats.ts";
 import {
   formats,
   kinds,
@@ -19,7 +20,14 @@ const uuid = z.uuid(),
 const content = z.object({
   prompt: z.string().trim().min(1).max(5000),
   type: z.enum(kinds),
-  choices: z.array(z.string().trim().min(1).max(5000)).min(2).max(10),
+  ...gradingFields,
+  kind: z.literal("identification").optional(),
+  accepted: z
+    .array(z.string().trim().min(1).max(500))
+    .min(1)
+    .max(20)
+    .optional(),
+  choices: z.array(z.string().trim().min(1).max(5000)).max(10),
   key: z.number().int(),
   tie: z.boolean().default(false),
   topic: z.string().trim().max(100).default(""),
@@ -32,9 +40,14 @@ function asItem(owner: string, bank: string, input: unknown): Item {
   const parsed = content.safeParse(input);
   check(
     parsed.success,
-    "Enter a question, 2–10 choices and a topic up to 100 characters.",
+    "Check the prompt, answers, points and feedback. Topics can contain up to 100 characters.",
   );
   const q = parsed.data;
+  if (q.type === "SHORTANSWER") {
+    q.kind = "identification";
+    q.key = -1;
+    q.choices = [];
+  } else check(!q.accepted && !q.fractions);
   const issue = questionIssue(q, q.type);
   check(!issue, issue);
   return {
@@ -112,6 +125,20 @@ export async function banks(api: Router) {
       .type("application/octet-stream")
       .send(await bankTemplate(format));
   });
+  api.get("/banks/:id/export", async (req, res) => {
+    const owner = res.locals.user.id,
+      bank = uuid.parse(req.params.id);
+    check(await collections.findOne({ id: bank, owner }), "Bank unavailable.");
+    const questions = await items
+      .find({ bank, owner })
+      .sort({ topic: 1, prompt: 1 })
+      .toArray();
+    check(questions.length, "Add questions before exporting.");
+    res
+      .attachment("Cogni-Questions.xml")
+      .type("application/xml")
+      .send(moodleExport(questions));
+  });
   api.get("/banks/questions", async (req, res) => {
     const owner = res.locals.user.id;
     const params = z
@@ -147,16 +174,17 @@ export async function banks(api: Router) {
   api.post("/banks/select", async (req, res) => {
     const owner = res.locals.user.id;
     const count = z.number().int().min(0).max(100);
-    const { banks, ids, MCQ, TRUE_FALSE, prior } = z
+    const { banks, ids, MCQ, TRUE_FALSE, SHORTANSWER, prior } = z
       .object({
         banks: z.array(uuid).min(1).max(100),
         ids: z.array(uuid).max(100),
         MCQ: count,
         TRUE_FALSE: count,
+        SHORTANSWER: count.default(0),
         prior: z.array(z.string().max(5000)).max(100).default([]),
       })
       .parse(req.body);
-    const total = ids.length + MCQ + TRUE_FALSE;
+    const total = ids.length + MCQ + TRUE_FALSE + SHORTANSWER;
     check(
       total > 0 && prior.length + total <= 100,
       "Choose at least one question and keep the assessment within 100 questions.",
@@ -184,7 +212,12 @@ export async function banks(api: Router) {
       seen.add(q.fingerprint);
     }
     for (const type of kinds) {
-      const needed = type === "MCQ" ? MCQ : TRUE_FALSE;
+      const needed =
+        type === "MCQ"
+          ? MCQ
+          : type === "SHORTANSWER"
+            ? SHORTANSWER
+            : TRUE_FALSE;
       if (!needed) continue;
       // Stream the pool and retain only fingerprints and the requested sample.
       const picks: Item[] = [],
@@ -202,19 +235,44 @@ export async function banks(api: Router) {
         "Only " +
           n +
           " unique " +
-          (type === "MCQ" ? "multiple-choice" : "true/false") +
+          (type === "MCQ"
+            ? "multiple-choice"
+            : type === "SHORTANSWER"
+              ? "identification"
+              : "true/false") +
           " questions remain.",
       );
       chosen.push(...picks);
       picks.forEach((item) => seen.add(item.fingerprint));
     }
     res.json(
-      chosen.map(({ prompt, choices, key, tie }) => ({
-        prompt,
-        choices,
-        key,
-        tie,
-      })),
+      chosen.map(
+        ({
+          prompt,
+          choices,
+          key,
+          tie,
+          kind,
+          points,
+          feedback,
+          caseSensitive,
+          accepted,
+          answerFeedback,
+          fractions,
+        }) => ({
+          kind,
+          points,
+          feedback,
+          caseSensitive,
+          accepted,
+          answerFeedback,
+          fractions,
+          prompt,
+          choices,
+          key,
+          tie,
+        }),
+      ),
     );
   });
   api.post(

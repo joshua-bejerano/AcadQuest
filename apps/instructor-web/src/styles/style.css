@@ -131,7 +131,7 @@
   min-height: var(--size-control);
   padding: 10px 14px;
   border: var(--edge);
-  border-radius: 999px;
+  border-radius: var(--size-controlRadius);
   background: transparent;
   color: var(--ink);
   transition:
@@ -166,7 +166,7 @@
   width: 100%;
   height: clamp(480px, 75dvh, 1200px);
   border: var(--rule);
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
   background: var(--surface);
 }
 .lessonReader.expanded {
@@ -231,7 +231,7 @@ body:has(.lessonReader.expanded) {
   height: 40px;
   display: grid;
   place-items: center;
-  border-radius: 11px;
+  border-radius: var(--size-controlRadius);
 }
 .lessonFileIcon.pdf {
   color: var(--pdf-ink);
@@ -289,7 +289,7 @@ body:has(.lessonReader.expanded) {
   display: grid;
   place-items: center;
   padding: 20px;
-  border-radius: 20px;
+  border-radius: var(--size-cardRadius);
   background: white;
 }
 .classroomQr svg {
@@ -589,7 +589,7 @@ nav button.navItem[aria-expanded="true"] .art {
   background: var(--paper);
   color: var(--ink);
   border: var(--edge);
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
   box-shadow: var(--card-shadow);
   overflow: auto;
   overscroll-behavior: contain;
@@ -602,7 +602,7 @@ nav button.navItem[aria-expanded="true"] .art {
   padding: 6px 12px;
   text-decoration: none;
   color: var(--ink);
-  border-radius: 10px;
+  border-radius: var(--size-controlRadius);
   font-size: var(--size-detail);
 }
 .navMenu .art { width: var(--size-navMenuIcon); height: var(--size-navMenuIcon); }
@@ -718,7 +718,7 @@ nav .navItem:is([aria-current],[data-active]) {
   .navMenu a { min-height: 50px; }
 }
 .profile {
-  border-radius: 30px;
+  border-radius: var(--size-cardRadius);
   padding: 5px 13px 5px 6px;
   flex: none;
 }
@@ -770,7 +770,7 @@ header select {
 }
 .search {
   width: min(34vw, 460px);
-  border-radius: 40px;
+  border-radius: var(--size-controlRadius);
   box-shadow: var(--card-shadow);
   background: var(--paper);
   border: var(--edge);
@@ -784,7 +784,7 @@ header select {
 }
 .searchField { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .searchField input { flex: 1; }
-.searchClearButton { min-width: 48px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 18px; background: transparent; color: var(--muted); font: inherit; font-size: var(--size-caption); font-weight: 700; cursor: pointer; }
+.searchClearButton { min-width: 48px; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--size-cardRadius); background: transparent; color: var(--muted); font: inherit; font-size: var(--size-caption); font-weight: 700; cursor: pointer; }
 .searchClearButton:hover, .searchClearButton:focus-visible { background: var(--selected); color: var(--primary); }
 .searchClearButton:active { opacity: .72; }
 .search input {
@@ -823,7 +823,7 @@ header select {
   width: max(100%, 320px);
   max-width: calc(100vw - 24px);
   z-index: 40;
-  border-radius: calc(var(--size-cardRadius) + 4px);
+  border-radius: var(--size-cardRadius);
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
   box-shadow: 0 18px 48px color-mix(in srgb, var(--ink) 14%, transparent), var(--floating-shadow);
   background: var(--paper);
@@ -847,16 +847,15 @@ header select {
   overflow-wrap: anywhere;
 }
 .searchSuggestions [role="status"] { color: var(--muted); margin: 4px; }
-.searchMessage { display: flex; align-items: center; gap: 9px; width: calc(100% - 8px); padding: var(--space-3); border: 0; border-radius: 12px; background: transparent; text-align: left; }
-.searchMessage span { margin-left: auto; color: var(--primary); font-weight: 700; }
-.searchMessage i { width: 14px; height: 14px; flex: none; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: loadingSpin 800ms linear infinite; }
+.searchMessage { display: flex; align-items: center; gap: 9px; width: calc(100% - 8px); padding: var(--space-3); border: 0; border-radius: var(--size-cardRadius); background: transparent; text-align: left; }
+.searchMessage span:not(.cogniPulse) { margin-left: auto; color: var(--primary); font-weight: 700; }
 .suggestion {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   cursor: pointer;
-  border-radius: calc(var(--size-cardRadius) - 4px);
+  border-radius: var(--size-cardRadius);
   transition: background-color 120ms ease, transform 120ms ease;
 }
 .suggestion + .suggestion { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
@@ -864,11 +863,11 @@ header select {
 .suggestionCopy { display: grid; gap: 3px; min-width: 0; }
 .suggestionCategory { color: var(--primary); font-size: 10px; font-weight: 700; letter-spacing: .055em; text-transform: uppercase; }
 .suggestion small { color: var(--muted); }
-.suggestionIcon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: var(--search-accent, var(--primary)); background: color-mix(in srgb, var(--search-accent, var(--primary)) 14%, var(--paper)); }
+.suggestionIcon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: var(--size-cardRadius); color: var(--search-accent, var(--primary)); background: color-mix(in srgb, var(--search-accent, var(--primary)) 14%, var(--paper)); }
 .searchSectionLabel, .searchEmptyHint, .searchResultCount { margin: 8px 10px; color: var(--muted); font-size: var(--size-caption); }
 .searchSectionLabel { margin-bottom: 2px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .searchShortcutList { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px 10px; }
-.searchShortcut { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--search-accent) 25%, var(--border)); border-radius: 999px; background: color-mix(in srgb, var(--search-accent) 8%, var(--paper)); color: var(--ink); font: inherit; font-size: var(--size-detail); font-weight: 600; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease; }
+.searchShortcut { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--search-accent) 25%, var(--border)); border-radius: var(--size-controlRadius); background: color-mix(in srgb, var(--search-accent) 8%, var(--paper)); color: var(--ink); font: inherit; font-size: var(--size-detail); font-weight: 600; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease; }
 .searchShortcut svg { color: var(--search-accent); }
 .searchShortcut:is(:hover,:focus-visible) { border-color: var(--search-accent); background: color-mix(in srgb, var(--search-accent) 15%, var(--paper)); color: var(--search-accent); }
 .searchShortcut:active { transform: scale(.98); }
@@ -891,10 +890,10 @@ html[data-theme="dark"] [data-tone="gold"] { --search-accent: #e6c777; }
 .searchResultGroupItems { display: grid; gap: 3px; }
 .searchSuggestions .suggestion { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; }
 .searchSuggestions .suggestion:is(:hover,:focus-visible,[aria-selected="true"]) { background: var(--selected); }
-.searchClearButton { min-width: 48px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 18px; background: transparent; color: var(--muted); font: inherit; font-size: var(--size-caption); font-weight: 700; cursor: pointer; }
+.searchClearButton { min-width: 48px; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--size-cardRadius); background: transparent; color: var(--muted); font: inherit; font-size: var(--size-caption); font-weight: 700; cursor: pointer; }
 .searchClearButton:hover, .searchClearButton:focus-visible { background: var(--selected); color: var(--primary); }
 .searchClearButton:active { opacity: .72; }
-.searchShowAll { min-height: 44px; display: flex; align-items: center; justify-content: space-between; margin: 5px; padding: 0 var(--space-3); border-radius: 12px; color: var(--primary); text-decoration: none; font-weight: 700; }
+.searchShowAll { min-height: 44px; display: flex; align-items: center; justify-content: space-between; margin: 5px; padding: 0 var(--space-3); border-radius: var(--size-cardRadius); color: var(--primary); text-decoration: none; font-weight: 700; }
 .searchShowAll:hover { background: var(--selected); }
 .searchResultsPage { width: min(100%, 860px); margin: 0 auto; display: grid; align-content: start; gap: var(--space-5); }
 .searchBack { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 7px 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
@@ -902,8 +901,8 @@ html[data-theme="dark"] [data-tone="gold"] { --search-accent: #e6c777; }
 .searchResultsHeading h1 { margin: 3px 0 0; }
 .searchResultsHeading .eyebrow { margin: 0; color: var(--primary); font-size: var(--size-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .searchTerm { margin: 6px 0 0; color: var(--muted); }
-.searchCount { padding: 8px 12px; border-radius: 999px; background: var(--selected); color: var(--primary); font-size: var(--size-detail); font-weight: 700; white-space: nowrap; }
-.searchResultsForm { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 8px 6px 16px; border: var(--edge); border-radius: 18px; background: var(--paper); box-shadow: var(--card-shadow); }
+.searchCount { padding: 8px 12px; border-radius: var(--size-controlRadius); background: var(--selected); color: var(--primary); font-size: var(--size-detail); font-weight: 700; white-space: nowrap; }
+.searchResultsForm { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 8px 6px 16px; border: var(--edge); border-radius: var(--size-controlRadius); background: var(--paper); box-shadow: var(--card-shadow); }
 .searchResultsForm > svg { flex: none; color: var(--muted); }
 .searchResultsForm input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; }
 .searchResultsForm button { min-height: 44px; }
@@ -914,16 +913,16 @@ html[data-theme="dark"] [data-tone="gold"] { --search-accent: #e6c777; }
 .searchResultGroup { display: grid; gap: 10px; }
 .searchResultsPage .searchResultGroupTitle { margin: 0; padding: 4px 2px 8px; border-bottom: 1px solid color-mix(in srgb, var(--search-accent) 30%, var(--border)); color: var(--search-accent, var(--primary)); font-size: var(--size-body); letter-spacing: 0; }
 .searchResultGroupItems { display: grid; gap: 7px; }
-.searchResultCard { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 3px 14px; min-height: 82px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--search-accent, var(--primary)) 16%, var(--border)); border-radius: 18px; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease; }
+.searchResultCard { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 3px 14px; min-height: 82px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--search-accent, var(--primary)) 16%, var(--border)); border-radius: var(--size-cardRadius); background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease; }
 .searchResultCard:hover, .searchResultCard:focus-visible { background: color-mix(in srgb, var(--search-accent, var(--primary)) 6%, var(--paper)); border-color: var(--search-accent, var(--primary)); }
 .searchMatch { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--primary) 16%, var(--paper)); color: var(--ink); }
 .searchResultCard:active { transform: scale(.995); }
-.searchResultGlyph { grid-column: 1; grid-row: 1 / span 3; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--search-accent, var(--primary)) 14%, var(--paper)); color: var(--search-accent, var(--primary)); }
+.searchResultGlyph { grid-column: 1; grid-row: 1 / span 3; width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--size-cardRadius); background: color-mix(in srgb, var(--search-accent, var(--primary)) 14%, var(--paper)); color: var(--search-accent, var(--primary)); }
 .searchResultCard strong, .searchResultCard small { grid-column: 2; overflow-wrap: anywhere; }
 .searchResultCard small { color: var(--muted); }
 .searchResultCard > svg { grid-column: 3; grid-row: 1 / span 3; }
 .searchPagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 10px 0; }
-.searchPagination button { min-width: 42px; min-height: 42px; display: inline-grid; place-items: center; border: var(--edge); border-radius: 12px; background: var(--paper); color: var(--ink); }
+.searchPagination button { min-width: 42px; min-height: 42px; display: inline-grid; place-items: center; border: var(--edge); border-radius: var(--size-cardRadius); background: var(--paper); color: var(--ink); }
 .searchPagination button[aria-current="page"] { background: var(--primary); border-color: var(--primary); color: var(--onPrimary); }
 .searchPagination button:disabled { opacity: .45; cursor: not-allowed; }
 .pageNumberSlot { display: inline-flex; align-items: center; gap: 5px; }
@@ -1130,7 +1129,7 @@ main > .spread > div > small {
   gap: 12px;
   padding: 24px;
   border: var(--edge);
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
   background: var(--paper);
 }
 .featureCard .art {
@@ -1147,7 +1146,7 @@ main > .spread > div > small {
   gap: 32px;
   padding: 32px;
   border: var(--edge);
-  border-radius: 20px;
+  border-radius: var(--size-cardRadius);
   background: var(--paper);
 }
 .mobilePromo {
@@ -1207,7 +1206,7 @@ main > .spread > div > small {
   max-width: 520px;
   margin: auto;
   border: var(--edge);
-  border-radius: 20px;
+  border-radius: var(--size-cardRadius);
   padding: 0 32px 28px;
   box-shadow: var(--card-shadow);
   background: var(--paper);
@@ -1231,7 +1230,7 @@ main.verification {
 .verificationBody p { color: var(--muted); margin: 0; }
 .verificationBody a.primary { text-decoration: none; }
 .verification .verificationBody form { margin-top: 0; gap: 12px; }
-.verificationBody label { border-radius: 12px; min-width: 0; }
+.verificationBody label { border-radius: var(--size-cardRadius); min-width: 0; }
 .verificationBody input { min-width: 0; }
 .verification article { min-width: 0; }
 .entry h1 {
@@ -1253,7 +1252,7 @@ main.verification {
   margin-bottom: 12px;
 }
 .authField label {
-  border-radius: 12px;
+  border-radius: var(--size-cardRadius);
 }
 .authField label:has([aria-invalid="true"]) {
   border-color: var(--danger);
@@ -1330,7 +1329,7 @@ main.verification {
 .rewardPhoto {
   position: relative;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
   aspect-ratio: 1.18;
   background: var(--surface);
   margin-bottom: 8px;
@@ -1362,7 +1361,7 @@ main.verification {
   flex: none;
   width: 68px;
   height: 48px;
-  border-radius: var(--size-controlRadius);
+  border-radius: var(--size-cardRadius);
 }
 .table .classLink {
   gap: var(--space-3);
@@ -1384,7 +1383,7 @@ main.verification {
 }
 .detailHero > .subjectCover {
   height: clamp(240px, 29vw, 440px);
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
 }
 .inviteBox {
   display: grid;
@@ -1408,46 +1407,7 @@ main.verification {
 .classroomMeta strong {
   font-size: 18px;
 }
-.classroomNav {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
-  padding-block: 12px;
-  border-block: var(--rule);
-}
-.classroomNavItem {
-  min-height: 64px;
-  flex-direction: column;
-  align-items: flex-start;
-  border: var(--edge);
-  border-radius: var(--size-controlRadius);
-  padding: 10px 12px;
-  transition:
-    color 0.17s,
-    background 0.17s;
-}
-.classroomNavItem:hover {
-  background: transparent;
-  color: var(--primary);
-}
-.classroomNavItem small {
-  font-size: var(--size-caption);
-}
-.classroomMetrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 20px;
-}
-.classroomMetric {
-  display: grid;
-  gap: 4px;
-  padding-block: 12px;
-  border-bottom: var(--rule);
-}
-.classroomMetric strong {
-  font-size: 24px;
-}
-.classroomQuickActions .line, .classroomMetrics + .line {
+.classroomQuickActions .line {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1501,7 +1461,7 @@ button.line:hover {
 .summary .cover {
   width: 68px;
   height: 56px;
-  border-radius: var(--size-controlRadius);
+  border-radius: var(--size-cardRadius);
   object-fit: cover;
 }
 .line small {
@@ -1559,7 +1519,7 @@ button.line:hover {
 .segments button {
   font-size: var(--size-detail);
   white-space: nowrap;
-  border-radius: 32px;
+  border-radius: var(--size-controlRadius);
   padding: 8px 18px;
   min-height: var(--size-control);
 }
@@ -1727,7 +1687,7 @@ details p {
 fieldset {
   border: var(--edge);
   padding: var(--space-6);
-  border-radius: 14px;
+  border-radius: var(--size-cardRadius);
   display: grid;
   gap: var(--space-4);
   min-width: 0;
@@ -1761,7 +1721,7 @@ dialog {
   --dialog-pad: clamp(16px, 3vw, 24px);
   scroll-padding-block: 88px var(--dialog-pad);
   padding: 0 var(--dialog-pad) var(--dialog-pad);
-  border-radius: 24px;
+  border-radius: var(--size-cardRadius);
   box-shadow: var(--floating-shadow);
   overflow: auto;
   overscroll-behavior: contain;
@@ -1819,7 +1779,7 @@ dialog:has(.confirmContent) {
   align-items: flex-start;
   padding: 14px;
   border: var(--rule);
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
   background: var(--surface);
 }
 .confirmNote > svg {
@@ -1891,7 +1851,7 @@ dialog:has(.importPanel) {
   align-items: center;
   border: var(--edge);
   padding-left: 16px;
-  border-radius: 32px;
+  border-radius: var(--size-controlRadius);
   color: var(--muted);
   font-size: var(--size-caption);
   max-width: 100%;
@@ -1905,7 +1865,7 @@ dialog:has(.importPanel) {
   font-size: var(--size-detail);
 }
 .filterStrip button {
-  border-radius: 32px;
+  border-radius: var(--size-controlRadius);
 }
 dialog .filters {
   display: grid;
@@ -1939,7 +1899,7 @@ dialog .filters {
 .agenda {
   background: var(--surface);
   padding: 20px;
-  border-radius: 14px;
+  border-radius: var(--size-cardRadius);
   gap: 20px;
 }
 .agenda img {
@@ -1950,7 +1910,7 @@ dialog .filters {
   min-width: 0;
   padding: 20px;
   border: var(--edge);
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
   background: var(--paper);
   display: grid;
   align-content: start;
@@ -1974,7 +1934,7 @@ dialog .filters {
 .stacked {
   display: flex;
   overflow: hidden;
-  border-radius: var(--size-controlRadius);
+  border-radius: var(--size-cardRadius);
   background: var(--line);
 }
 .recharts-wrapper {
@@ -2058,26 +2018,6 @@ dialog .filters {
   font-size: var(--size-detail);
   font-weight: 500;
 }
-.loadingSignal {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--primary) 8%, var(--canvas));
-}
-.loadingSignal span {
-  width: 20px;
-  height: 20px;
-  border: 2px solid color-mix(in srgb, var(--primary) 22%, transparent);
-  border-top-color: var(--primary);
-  border-radius: 50%;
-  animation: loadingSpin 900ms linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .loadingSignal span { animation-duration: 2.4s; }
-}
-@keyframes loadingSpin { to { transform: rotate(360deg); } }
 @keyframes loadingSweep { to { transform: translateX(100%); } }
 @keyframes loaderArrive { from { opacity: 0; transform: translateY(6px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .illustration {
@@ -2088,7 +2028,7 @@ dialog .filters {
 .skeleton {
   width: min(100%, 560px);
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--size-controlRadius);
   background: var(--surface);
 }
 @keyframes enter {
@@ -2521,7 +2461,7 @@ main:has(.editor) > .pageHeading {
     padding: calc(68px + clamp(186px, 56vw, 280px)) 16px 20px;
   }
   .authViewport .entry article {
-    border-radius: 20px;
+    border-radius: var(--size-cardRadius);
     padding: 0 20px 22px;
   }
   .authViewport .authLabel {
@@ -2634,7 +2574,7 @@ main:has(.editor) > .pageHeading {
 }
 .profileFields input, .profileFields select {
   border: 1px solid var(--strong);
-  border-radius: 12px;
+  border-radius: var(--size-cardRadius);
   min-width: 0;
   min-height: 50px;
   width: 100%;

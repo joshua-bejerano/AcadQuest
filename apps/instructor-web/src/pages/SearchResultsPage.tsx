@@ -1,3 +1,5 @@
+import { RoleBadge } from "../components/RoleBadge";
+import { Skeleton } from "../layouts/Loading";
 import {useState,useEffect,useMemo} from "react";
 import {ChevronLeft,ChevronRight} from "lucide-react";
 import type {Room} from "../../../../packages/shared";
@@ -32,10 +34,10 @@ export function SearchResultsPage({rooms,student=false}:{rooms:Room[];student?:b
  <div className="spread"><Segments options={["Academic content","Users"]} current={users?"Users":"Academic content"} set={value=>location.assign(searchURL({...filters,scope:value==="Users"?"users":"content"}))}/>
  </div>
  <h1>{users?"People":"Academic content"}{filters.q&&" matching “"+filters.q+"”"}</h1>
- {error?<p role="alert">{error}</p>:count===undefined?<div className="skeleton" role="status" aria-label="Searching"/>:<>
+ {error?<p role="alert">{error}</p>:count===undefined?<Skeleton label="Searching" />:<>
  <small aria-live="polite">{count} {count===1?"result":"results"}{users?" on this page":""} · Page {page}</small>
  {!count&&<div className="empty"><Clay name="folder"/><h2>No results found</h2><a href={users?"/search?scope=users":"/search"}>Clear search</a></div>}
- <div className="listings">{results?.results.map(x=><Tile key={resultLink(x.value,student)} name={x.title} detail={x.detail} kind={x.value.section} product={x.value.section==="Rewards"?rooms.find(r=>r.id===x.value.room)?.rewards.find(r=>r.id===x.value.id)?.file:undefined} url={resultLink(x.value,student)}/>)}{people?.items.map(p=><button key={p.id} className="personCard" onClick={()=>view(p.id)}><Avatar {...p}/><strong>{p.name}</strong><small>{roleOf(p)} · {p.shared} shared classes</small></button>)}</div>
+ <div className="listings">{results?.results.map(x=><Tile key={resultLink(x.value,student)} name={x.title} detail={x.detail} kind={x.value.section} product={x.value.section==="Rewards"?rooms.find(r=>r.id===x.value.room)?.rewards.find(r=>r.id===x.value.id)?.file:undefined} url={resultLink(x.value,student)}/>)}{people?.items.map(p=><button key={p.id} className="personCard" onClick={()=>view(p.id)}><Avatar {...p}/><strong>{p.name} <RoleBadge role={roleOf(p)}/></strong><small>{p.shared} shared classes</small></button>)}</div>
  {(page>1||more)&&<nav className="pages" aria-label="Search pages">{page>1&&<a className="chip" aria-label="Previous page" href={searchURL(filters,page-1)}><ChevronLeft/></a>}{page}{more&&<a className="chip" aria-label="Next page" href={searchURL(filters,page+1)}><ChevronRight/></a>}</nav>}</>}
  {preview&&<Dialog title="Profile" close={()=>view("")}><Profile path={"users/"+preview} preview/></Dialog>}
  </>

@@ -1,26 +1,27 @@
 import { cogni } from "./cogni";
-import { colors, darkColors, sizes } from "../../../packages/shared/design";
+import { colors, darkColors, sizes, motionTiming } from "../../../packages/shared/design";
 export const cameraBackground = "#111111";
 export const layout = {
   ...sizes,
-  gap: 12,
+  gap: sizes.rowGap,
   sectionGap: 28,
-  inset: 20,
-  field: 56,
-  button: 50,
+  inset: sizes.gutter,
+  field: sizes.fieldHeight,
+  button: sizes.actionHeight,
   bar: 62,
   category: 44,
   thumbnail: 72,
 };
 export const radius = {
-  media: 20,
-  feature: 24,
-  field: 12,
-  sheet: 30,
-  pill: 999,
+  media: sizes.cardRadius,
+  feature: sizes.cardRadius,
+  field: sizes.controlRadius,
+  sheet: sizes.sheetRadius,
+  pill: sizes.controlRadius,
+  circle: sizes.controlRadius,
 };
 export const ratio = { tile: 1.05, wide: 1.65, hero: 1.14 };
-export const symbols = { control: 22, nav: 24, small: 18, stroke: 1.65 };
+export const symbols = { control: sizes.controlIcon, nav: sizes.icon, small: sizes.buttonIcon, stroke: 1.65 };
 export const elevation = (theme: { shadow: string }) => ({
   shadowOffset: { width: 0, height: 4 },
   shadowRadius: 12,
@@ -59,14 +60,6 @@ const actions = {
   destructive: "#B42318",
   dangerPressed: "#8E1B12",
 };
-const neutral = {
-  canvas: "#101010",
-  card: "#1C1C1C",
-  raised: "#252525",
-  border: "#333333",
-  text: "#F5F5F5",
-  secondary: "#A1A1A1",
-};
 export const themes = {
   light: {
     ...colors,
@@ -101,29 +94,16 @@ export const themes = {
     ...darkColors,
     ...actions,
     shadow: "#000000",
-    raised: neutral.raised,
+    raised: darkColors.surface,
     mode: "dark" as const,
-    canvas: neutral.canvas,
-    paper: neutral.card,
-    surface: neutral.raised,
-    group: neutral.card,
-    field: neutral.raised,
-    ink: neutral.text,
     accent: cogni.light,
-    selected: neutral.border,
-    muted: neutral.secondary,
-    tertiary: neutral.secondary,
-    placeholder: neutral.secondary,
     strong: "#888888",
-    border: neutral.border,
-    line: neutral.border,
-    disabled: neutral.secondary,
-    disabledFill: neutral.raised,
-    wordSurface: neutral.raised,
-    pdfSurface: neutral.raised,
+    disabled: darkColors.muted,
+    disabledFill: darkColors.surface,
+    wordSurface: darkColors.surface,
+    pdfSurface: darkColors.surface,
     danger: "#FFA69A",
     error: "#FFA69A",
-    backdrop: "rgba(0,0,0,.64)",
     orb: "#FFFFFF0D",
     orbit: "#FFFFFF35",
     brand: cogni.light,
@@ -152,18 +132,18 @@ export const glass = {
     rim: "#FFFFFF35",
     tint: undefined,
     activeTint: undefined,
-    frost: "#1C1C1C6B",
-    fallback: "#1C1C1CEC",
+    frost: darkColors.paper + "6B",
+    fallback: darkColors.paper + "EC",
     indicator: "#FFFFFF25",
     selection: "#00000022",
   },
 };
 export const motion = {
-  floatMs: 2400,
-  advanceMs: 4600,
-  parallax: 34,
-  drift: 8,
-  spring: { stiffness: 162, damping: 21, mass: 0.86 },
+  ...motionTiming,
+  pressedOpacity: 0.76,
+  pressedScale: 0.985,
+  paradeMs: 3900,
+  spring: { stiffness: 162, damping: 23, mass: 0.86, overshootClamping: true },
 };
 
 export const pastels = {
@@ -182,22 +162,22 @@ export const communityColors = {
     surface: "#F7F7F7",
     secondary: "#EBEBEB",
     divider: "#DDDDDD",
-    outgoing: "#393939",
+    outgoing: colors.outgoing,
     incoming: "#F7F7F7",
   },
   dark: {
-    inputBorder: "#505050",
-    muted: neutral.secondary,
-    surface: neutral.card,
-    secondary: neutral.raised,
-    divider: neutral.border,
-    outgoing: "#424242",
-    incoming: neutral.raised,
+    inputBorder: darkColors.border,
+    muted: darkColors.muted,
+    surface: darkColors.paper,
+    secondary: darkColors.surface,
+    divider: darkColors.line,
+    outgoing: darkColors.outgoing,
+    incoming: darkColors.surface,
   },
 };
 
 export const outlined = (mode: "light" | "dark") => ({
-  borderRadius: 16,
+  borderRadius: sizes.controlRadius,
   minHeight: 58,
   paddingHorizontal: 18,
   borderWidth: 1,

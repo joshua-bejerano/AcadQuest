@@ -1,3 +1,4 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import {Loader} from "./Loader";
 import { DetailAction, DetailCover } from "./Details";
 import { Sheet, usePrompt } from "./Sheet";
@@ -215,7 +216,7 @@ export function LessonDocument({
                     <View
                       style={{
                         padding: 11,
-                        borderRadius: 12,
+                        borderRadius: surfaceRadius,
                         backgroundColor: word ? c.wordSurface : c.pdfSurface,
                       }}
                     >

@@ -1,4 +1,5 @@
-import {answerReview,completeQuestion} from "../../packages/shared/identification.ts";
+import {gradingFields} from "./questionFields.ts";
+import {answerReview,completeQuestion,totalPoints} from "../../packages/shared/identification.ts";
 import {
   statusOf,
   type WindowDates,
@@ -74,10 +75,12 @@ function shuffle(n: number) {
   return a;
 }
 function grade(a: Attempt, q: Quiz, now: number) {
+  a.possible = totalPoints(q.questions);
   a.score = a.tie = 0;
   q.questions.forEach((p, i) => {
-    if (answerReview(p,a,i).correct) {
-      a.score!++;
+    const review=answerReview(p,a,i);
+    a.score=Number(((a.score??0)+review.earned).toFixed(6));
+    if (review.correct) {
       if (p.tie) a.tie!++;
     }
   });
@@ -365,11 +368,11 @@ export function act(
         const questions = z
           .array(
             z.union([z.object({
-              prompt:str,kind:z.literal("identification"),accepted:z.array(z.string().trim().min(1).max(500)).min(1).max(20),
+              ...gradingFields,prompt:str,kind:z.literal("identification"),accepted:z.array(z.string().trim().min(1).max(500)).min(1).max(20),
               choices:z.array(z.string()).max(0).default([]),key:z.literal(-1).default(-1),tie:z.boolean().default(false)
             }).refine(completeQuestion,"Enter distinct accepted answers."),z
               .object({
-                kind:z.undefined().optional(),
+                ...gradingFields,kind:z.undefined().optional(),
                 prompt: str,
                 choices: z.array(str).min(2).max(10),
                 key: z.number().int().nonnegative(),
@@ -451,7 +454,7 @@ export function act(
           .filter(
             (x) =>
               x.quiz === target &&
-              x.score! * 100 >= q.pass * q.questions.length,
+              x.score! * 100 >= q.pass * totalPoints(q.questions),
           )
           .sort(compare);
         check(

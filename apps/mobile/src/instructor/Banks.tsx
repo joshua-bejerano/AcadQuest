@@ -1,18 +1,19 @@
+import { ShortAnswer } from "./ShortAnswer";
 import { useDockInset } from "../GlassDock";
 import { useNavigationGuard } from "../../navigation";
 import { useIsFocused } from "expo-router";
-import { BankSearch } from "../Search";
+import { MainHeader, SearchPill, BankSearch } from "../Search";
 
 import { FormSheet, Sheet, usePrompt } from "../Sheet";
 import React, { useState } from "react";
 import { BackHandler, ScrollView, View, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCircle2, Circle } from "lucide-react-native";
-import { PageHeader, StickyHeader } from "../Headers";
+import { PageHeader } from "../Headers";
 import { Text } from "../../Type";
 import { Art, s, palette as c, Skeleton } from "../../ui";
 import { Button, Input, Card, Options } from "../controls";
-import { api } from "../session";
+import { api, SessionContext } from "../session";
 import { chooseFile, shareTemplate } from "../upload";
 import { useBanks } from "../../../../packages/shared/useBanks";
 import {
@@ -96,6 +97,7 @@ export function Workspace({
       : undefined,
   );
   const { banks, pick, active, selected, bank, busy, preview } = b;
+  const [searching, showSearch] = useState(false);
   const [screen, open] = useState(""),
     [name, rename] = useState(""),
     [file, attach] = useState(""),
@@ -176,6 +178,7 @@ export function Workspace({
       ],
     );
   }
+  const countField = {flexBasis: 128, flexGrow: 1};
   const row = [s.row, { flexWrap: "wrap" as const }];
   const option = (label: string, checked: boolean, press: () => void) => (
     <Pressable
@@ -210,8 +213,8 @@ export function Workspace({
   const importer = (
     <Card title="Import up to 100 questions">
       <Text style={s.note}>
-        Aiken (.txt), Moodle XML or Excel (.xlsx) · 5 MB maximum. Download a
-        template to get started.
+        Aiken (.txt), Moodle XML (including short answers) or Excel (.xlsx) · 5
+        MB maximum. Download a template to get started.
       </Text>
       <View style={row}>
         {formats.map((ext) => (
@@ -236,7 +239,8 @@ export function Workspace({
         <>
           <Text style={s.label}>
             {preview.valid} of {preview.total} valid · {preview.mcq} multiple
-            choice · {preview.tf} true or false
+            choice · {preview.tf} true or false · {preview.identification ?? 0}{" "}
+            identification
           </Text>
           {preview.errors.map((e) => (
             <Text key={e} style={{ color: c.danger }}>
@@ -250,7 +254,10 @@ export function Workspace({
               </Text>
               <Text style={s.note}>{r.question.choices.join(" / ")}</Text>
               <Text>
-                Answer · {r.question.choices[r.question.key] || "Missing"}
+                Answer ·{" "}
+                {r.question.accepted?.join(" / ") ||
+                  r.question.choices[r.question.key] ||
+                  "Missing"}
               </Text>
               {r.errors.map((e) => (
                 <Text key={e} style={{ color: c.danger }}>
@@ -278,17 +285,21 @@ export function Workspace({
       )}
     </>
   );
-  const search = bank && (
-    <BankSearch
-      placeholder="Search questions or topics"
-      source={b.suggestions}
-      select={(item) => {
-        expand(item.id);
-        b.focusQuestion(item);
-        scroll.current?.scrollTo({ y: 0 });
-      }}
-    />
-  );
+  const { bankSearch } = React.useContext(SessionContext)!;
+  const placeholder = "Search questions or topics";
+  const selectQuestion = (item: StoredQuestion) => {
+    expand(item.id);
+    b.focusQuestion(item);
+    scroll.current?.scrollTo({ y: 0 });
+  };
+  React.useLayoutEffect(() => {
+    if (!inline || !bank) return;
+    const source = { source: b.suggestions, select: selectQuestion };
+    bankSearch.current = source;
+    return () => {
+      if (bankSearch.current === source) bankSearch.current = null;
+    };
+  }, [inline, bank, b.suggestions, bankSearch]);
   const list = (
     <>
       {bank && (
@@ -375,8 +386,8 @@ export function Workspace({
                   Excludes existing and manually selected questions. Limit of
                   100 per assessment.
                 </Text>
-                <View style={s.row}>
-                  <View style={s.fill}>
+                <View style={[row, { alignItems: "flex-end" }]}>
+                  <View style={countField}>
                     <Input
                       numeric
                       label="Multiple choice"
@@ -384,12 +395,20 @@ export function Workspace({
                       set={b.setMcq}
                     />
                   </View>
-                  <View style={s.fill}>
+                  <View style={countField}>
                     <Input
                       numeric
                       label="True or false"
                       value={b.tf}
                       set={b.setTf}
+                    />
+                  </View>
+                  <View style={countField}>
+                    <Input
+                      numeric
+                      label="Identification"
+                      value={b.short}
+                      set={b.setShort}
                     />
                   </View>
                 </View>
@@ -404,6 +423,17 @@ export function Workspace({
                 <Button
                   label="Import questions"
                   onPress={() => start("Import questions")}
+                />
+                <Button
+                  label="Export XML"
+                  onPress={() =>
+                    b.run(() =>
+                      shareTemplate(
+                        "banks/" + bank.id + "/export",
+                        "Cogni-Questions.xml",
+                      ),
+                    )
+                  }
                 />
               </View>
             )}
@@ -463,6 +493,9 @@ export function Workspace({
                       .filter(Boolean)
                       .join(" · ")}
                   </Text>
+                  {expanded === x.id && x.kind && (
+                    <Text>{x.accepted?.join(" / ")}</Text>
+                  )}
                   {expanded === x.id &&
                     x.choices.map((v, i) => (
                       <Text key={i}>
@@ -575,10 +608,7 @@ export function Workspace({
             reset={() => start("")}
             back={back}
           />
-          <StickyHeader>
-            <PageHeader title="Question Banks" back={back} />
-            {search}
-          </StickyHeader>
+          <MainHeader detail={<PageHeader title="Question Banks" back={back}/>} search={bank ? {category:"Questions", placeholder} : false}/>
           <ScrollView
             ref={screen ? undefined : scroll}
             pointerEvents={busy ? "none" : "auto"}
@@ -597,7 +627,12 @@ export function Workspace({
           busy={busy}
           close={close}
           scrollRef={scroll}
-          dirty={!!selected.length || !!Number(b.mcq) || !!Number(b.tf)}
+          dirty={
+            !!selected.length ||
+            !!Number(b.mcq) ||
+            !!Number(b.tf) ||
+            !!Number(b.short)
+          }
           footer={
             pick &&
             !!bank && (
@@ -610,7 +645,9 @@ export function Workspace({
             )
           }
         >
-          {search}
+          {bank && <SearchPill label={placeholder} open={() => showSearch(true)} />}
+          {bank && searching && <BankSearch dismiss={() => showSearch(false)}
+            placeholder={placeholder} source={b.suggestions} select={selectQuestion} />}
           {list}
         </FormSheet>
       )}
@@ -647,7 +684,10 @@ export function Workspace({
                 value={kindLabel[q.type]}
                 set={(v) =>
                   edit(
-                    changeType(q, v === kindLabel.MCQ ? "MCQ" : "TRUE_FALSE"),
+                    changeType(
+                      q,
+                      kinds.find((k) => kindLabel[k] === v)!,
+                    ),
                   )
                 }
               />
@@ -688,20 +728,28 @@ export function Workspace({
                   onPress={() => patch({ choices: [...q.choices, ""] })}
                 />
               )}
-              <Text style={s.note}>Correct answer</Text>
-              <Options
-                items={
-                  q.type === "MCQ"
-                    ? q.choices.map((_, i) => String(i + 1))
-                    : q.choices
-                }
-                value={q.type === "MCQ" ? String(q.key + 1) : q.choices[q.key]}
-                set={(x) =>
-                  patch({
-                    key: q.type === "MCQ" ? +x - 1 : q.choices.indexOf(x),
-                  })
-                }
-              />
+              {q.kind ? (
+                <ShortAnswer q={q} patch={patch} />
+              ) : (
+                <>
+                  <Text style={s.note}>Correct answer</Text>
+                  <Options
+                    items={
+                      q.type === "MCQ"
+                        ? q.choices.map((_, i) => String(i + 1))
+                        : q.choices
+                    }
+                    value={
+                      q.type === "MCQ" ? String(q.key + 1) : q.choices[q.key]
+                    }
+                    set={(x) =>
+                      patch({
+                        key: q.type === "MCQ" ? +x - 1 : q.choices.indexOf(x),
+                      })
+                    }
+                  />
+                </>
+              )}
               {option("Tie-breaker", q.tie, () => patch({ tie: !q.tie }))}
             </Card>
           )}

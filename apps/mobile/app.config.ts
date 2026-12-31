@@ -1,4 +1,5 @@
 import "tsx/cjs";
+import {themes} from "./src/design";
 import {checkDeployment} from "../../packages/shared/deployment";
 import { existsSync } from "node:fs";
 import type { ConfigContext } from "expo/config";
@@ -32,6 +33,8 @@ export default function appConfig({ config }: ConfigContext) {
     },
     android: {
       ...config.android,
+      allowBackup: false,
+      backgroundColor: themes.light.canvas,
       ...(host && {
         intentFilters: [
           {
@@ -63,6 +66,8 @@ export default function appConfig({ config }: ConfigContext) {
     },
     plugins: [
       ...(config.plugins ?? []),
+      ["./withNightCanvas.cjs",{color:themes.dark.canvas}],
+      ["expo-audio",{microphonePermission:false,recordAudioAndroid:false,enableBackgroundPlayback:false}],
       [
         "expo-build-properties",
         { android: { extraMavenRepos: ["https://jitpack.io"] } },
@@ -85,10 +90,10 @@ export default function appConfig({ config }: ConfigContext) {
         {
           image: "./assets/splash-icon.png",
           imageWidth: 148,
-          backgroundColor: "#F7F8FC",
+          backgroundColor: themes.light.canvas,
           dark: {
             image: "./assets/splash-icon-dark.png",
-            backgroundColor: "#0B1F44",
+            backgroundColor: themes.dark.canvas,
           },
         },
       ],

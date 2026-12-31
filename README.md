@@ -61,7 +61,7 @@ See the [web architecture and verification report](BUILD_AND_DEPLOY.md) for the 
 
 Run `npm run ui:cogni` for current captures in the operating system temporary directory.
 
-The sign-in demonstration uses local sample data in `packages/shared/Showcase.tsx`. Web and native render the same 24-second timeline using CSS keyframes and React Native Animated. The phone and laptop use projected vector hardware. Both clients share subject abbreviations, instructor navigation, dashboard metrics and quick actions. The browser renders the instructor dashboard components directly, and the mobile preview uses native text and vector icons. The preview never requests account data.
+Web and mobile share the feature descriptions in `packages/shared/learningTools.ts` and the same application previews. Mobile uses locally bundled character artwork from the web landing page. The preview never requests account data.
 
 Instructors can open View material in the mobile app to add or remove supplementary PDF and DOCX documents. All files inherit the lesson’s access window and visibility. The original document remains editable in the lesson editor.
 

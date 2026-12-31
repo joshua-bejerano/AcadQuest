@@ -19,7 +19,7 @@
 .studyLinks {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--size-rowGap);
 }
 .studyTile {
   min-width: 0;
@@ -51,7 +51,7 @@
 .studyRow,
 .studyRank {
   padding: 14px 10px;
-  border-radius: 12px;
+  border-radius: var(--size-cardRadius);
 }
 .studyRow + .studyRow {
   border-top: var(--rule);
@@ -110,12 +110,12 @@
   background: var(--selected);
   color: var(--primary);
   padding: 8px 14px;
-  border-radius: 24px;
+  border-radius: var(--size-cardRadius);
 }
 .studyCard video {
   width: 100%;
   max-height: 40svh;
-  border-radius: 16px;
+  border-radius: var(--size-cardRadius);
 }
 .studyCard :is(input, textarea),
 .studyCard button {

@@ -34,6 +34,20 @@ try {
   app.use(documents(resolve("apps/instructor-web/dist")));
   server.on("request", app);
   attachMessaging(server);
+  // Exercise initial paint without the app bundle, including explicit overrides.
+  for (const [saved, system, expected] of [
+    ["system", "dark", "dark"], ["dark", "light", "dark"], ["light", "dark", "light"],
+  ]) {
+    const initial = await browser.newPage({ baseURL: base, colorScheme: system });
+    await initial.addInitScript((value) => localStorage.setItem("aq.appearance", value), saved);
+    await initial.route("**/assets/*.js", (route) => route.abort());
+    await initial.goto("/login");
+    assert.deepEqual(await initial.evaluate(() => [
+      document.documentElement.dataset.theme,
+      getComputedStyle(document.documentElement).backgroundColor,
+    ]), [expected, expected === "dark" ? "rgb(16, 16, 16)" : "rgb(255, 255, 255)"]);
+    await initial.close();
+  }
   const teacher = "faculty@example.org",
     student = "student@example.org";
   await register(
@@ -116,10 +130,15 @@ try {
   async function audit(page, path, selector = "main") {
     await page.goto(path, { waitUntil: "domcontentloaded" });
     await page.locator(selector).first().waitFor();
+    await page.locator(".loadingScreen").waitFor({state: "hidden"});
     await page.evaluate(() => document.fonts.ready);
     if (new URL(page.url()).pathname !== path.split("?")[0])
       problems.push("unexpected redirect " + path);
-    for (const width of [1440, 768, 320]) {
+    for (const width of [1440, 768, 390, 320]) {
+      await page.emulateMedia({
+        colorScheme: width === 768 || width === 390 ? "dark" : "light",
+        reducedMotion: width === 390 ? "reduce" : "no-preference",
+      });
       await page.setViewportSize({ width, height: width === 320 ? 660 : 850 });
       const issue = await page.evaluate(async () => {
         await new Promise((resolve) =>
@@ -129,6 +148,12 @@ try {
         const errors = [];
         if (root.scrollWidth > innerWidth + 1)
           errors.push("overflow " + root.scrollWidth);
+        for (const el of document.querySelectorAll(".filterRail button,.pageHeading > button,.rowLinks > a,.recordOptions")) {
+          const rect = el.getBoundingClientRect();
+          if (!rect.height) continue;
+          if (rect.height < 40 || el.scrollWidth > el.clientWidth + 2)
+            errors.push("clipped or undersized action " + (el.textContent || el.className));
+        }
         const header = document.querySelector(".headRow");
         if (
           header &&
@@ -166,10 +191,107 @@ try {
         window.scrollTo({ top: 0, behavior: "instant" });
         return errors;
       });
+      if (process.env.COGNI_QA_SCREENSHOTS && (width === 390 || width === 1440) &&
+          ["/instructors","/dashboard","/student/dashboard","/login",discussion].includes(path))
+        await page.screenshot({path:resolve(process.env.COGNI_QA_SCREENSHOTS, (page===t.page?"teacher-":"")+path.split("/")[1]+"-"+width+".png")});
       if (issue.length) problems.push([path, width, ...issue]);
       checks++;
     }
   }
+  const path = "posts/" + room.id;
+  const discussion = "/classes/" + room.id + "?view=posts";
+  const draft = {action:"publish",title:"Review topics",accessAt:Date.now(),text:"Which topic should we review?",link:"https://cogni-learning.online/",poll:{options:["Geometry","Algebra"],multiple:true,visibility:"After voting"}};
+  await assert.rejects(a.call(path));
+  await assert.rejects(u.call(path,draft));
+  await assert.rejects(t.call(path,{...draft,link:"javascript:void(0)"}));
+  for (const missing of [{title:" "},{text:" "},{accessAt:undefined}])
+    await assert.rejects(t.call(path,{...draft,...missing}));
+  const future = Date.now()+3600000;
+  await assert.rejects(t.call(path,{...draft,accessAt:future,poll:{...draft.poll,closes:future-1}}));
+  await t.call(path,{...draft,accessAt:future});
+  const scheduled = (await t.call(path)).posts[0];
+  assert.equal(scheduled.time,future);
+  assert.equal((await u.call(path)).posts.length,0);
+  assert(!(await u.call(path+"?timeline=1")).entries.some(e=>e.id===scheduled.id));
+  assert(!(await u.call("notifications")).items.some(n=>n.web===discussion));
+  await assert.rejects(u.call(path,{action:"vote",id:scheduled.id,choices:[0]}));
+  await assert.rejects(u.call(path,{action:"comment",id:scheduled.id,text:"Too soon"}));
+  await t.call(path,{...draft,id:scheduled.id});
+
+  const [post]=(await u.call(path)).posts;
+  const id=post.id;
+  assert(!post.poll.counts);
+  await t.call(path,{action:"pin",id,pinned:true});
+  assert((await u.call("notifications")).items.some(n=>n.web===discussion));
+  await audit(t.page,discussion,".postCard");
+  await audit(u.page,discussion,".postCard");
+  for(const page of [t.page,u.page]){
+    assert.equal(await page.locator(".classroomNav,.studyGrid,.classroomMetrics").count(),0);
+    assert.deepEqual(await page.locator(".materialEntry strong").allTextContents(),["Lecture","Addition","Assignment"]);
+  }
+  assert.equal(await u.page.getByRole("button",{name:"New post"}).count(),0);
+  assert.equal(await u.page.getByRole("link",{name:"View enrolled students"}).count(),0);
+  await t.page.locator(".classroomQuickActions").getByRole("link",{name:"View enrolled students"}).click();
+  await t.page.waitForURL("**/students?class=*&filter=Enrolled");
+  await t.page.getByText("Student",{exact:true}).first().waitFor();
+  await t.page.goBack();
+  await t.page.locator(".materialEntry").filter({hasText:"Lecture"}).getByText(/Published/).waitFor();
+  await t.page.locator(".pageHeading").getByRole("button",{name:"New post",exact:true}).click();
+  const composer=t.page.locator(".postForm");
+  assert.equal(await composer.getByPlaceholder("https://").count(),0);
+  assert.equal(await composer.getByPlaceholder("Option 1").count(),0);
+  await composer.getByPlaceholder("Post title").fill("Lecture diagram");
+  await composer.locator("textarea").fill("Course image");
+  await composer.getByRole("button",{name:"Link",exact:true}).click();
+  await composer.getByPlaceholder("https://").fill("https://example.org/lesson");
+  await composer.getByRole("button",{name:"Poll",exact:true}).click();
+  await composer.getByRole("button",{name:"Add option"}).click();
+  await composer.getByRole("button",{name:"Remove",exact:true}).last().click();
+  await composer.getByPlaceholder("Option 1").fill("Yes");
+  await composer.getByPlaceholder("Option 2").fill("No");
+  await composer.locator("input[type=file]").setInputFiles("apps/mobile/assets/favicon.png");
+  await composer.locator("img").waitFor();
+  await composer.getByText("Publish",{exact:true}).click();
+  await u.page.getByText("Course image",{exact:true}).waitFor();
+  await u.page.getByAltText("Open class attachment").waitFor();
+  const imagePost=(await u.call(path)).posts.find(p=>p.image);
+  assert.equal(imagePost.title,"Lecture diagram");
+  assert.equal(imagePost.link,"https://example.org/lesson");
+  assert.deepEqual(imagePost.poll.options,["Yes","No"]);
+  const imagePath = path+"/"+imagePost.id+"/image";
+  await assert.rejects(a.call(imagePath));
+  await t.call(path,{...draft,id:imagePost.id,accessAt:future});
+  await assert.rejects(u.call(imagePath));
+  assert((await t.call(imagePath)).uri.startsWith("data:image/"));
+  await t.call(path,{action:"delete",id:imagePost.id});
+  await u.page.getByText("Geometry",{exact:true}).click();
+  await u.page.getByRole("button",{name:"Vote",exact:true}).click();
+  await u.page.getByText("Vote recorded").waitFor();
+  await assert.rejects(u.call(path,{action:"vote",id,choices:[1]}));
+  await t.call(path,{...draft,id,accessAt:Date.now()-86400000,text:"Updated discussion"});
+  assert.equal((await u.call(path)).posts[0].time, post.time);
+  await u.page.getByPlaceholder("Write a comment…").fill("My question");
+  await u.page.locator(".postCard form button").click();
+  await u.page.getByText("My question").waitFor();
+  const [updated]=(await t.call(path)).posts;
+  assert.deepEqual(updated.poll.counts,[1,0]);
+  assert(updated.pinned);
+  const comment=updated.comments[0].id;
+  await u.call(path,{action:"editComment",id,comment,text:"Updated question"});
+  await t.call(path,{action:"comment",id,parent:comment,text:"Reply"});
+  assert((await u.call("notifications")).items.some(n=>n.body.includes("comment")&&n.web===discussion));
+  await t.call(path,{action:"deleteComment",id,comment});
+  await assert.rejects(u.call(path,{action:"delete",id}));
+  await t.call(path,{action:"delete",id});
+  assert.deepEqual((await u.call(path)).posts,[]);
+  await t.call(path,{...draft,poll:{...draft.poll,multiple:false,visibility:"After closing",closes:Date.now()+60000}});
+  const second=(await u.call(path)).posts[0].id;
+  const vote={action:"vote",id:second,choices:[0]};
+  await assert.rejects(u.call(path,{...vote,choices:[0,1]}));
+  const race=await Promise.allSettled([u.call(path,vote),u.call(path,vote)]);
+  assert.equal(race.filter(v=>v.status==="fulfilled").length,1);
+  assert(!(await u.call(path)).posts[0].poll.counts);
+  await t.call(path,{action:"delete",id:second});
   const guest = await browser.newPage({ baseURL: base });
   for (const [name, route] of Object.entries(routes)) {
     const id =
@@ -196,7 +318,7 @@ try {
     visited.add(name);
   }
   for (const path of [
-    "/student/dashboard?view=alerts",
+    "/grades"+roomQuery,
     "/classes?view=join",
     "/classes/" + room.id,
     "/messages?peer=" + t.id,
@@ -207,8 +329,31 @@ try {
     "/assessments" + roomQuery + "&item=" + data.quizzes[0].id,
   ])
     await audit(u.page, path);
+  await audit(t.page,"/profile?section=Reviews",".routeBack");
+  await audit(u.page,"/settings?section=Notifications",".settingsContent .routeBack");
   for (const path of ["/dashboard", "/settings", "/profile"])
     await audit(a.page, path);
+  await u.page.setViewportSize({width:390,height:780});
+  await u.page.goto("/student/dashboard");
+  const bell=u.page.getByRole("button",{name:"Notifications",exact:true});
+  await bell.waitFor();
+  await u.page.bringToFront();
+  await u.page.waitForFunction(()=>!document.hidden);
+  await t.call(r+"activity",{title:"Check the course outline",instructions:"Review your class materials."});
+  const banner=u.page.locator(".noticeBanner").filter({hasText:"Check the course outline"});
+  await banner.getByRole("button",{name:"Dismiss notification"}).click();
+  await bell.click();
+  const feed=u.page.locator(".noticeList");
+  assert.equal(await feed.getByText(/Dashboard alerts|Post an announcement/).count(),0);
+  await feed.getByText("Check the course outline").waitFor();
+  await feed.getByRole("button",{name:"Unread",exact:true}).click();
+  await feed.getByText("Check the course outline").waitFor();
+  await feed.getByRole("button",{name:"Mark as read"}).click();
+  await feed.getByText("No matching notifications").waitFor();
+  await feed.getByRole("button",{name:"Read",exact:true}).click();
+  await feed.getByText("Check the course outline").waitFor();
+  await feed.getByText("0 unread",{exact:true}).waitFor();
+  await u.page.keyboard.press("Escape");
   await t.call("messages/"+u.id,{id:randomUUID(),text:"Hello class"});
   const chat=u.page;
   await chat.setViewportSize({width:390,height:780});
@@ -251,10 +396,47 @@ try {
     else assert.equal(await link.count(),0);
   }
   await a.page.getByText(teacher, { exact: false }).first().waitFor();
+  const search = a.page.getByRole("combobox", {name:"Search instructors"});
+  await search.fill("faculty");
+  await a.page.getByRole("option").filter({hasText:teacher}).first().waitFor();
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await a.page.locator("tr[data-target=true]").filter({hasText:teacher}).waitFor();
   await a.page.getByRole("button",{name:"Add instructor"}).click();
   const dialog = a.page.locator("dialog[open]").last();
   assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   await a.page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  const row = a.page.getByRole("row").filter({hasText:teacher});
+  await row.getByRole("button",{name:"Edit",exact:true}).click();
+  await dialog.getByLabel("Full name").fill("Updated faculty name");
+  await dialog.getByRole("button",{name:"Save changes"}).click();
+  await row.getByText("Updated faculty name").waitFor();
+  await a.page.reload();
+  await row.getByText("Updated faculty name").waitFor();
+  assert.equal((await a.call("instructors")).teachers.find(user => user.id === t.id).name,"Updated faculty name");
+  await assert.rejects(t.call("instructors"));
+  await assert.rejects(u.call("instructors"));
+  for (const width of [1280, 360]) {
+    await t.page.setViewportSize({width, height: 740});
+    await t.page.emulateMedia({colorScheme:width===360?"dark":"light"});
+    for (const path of ["/lessons","/assessments","/classes"]) {
+      await t.page.goto(path);
+      const trigger = t.page.locator(".recordOptions").first();
+      await trigger.click();
+      const menu = t.page.locator("dialog[open]:has(.recordActions)");
+      await menu.waitFor();
+      assert(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if (path==="/classes") {
+        await menu.getByRole("link",{name:"Grades"}).click();
+        await t.page.waitForURL("**/grades*");
+      } else {
+        await t.page.keyboard.press("Escape");
+        await menu.waitFor({state:"hidden"});
+        assert(await trigger.evaluate(el=>document.activeElement===el));
+      }
+    }
+  }
   console.log(visited.size, "route patterns,", checks, "viewport checks");
   assert.deepEqual(problems, []);
 } finally {

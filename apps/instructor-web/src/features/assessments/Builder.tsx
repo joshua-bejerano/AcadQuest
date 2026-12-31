@@ -1,3 +1,4 @@
+import { ShortAnswer } from "../../components/ShortAnswer";
 import {
   completeQuestion,
   questionMode,
@@ -123,7 +124,7 @@ export function Builder({
             const missing = questions.findIndex((q) => !completeQuestion(q));
             e.currentTarget
               .querySelector<HTMLInputElement>(
-                'input[name="correct-' + missing + '"]',
+                '[name="correct-' + missing + '"]',
               )
               ?.focus();
             return;
@@ -185,28 +186,7 @@ export function Builder({
                     }}
                   />
                   {q.kind ? (
-                    <label>
-                      Accepted answers · one per line
-                      <textarea
-                        required
-                        rows={3}
-                        name={"correct-" + i}
-                        value={q.accepted?.join("\n") || ""}
-                        onChange={(e) =>
-                          patch({ accepted: e.target.value.split("\n") })
-                        }
-                      />
-                      <small>
-                        Case and extra spaces are ignored. Enter up to 20
-                        distinct answers, 500 characters each.
-                      </small>
-                      {showKeys && !completeQuestion(q) && (
-                        <small role="alert">
-                          Check the prompt and accepted answers. Remove blank or
-                          duplicate lines.
-                        </small>
-                      )}
-                    </label>
+                    <ShortAnswer q={q} patch={patch} name={"correct-" + i} />
                   ) : (
                     <>
                       <small>Select the correct answer. *</small>
@@ -347,7 +327,13 @@ export function Builder({
             {questions.map((q, i) => (
               <section key={i}>
                 {i + 1}. {q.prompt}
-                {q.kind && <p>Identification · {q.accepted?.join(" / ")}</p>}
+                {q.kind && (
+                  <p>
+                    Identification · {q.points ?? 1} pt ·{" "}
+                    {q.caseSensitive ? "Match case" : "Ignore case"} ·{" "}
+                    {q.accepted?.join(" / ")}
+                  </p>
+                )}
                 {q.choices.map((x, j) => (
                   <p key={j}>
                     {x}

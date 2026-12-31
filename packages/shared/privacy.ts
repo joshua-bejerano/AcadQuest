@@ -1,7 +1,7 @@
 export const studentDeletion =
   "Student deletion removes your sign-in, enrollment, attendance, completed lessons, submissions and files, assessment answers, grades, merits and reward records from the live service.";
 export const instructorDeletion =
-  "Instructor deletion removes your sign-in, private drafts and question banks. If you own classrooms, sign-in stops immediately and your school must transfer the classes before deletion finishes. Published materials and other students’ work stay with the classes.";
+  "Instructor deletion removes your sign-in, private drafts and question banks. If you own classrooms, sign-in stops immediately and deletion remains pending while those classes are assigned to you. Published materials and other students’ work stay with the classes.";
 export const deletionResult = (pending: boolean) =>
   pending
     ? "Your deletion request is pending. All sessions have ended. Contact your school administrator to arrange the classroom transfer and complete deletion."

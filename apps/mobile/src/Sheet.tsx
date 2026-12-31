@@ -1,3 +1,4 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { fieldOffset, dismissSwipe } from "./formGeometry";
 import {
   createContext,
@@ -31,7 +32,7 @@ import { X } from "lucide-react-native";
 import { Overlay, OverlayHost, ReduceMotion } from "./Overlay";
 export { ReduceMotion } from "./Overlay";
 import { ThemeMode } from "../palette";
-import { radius } from "./design";
+import { radius,motion as timing } from "./design";
 import { sizes } from "../../../packages/shared/design";
 import { Text } from "../Type";
 import { palette as c, s } from "../ui";
@@ -61,6 +62,7 @@ function SheetPanel({
   busy,
   closeLabel,
 }: Panel) {
+  useContext(ThemeMode);
   const insets = useSafeAreaInsets();
   const reduce = useContext(ReduceMotion);
   const localScroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -181,7 +183,7 @@ function SheetPanel({
                 form
                   ? {
                       opacity: busy ? 0.45 : 1,
-                      borderRadius: 24,
+                      borderRadius: surfaceRadius,
                       backgroundColor: c.surface,
                     }
                   : undefined
@@ -278,7 +280,7 @@ function ActiveForm({ dirty, prompt, ...panel }: FormProps) {
   useEffect(() => {
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: reduce ? 0 : 300,
+      duration: reduce ? 0 : timing.enterMs,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
@@ -290,7 +292,7 @@ function ActiveForm({ dirty, prompt, ...panel }: FormProps) {
       Keyboard.dismiss();
       Animated.timing(progress, {
         toValue: 0,
-        duration: reduce ? 0 : 210,
+        duration: reduce ? 0 : timing.panelMs,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -371,7 +373,7 @@ export function Sheet({
     offset.setValue(26);
     const rise = Animated.timing(offset, {
       toValue: 0,
-      duration: 210,
+      duration: timing.panelMs,
       useNativeDriver: true,
     });
     rise.start();
@@ -485,13 +487,13 @@ function Toast({ message, clear }: { message: string; clear: () => void }) {
     const sequence = Animated.sequence([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: reduce ? 0 : 140,
+        duration: reduce ? 0 : timing.feedbackMs,
         useNativeDriver: true,
       }),
       Animated.delay(3000),
       Animated.timing(opacity, {
         toValue: 0,
-        duration: reduce ? 0 : 140,
+        duration: reduce ? 0 : timing.feedbackMs,
         useNativeDriver: true,
       }),
     ]);

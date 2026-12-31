@@ -23,7 +23,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeMode, palette as c } from "../palette";
 import { Text } from "../Type";
-import { communityColors, radius, symbols, typography } from "./design";
+import { communityColors, motion, radius, symbols, typography } from "./design";
 import { Overlay, ReduceMotion } from "./Overlay";
 import { useDialog, Sheet } from "./Sheet";
 import { previewLayout, type Bounds } from "./previewLayout";
@@ -160,7 +160,7 @@ function Preview({
     if (reduce) return progress.setValue(1);
     const lift = Animated.timing(progress, {
       toValue: 1,
-      duration: 170,
+      duration: motion.panelMs,
       useNativeDriver: true,
     });
     lift.start();
@@ -176,7 +176,7 @@ function Preview({
     if (reduce) return finish();
     Animated.timing(progress, {
       toValue: 0,
-      duration: 150,
+      duration: motion.feedbackMs,
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) finish();
@@ -234,6 +234,7 @@ function Preview({
     </Overlay>
   );
 }
+
 
 export function QuickPress({
   actions = [],
@@ -300,14 +301,10 @@ export function QuickPress({
           props.onTouchCancel?.(event);
         }}
         onLongPress={preview}
-        style={
-          bounds
-            ? [
-                typeof style === "function" ? style(idle) : style,
-                { opacity: 0 },
-              ]
-            : style
-        }
+        style={(state) => [
+          typeof style === "function" ? style(state) : style,
+          bounds ? { opacity: 0 } : state.pressed && typeof style !== "function" && {opacity: motion.pressedOpacity},
+        ]}
       >
         {children}
       </Pressable>

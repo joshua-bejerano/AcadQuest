@@ -43,7 +43,7 @@ Wait for fonts and session restoration before mounting the navigator. Use [root 
 
 ## Welcome and motion
 
-[WelcomeSlides.tsx](src/WelcomeSlides.tsx) introduces classes, lessons and quizzes, grades, then merit rewards. Use a separate layered composition for each scene. Place objects in percentage coordinates, vary float phase and depth, and keep the subject clear of caption text.
+[Welcome](welcome.tsx) uses the landing page parade, feature previews and shared teaching tools. Keep calls to action within the safe area and stop movement when motion is reduced or the page is inactive.
 
 Advance every 4.6 seconds while focused and active. Use the shared spring and parallax presets. Swiping and tapping a pagination target select a scene. Pause stops autoplay and floating until resumed. Reduced motion disables autoplay, transitions and floating while retaining manual controls. Get Started stays in the safe-area footer outside the scrolling showcase.
 

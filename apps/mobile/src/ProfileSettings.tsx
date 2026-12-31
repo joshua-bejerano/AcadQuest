@@ -4,6 +4,7 @@ import { FormSheet, useDialog } from "./Sheet";
 import { Linking } from "react-native";
 import {
   Settings,
+  Star,
   School,
   ShieldCheck,
   Lock,
@@ -29,7 +30,7 @@ import {
   title,
 } from "./CommunityControls";
 import { ShareProfile, useProfile } from "./Profile";
-import { Faculty, Reviews } from "./Faculty";
+import { Reviews } from "./Faculty";
 import { ProfileIdentity } from "./Details";
 import { Directory } from "./Directory";
 import { useInbox } from "./Inbox";
@@ -291,6 +292,11 @@ export function AccountOptions({ section }: { section: string }) {
 }
 const open = (section: string) =>
   router.push({ pathname: "/account", params: { section } });
+export function MyReviews() {
+  const { account, teacher } = React.useContext(SessionContext)!;
+  return teacher && account ? <Reviews id={account}/> : <Hint>Reviews are available for instructors.</Hint>;
+}
+
 export function ProfileSettings() {
   const notify = useDialog();
   const { account, teacher, signOut } = React.useContext(SessionContext)!;
@@ -308,8 +314,6 @@ export function ProfileSettings() {
       {person ? (
         <View style={{ gap: 20 }}>
           <ProfileIdentity person={person} summary />
-          {person.admin && <Faculty />}
-          {person.teacher && <Reviews id={person.id} />}
           <Action
             secondary
             label="Edit profile"
@@ -325,6 +329,8 @@ export function ProfileSettings() {
           label="Personal information"
           onPress={() => router.push("/personal-information")}
         />
+        {teacher && <SettingsRow icon={Star} label="Reviews" onPress={()=>open("Reviews")}/>}
+        <SettingsRow icon={Bell} label="Notification settings" onPress={()=>open("Notifications")}/>
         <SettingsRow
           icon={Settings}
           label="Account settings"
@@ -348,11 +354,6 @@ export function ProfileSettings() {
             icon={GraduationCap}
             label="Grades"
             onPress={() => router.push("/my-grades")}
-          />
-          <SettingsRow
-            icon={Bell}
-            label="Class alerts"
-            onPress={() => router.push("/alerts")}
           />
         </Section>
       )}
@@ -403,11 +404,6 @@ export function SettingsMenu() {
         onPress={() => open("Privacy")}
       />
       <SettingsRow
-        icon={Bell}
-        label="Notifications"
-        onPress={() => open("Notifications")}
-      />
-      <SettingsRow
         icon={SunMoon}
         label="Appearance"
         onPress={() => open("Appearance")}
@@ -443,7 +439,7 @@ export function PreferencesPage({ section }: { section: string }) {
   const [attempt, retry] = React.useState(0);
   const [error, fail] = React.useState("");
   const focused = useIsFocused();
-  const { refresh } = useInbox();
+  const { refresh, center } = useInbox();
   React.useEffect(() => {
     if (!focused) return;
     let active = true;
@@ -475,6 +471,7 @@ export function PreferencesPage({ section }: { section: string }) {
     set({ ...prefs, ...patch });
     try {
       set(await api.call("preferences", patch));
+      center.refresh.current();
       refresh();
     } catch (e) {
       set(prefs);
@@ -518,6 +515,10 @@ export function PreferencesPage({ section }: { section: string }) {
     return (
       <>
         <Hint>Choose which notifications Cogni sends to your devices.</Hint>
+        <Section label="In app">
+          {toggle("notificationSound", "Sound")}
+          {toggle("notificationHaptics", "Haptics")}
+        </Section>
         {notifications}
         {previews}
         <Section label="Academics">

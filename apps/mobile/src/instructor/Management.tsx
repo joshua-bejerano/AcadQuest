@@ -1,5 +1,10 @@
+import { lessonLabel } from "../../../../packages/shared/access";
+import { StatusFilter } from "../Selection";
 import { DataTable } from "../DataTable";
-import { answerReview } from "../../../../packages/shared/identification";
+import {
+  answerReview,
+  totalPoints,
+} from "../../../../packages/shared/identification";
 import { openProfile, openConversation } from "../Directory";
 import { api } from "../session";
 import type { QuickAction } from "../QuickActions";
@@ -31,8 +36,11 @@ import { MaterialLink } from "../MaterialPicker";
 import { s } from "../../ui";
 import { Button, type Run } from "../controls";
 export type Action = (op: string, body: object, after?: () => void) => void;
+function isOwner(room: Room) {
+  return api.isTeacher() && room.owner === api.profile()?.id;
+}
 function ownerActions(room: Room, actions: QuickAction[]) {
-  return api.isTeacher() && room.owner === api.profile()?.id ? actions : [];
+  return isOwner(room) ? actions : [];
 }
 function resourceActions(
   room: Room,
@@ -86,25 +94,32 @@ export function ClassroomForm({
   );
 }
 export function People({
+  enrolled,
   r,
   act,
   grades,
   target,
 }: {
   target?: string;
+  enrolled?: boolean;
   r: Room;
   act: Action;
   grades: boolean;
 }) {
+  const [status, filter] = useState(enrolled ? "Enrolled" : "All");
+  const rows = grades ? r.members.filter((m) => m.active)
+    : status === "All" ? r.members : r.members.filter((m) => m.active === (status === "Enrolled"));
   return (
     <>
-      {!r.members.length && <Text>No students yet.</Text>}
-      {!!r.members.length && (
+      {!grades && !!r.members.length && <StatusFilter title="Student status" items={["All","Enrolled","Pending"]} value={status} onChange={filter}/>}
+      {!rows.length && <Text>{grades ? "No enrolled students yet." : "No matching students."}</Text>}
+      {!!rows.length && (
         <DataTable
-          search
+          search={false}
           label={grades ? "Grades" : "Students"}
-          rows={r.members}
-          initial={r.members.findIndex((m) => m.id === target)}
+          key={status}
+          rows={rows}
+          initial={rows.findIndex((m) => m.id === target)}
           describe={(m) => m.name}
           render={(m) => (
             <Disclosure
@@ -121,6 +136,7 @@ export function People({
               ])}
               key={m.id}
               title={m.name}
+              role="Student"
               detail={
                 m.active
                   ? grades
@@ -145,7 +161,9 @@ export function People({
                             {r.quizzes.find((q) => q.id === x.quiz)?.title} ·{" "}
                             {x.score === undefined
                               ? "In progress"
-                              : x.score + " / " + x.order.length}
+                              : x.score +
+                                " / " +
+                                (x.possible ?? x.order.length)}
                           </Text>
                         ))}
                       {r.tasks.map((t) => (
@@ -335,9 +353,7 @@ export function Activities({
           detail={availability(t, windowLabel(t))}
           initial={t.id === target}
         >
-          <Text style={s.note}>
-            {[r.name, t.term].filter(Boolean).join(" · ")}
-          </Text>
+          {!!t.term && <Text style={s.note}>{t.term}</Text>}
           {student &&
             t.id === target &&
             t.work.map((w) =>
@@ -365,28 +381,32 @@ export function Activities({
               </Text>
             </>
           )}
-          <VisibilityControls item={t} noun="activity" act={act} />
+          {!isOwner(r) && (
+            <VisibilityControls item={t} noun="activity" act={act} />
+          )}
           {t.file && <MaterialLink room={r.id} item={t} run={run} />}
           {!!t.due && <Text style={s.note}>Due {displayTime(t.due)}</Text>}
           <ActivityForm act={act} task={t} />
-          <Button
-            label="Delete activity"
-            destructive
-            onPress={() =>
-              notify(
-                "Delete this activity?",
-                "All student submissions and attached files will be removed.",
-                [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Delete activity",
-                    style: "destructive",
-                    onPress: () => act("deleteActivity", { id: t.id }),
-                  },
-                ],
-              )
-            }
-          />
+          {!isOwner(r) && (
+            <Button
+              label="Delete activity"
+              destructive
+              onPress={() =>
+                notify(
+                  "Delete this activity?",
+                  "All student submissions and attached files will be removed.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Delete activity",
+                      style: "destructive",
+                      onPress: () => act("deleteActivity", { id: t.id }),
+                    },
+                  ],
+                )
+              }
+            />
+          )}
           <Button
             label={
               t.work.length +
@@ -506,19 +526,21 @@ export function Rewards({
               act("updateReward", wrap({ ...d, id: x.id }), done)
             }
           />
-          <Button
-            label={"Retire " + x.title + " · " + x.cost + " pts"}
-            onPress={() =>
-              notify("Retire this reward?", x.title, [
-                { text: "Cancel" },
-                {
-                  text: "Retire",
-                  style: "destructive",
-                  onPress: () => act("retireReward", { id: x.id }),
-                },
-              ])
-            }
-          />
+          {!isOwner(r) && (
+            <Button
+              label={"Retire " + x.title + " · " + x.cost + " pts"}
+              onPress={() =>
+                notify("Retire this reward?", x.title, [
+                  { text: "Cancel" },
+                  {
+                    text: "Retire",
+                    style: "destructive",
+                    onPress: () => act("retireReward", { id: x.id }),
+                  },
+                ])
+              }
+            />
+          )}
         </Disclosure>
       ))}
       {!reviewing && claims}
@@ -613,10 +635,12 @@ export function Published({
             leading={<Thumbnail kind="lesson" name={l.title} />}
             key={l.id}
             title={l.title}
-            detail={availability(l, windowLabel(l))}
+            detail={availability(l, lessonLabel(l))}
             initial={l.id === target}
           >
-            <VisibilityControls item={l} noun="lesson" act={act} />
+            {!isOwner(r) && (
+              <VisibilityControls item={l} noun="lesson" act={act} />
+            )}
             <Text style={s.note}>
               {[l.term, l.done.length + " completed"]
                 .filter(Boolean)
@@ -624,24 +648,26 @@ export function Published({
             </Text>
             <Text style={s.body}>{l.body}</Text>
             <Button label="Edit lesson" onPress={() => editLesson(l)} />
-            <Button
-              label="Delete lesson"
-              destructive
-              onPress={() =>
-                notify(
-                  "Delete this lesson?",
-                  "The lesson and its attached files will be removed.",
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Delete lesson",
-                      style: "destructive",
-                      onPress: () => act("deleteLesson", { id: l.id }),
-                    },
-                  ],
-                )
-              }
-            />
+            {!isOwner(r) && (
+              <Button
+                label="Delete lesson"
+                destructive
+                onPress={() =>
+                  notify(
+                    "Delete this lesson?",
+                    "The lesson and its attached files will be removed.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete lesson",
+                        style: "destructive",
+                        onPress: () => act("deleteLesson", { id: l.id }),
+                      },
+                    ],
+                  )
+                }
+              />
+            )}
             {l.file && (
               <Button
                 label="View material"
@@ -680,7 +706,9 @@ export function Published({
           detail={availability(q, q.final ? "Finalized" : windowLabel(q))}
           initial={q.id === target}
         >
-          <VisibilityControls item={q} noun="assessment" act={act} />
+          {!isOwner(r) && (
+            <VisibilityControls item={q} noun="assessment" act={act} />
+          )}
           <Text>
             {[
               q.type || "Quiz",
@@ -713,27 +741,29 @@ export function Published({
                 onPress={() => editAssessment(q)}
               />
             )}
-          <Button
-            label={"Delete " + (q.type === "Exam" ? "exam" : "quiz")}
-            destructive
-            onPress={() =>
-              notify(
-                "Delete this assessment?",
-                "All attempts and merit awards for this assessment will be removed.",
-                [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Delete assessment",
-                    style: "destructive",
-                    onPress: () =>
-                      act(q.type === "Exam" ? "deleteExam" : "deleteQuiz", {
-                        id: q.id,
-                      }),
-                  },
-                ],
-              )
-            }
-          />
+          {!isOwner(r) && (
+            <Button
+              label={"Delete " + (q.type === "Exam" ? "exam" : "quiz")}
+              destructive
+              onPress={() =>
+                notify(
+                  "Delete this assessment?",
+                  "All attempts and merit awards for this assessment will be removed.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Delete assessment",
+                      style: "destructive",
+                      onPress: () =>
+                        act(q.type === "Exam" ? "deleteExam" : "deleteQuiz", {
+                          id: q.id,
+                        }),
+                    },
+                  ],
+                )
+              }
+            />
+          )}
           <DataTable
             label="Leaderboard"
             rows={r.attempts
@@ -752,7 +782,9 @@ export function Published({
                 title={
                   r.members.find((m) => m.id === a.student)?.name || "Student"
                 }
-                detail={(a.score ?? "In progress") + " / " + q.questions.length}
+                detail={
+                  (a.score ?? "In progress") + " / " + totalPoints(q.questions)
+                }
               >
                 {a.score !== undefined &&
                   a.order.map((i) => {
@@ -762,9 +794,16 @@ export function Published({
                         <Text style={s.label}>{x.prompt}</Text>
                         <Text>
                           {x.response || "Unanswered"} ·{" "}
-                          {x.correct ? "Correct" : "Incorrect"}
+                          {x.correct
+                            ? "Correct"
+                            : x.earned > 0
+                              ? "Partial credit"
+                              : "Incorrect"}
                         </Text>
                         <Text style={s.note}>Accepted · {x.expected}</Text>
+                        <Text style={s.note}>
+                          {x.earned} / {x.points} · {x.feedback}
+                        </Text>
                         {!q.final && (
                           <Button
                             label={

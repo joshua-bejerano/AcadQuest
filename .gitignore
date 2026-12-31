@@ -42,3 +42,20 @@ dist/
 /docs/refinement/before/
 /docs/refinement/mobile/
 /docs/enhancements/mobile/
+**/*firebase-adminsdk*.json
+**/service-account*.json
+**/serviceAccount*.json
+**/vapid-keys.json
+# Local native tool output and UI validation
+**/.gradle/
+**/.cxx/
+**/android/app/build/
+**/android/build/
+**/local.properties
+**/keystore.properties
+**/.metro-cache/
+**/.vite/
+**/*.xcresult/
+**/*.xcuserstate
+**/xcuserdata/
+/coverage/

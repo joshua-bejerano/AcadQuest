@@ -1,3 +1,4 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import {Loader} from "./Loader";
 import { useIsFocused } from "expo-router";
 import { useContext, useState, useEffect } from "react";
@@ -53,22 +54,22 @@ const navButton = {
 
 export function Credentials() {
   const focused = useIsFocused();
-  const [open, show] = useState(false);
+  const [open, show] = useState<"entry" | "signup">();
   return (
     <>
-      <Welcome start={() => show(true)} />
-      {focused && open && <AuthSheet close={() => show(false)} />}
+      <Welcome start={show} paused={!focused || !!open} />
+      {focused && open && <AuthSheet initial={open} close={() => show(undefined)} />}
     </>
   );
 }
 
-function AuthSheet({ close }: { close: () => void }) {
+function AuthSheet({ initial, close }: { initial: "entry" | "signup"; close: () => void }) {
   const safe = useSafeAreaInsets();
   const notify = useDialog();
   const verification = useVerification(api);
   const { run, restoreAccount, say, message, busy, stagePhoto } =
     useContext(SessionContext)!;
-  const [step, setStep] = useState<Step>("entry");
+  const [step, setStep] = useState<Step>(initial);
   const [identifier, identify] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -500,7 +501,7 @@ function AuthSheet({ close }: { close: () => void }) {
                 style={({ pressed }) => ({
                   backgroundColor: cogni.blue,
                   minHeight: 54,
-                  borderRadius: 14,
+                  borderRadius: surfaceRadius,
                   justifyContent: "center",
                   alignItems: "center",
                   opacity: blocked ? 0.5 : pressed ? 0.78 : 1,

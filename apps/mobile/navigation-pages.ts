@@ -7,7 +7,6 @@ import {
 // Detail screens are stack siblings of the tabs, so their parent is explicit.
 const student: Record<string, string> = {
   "/": "Home",
-  "/alerts": "Home",
   "/classes": "Classes",
   "/classroom": "Classes",
   "/students": "Classes",

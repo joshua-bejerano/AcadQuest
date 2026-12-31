@@ -1,4 +1,5 @@
-import {TableFrame,Pagination} from "../../components/DataTable";
+import { RecordActions, Segments } from "../../components/Controls";
+import { TableFrame, Pagination } from "../../components/DataTable";
 import {
   VisibilityControls,
   VisibilityStatus,
@@ -10,14 +11,7 @@ import {
   displayTime,
 } from "../../../../../packages/shared/access";
 import React, { useState } from "react";
-import {
-  ClipboardCheck,
-  FileText,
-
-  Clock,
-  CircleCheck,
-
-} from "lucide-react";
+import { ClipboardCheck, FileText, Clock, CircleCheck } from "lucide-react";
 import type { Room } from "../../../../../packages/shared";
 import { href, param } from "../../routes/routes";
 export function AssessmentTable({
@@ -95,89 +89,87 @@ export function AssessmentTable({
           x === "All" ? "Total Assessments" : x,
         ])}
       />
-      <div className="segments filters">
-        {["All", "Draft", "Scheduled", "Available", "Closed", "Finalized"].map(
-          (x) => (
-            <button
-              key={x}
-              aria-pressed={x === status}
-              onClick={() => {
-                turn(0);
-                set(x);
-              }}
-            >
-              {x}
-            </button>
-          ),
-        )}
-      </div>
+      <Segments
+        options={[
+          "All",
+          "Draft",
+          "Scheduled",
+          "Available",
+          "Closed",
+          "Finalized",
+        ]}
+        current={status}
+        set={(value) => {
+          turn(0);
+          set(value);
+        }}
+      />
       {status !== "Draft" && (
         <>
           <TableFrame label="assessments" className="exams">
-              <thead>
-                <tr>
-                  {["Title", "Class", "Closes", "Status", "Actions"].map(
-                    (x) => (
-                      <th
-                        key={x}
-                        aria-sort={
-                          sort === x
-                            ? "ascending"
-                            : sort === "-" + x
-                              ? "descending"
-                              : "none"
-                        }
-                      >
-                        {["Class", "Actions"].includes(x) ? (
-                          x
-                        ) : (
-                          <button
-                            onClick={() => order(sort === x ? "-" + x : x)}
-                          >
-                            {x}{" "}
-                            {sort === x ? "↑" : sort === "-" + x ? "↓" : "↕"}
-                          </button>
-                        )}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(start, start + 5).map((q) => (
-                  <React.Fragment key={q.id}>
-                    <tr>
-                      <td>
-                        <div className="inline">
-                          <FileText />
-                          <div>
-                            <b>{q.title}</b>
-                            <VisibilityStatus item={q} />
-                            <small>
-                              {q.questions.length}{" "}
-                              {q.questions.length === 1
-                                ? "question"
-                                : "questions"}{" "}
-                              · {q.type || "Quiz"} · {q.seconds}s · {q.term}
-                            </small>
-                          </div>
+            <thead>
+              <tr>
+                {["Title", "Closes", "Status", "Actions"].map((x) => (
+                  <th
+                    key={x}
+                    aria-sort={
+                      sort === x
+                        ? "ascending"
+                        : sort === "-" + x
+                          ? "descending"
+                          : "none"
+                    }
+                  >
+                    {x === "Actions" ? (
+                      x
+                    ) : (
+                      <button onClick={() => order(sort === x ? "-" + x : x)}>
+                        {x} {sort === x ? "↑" : sort === "-" + x ? "↓" : "↕"}
+                      </button>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(start, start + 5).map((q) => (
+                <React.Fragment key={q.id}>
+                  <tr>
+                    <td>
+                      <div className="inline">
+                        <FileText />
+                        <div>
+                          <b>{q.title}</b>
+                          <VisibilityStatus item={q} />
+                          <small>
+                            {q.questions.length}{" "}
+                            {q.questions.length === 1
+                              ? "question"
+                              : "questions"}{" "}
+                            · {q.type || "Quiz"} · {q.seconds}s{q.term ? " · " + q.term : ""}
+                          </small>
                         </div>
-                      </td>
-                      <td data-label="Class">{room.name}</td>
-                      <td data-label="Closes">{displayTime(q.end)}</td>
-                      <td data-label="Status">
-                        <span className={"badge " + state(q)}>
-                          ● {state(q)}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="inline">
-                          <a
-                            href={href("Assessment results", room.id, q.id)}
-                            role="button"
-                          >
-                            Results
-                          </a>
+                      </div>
+                    </td>
+                    <td data-label="Closes">{displayTime(q.end)}</td>
+                    <td data-label="Status">
+                      <span className={"badge " + state(q)}>● {state(q)}</span>
+                    </td>
+                    <td>
+                      <div className="inline rowLinks">
+                        <a
+                          href={href("Assessment results", room.id, q.id)}
+                          role="button"
+                        >
+                          Results
+                        </a>
+                        {["Scheduled", "Available"].includes(state(q)) &&
+                          !room.attempts.some((a) => a.quiz === q.id) && (
+                            <a href={href("Assessment editor", room.id, q.id)}>
+                              Edit
+                            </a>
+                          )}
+                        <RecordActions title={q.title}>
                           <VisibilityControls item={q} noun="assessment" />
                           {q.file && (
                             <button
@@ -214,33 +206,32 @@ export function AssessmentTable({
                               "Save schedule",
                               q.title,
                             )}
-                          {["Scheduled", "Available"].includes(state(q)) &&
-                            !room.attempts.some((a) => a.quiz === q.id) && (
-                              <a
-                                href={href("Assessment editor", room.id, q.id)}
-                              >
-                                Edit
-                              </a>
-                            )}
                           <button
                             className="link destructive"
                             onClick={() => remove(q.id, q.title)}
                           >
-                            Delete
+                            Delete assessment
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </TableFrame> {!rows.length && <div className="empty">No matching assessments</div>}
+                        </RecordActions>
+                      </div>
+                    </td>
+                  </tr>
+                </React.Fragment>
+              ))}
+            </tbody>
+          </TableFrame>{" "}
+          {!rows.length && <div className="empty">No matching assessments</div>}
           <div className="spread">
             <small>
               Showing {rows.length ? start + 1 : 0}–
               {Math.min(rows.length, start + 5)} of {rows.length} assessments
             </small>
-            <Pagination page={start/5} pages={pages} move={turn} label="assessments"/>
+            <Pagination
+              page={start / 5}
+              pages={pages}
+              move={turn}
+              label="assessments"
+            />
           </div>
         </>
       )}

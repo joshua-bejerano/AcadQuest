@@ -1,3 +1,4 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { DetailCover } from "./Details";
 import { confirmTask } from "../../../packages/shared/processing";
 import { View } from "react-native";
@@ -63,13 +64,13 @@ export function QuizAttempt({
         <View style={[s.group, { alignItems: "center", padding: 24, gap: 10 }]}>
           <Art
             name={
-              a.score * 100 >= q.pass * a.order.length ? "trophy" : "target"
+              a.score * 100 >= q.pass * (a.possible??a.order.length) ? "trophy" : "target"
             }
             size={86}
           />
-          <Text style={s.title}>{a.score + " / " + a.order.length}</Text>
+          <Text style={s.title}>{a.score + " / " + (a.possible??a.order.length)}</Text>
           {note(
-            a.score * 100 >= q.pass * a.order.length
+            a.score * 100 >= q.pass * (a.possible??a.order.length)
               ? "Passed"
               : "Below passing score",
           )}
@@ -80,10 +81,10 @@ export function QuizAttempt({
           {a.review?.map((x, i) => (
             <View key={i}>
               <Text style={s.label}>
-                {x.prompt} · {x.correct ? "Correct" : "Incorrect"}
+                {x.prompt} · {x.correct ? "Correct" : x.earned>0 ? "Partial credit" : "Incorrect"}
               </Text>
               {note("Your answer · " + (x.response || "Unanswered"))}
-              {note("Accepted · " + x.expected)}
+              {note("Accepted · " + x.expected)}{note(x.earned+" / "+x.points+" "+(x.feedback||""))}
             </View>
           ))}
         </View>
@@ -115,7 +116,7 @@ export function QuizAttempt({
             s.row,
             {
               backgroundColor: c.selected,
-              borderRadius: 20,
+              borderRadius: surfaceRadius,
               paddingVertical: 6,
               paddingHorizontal: 12,
               gap: 5,
@@ -149,8 +150,9 @@ export function QuizAttempt({
         </Text>
         {p.kind && (
           <>
+            {note((p.points??1)+" pt · "+(p.caseSensitive?"Match case":"Case insensitive"))}
             <Input
-              label="Your answer"
+              label="Your answer" exactText
               value={value}
               editable={!busy}
               set={write}

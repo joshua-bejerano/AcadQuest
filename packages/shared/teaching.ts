@@ -35,6 +35,7 @@ export type Preview = {
   points: number;
   mcq: number;
   tf: number;
+  identification?: number;
 };
 export type Dashboard = {
   next: Partial<

@@ -7,11 +7,11 @@ import {
   type Source,
 } from "./search";
 
-export function useSuggestions<T>(source: Source<T>) {
+export function useSuggestions<T>(source: Source<T>, controlledQuery?: string) {
   const [text, change] = useState("");
   const [focused, focus] = useState(false);
   const [retryVersion, retry] = useState(0);
-  const query = focused ? normalize(text) : "";
+  const query = controlledQuery !== undefined ? normalize(controlledQuery) : focused ? normalize(text) : "";
   const ready = query.length >= 2;
   // A new source means a new room snapshot, set of permissions or bank filter.
   const cache = useMemo(

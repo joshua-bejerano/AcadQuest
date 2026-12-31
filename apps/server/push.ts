@@ -1,3 +1,5 @@
+import type { Router } from "express";
+import { sendDirect, webKeys, webSchema } from "./directPush.ts";
 import { createHash, randomUUID } from "node:crypto";
 import mongoose, { type ClientSession } from "mongoose";
 import { z } from "zod";
@@ -11,6 +13,10 @@ type Event =
   | { kind: "badge" }
   | {
       kind:
+        | "post" | "postReply"
+        | "classUpdate"
+        | "available"
+        | "examReminder"
         | "lesson"
         | "activity"
         | "quiz"
@@ -35,22 +41,38 @@ type Job = {
   runAt: Date;
   expires: Date;
   tries: number;
+  notice?: string;
   ticket?: string;
   lease?: string;
 };
 const db = () => mongoose.connection.db!;
 const jobs = () => db().collection<Job>("pushJobs");
+type Notice = {
+  _id: string;
+  user: string;
+  created: Date;
+  expires: Date;
+  event: Event;
+  read: boolean;
+};
+export const notices = () => db().collection<Notice>("notifications");
 const sessions = () =>
   db().collection<{
     user: string;
     sid: string;
     end: Date;
     pushToken?: string;
+    webSubscription?: z.infer<typeof webSchema>;
     installation?: string;
   }>("sessions");
 const hour = 3600000;
 export async function indexPush() {
   await Promise.all([
+    notices().createIndex({ user: 1, created: -1, _id: -1 }),
+    notices().createIndex({ user: 1, read: 1, expires: 1 }),
+    notices().createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
+    classes().createIndex({ "data.quizzes.end": 1 }),
+    classes().createIndex({ "data.quizzes.start": 1 }),
     sessions().createIndex({ pushToken: 1 }, { unique: true, sparse: true }),
     sessions().createIndex({ installation: 1 }, { unique: true, sparse: true }),
     sessions().createIndex({ user: 1, end: 1 }),
@@ -62,9 +84,11 @@ export async function indexPush() {
 
 const tokenSchema = z
   .string()
-  .max(256)
-  .regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/);
-const detach = { $unset: { pushToken: "", installation: "" } } as const;
+  .max(4096)
+  .regex(/^(?:(Expo|Exponent)PushToken\[[^\]]+\]|fcm:[\w:-]{30,4092})$/);
+const detach = {
+  $unset: { pushToken: "", installation: "", webSubscription: "" },
+} as const;
 export async function registerPush(user: string, sid: string, input: unknown) {
   const { token, installation, account } = z
     .object({
@@ -140,6 +164,56 @@ export async function queuePush(
   if (!ids.length) return;
   const now = new Date(),
     records: Job[] = [];
+  ids = [...new Set(ids)];
+  const keys = new Map<string, string>();
+  if (event.kind !== "badge") {
+    const setting =
+      event.kind === "message"
+        ? "privacy.messageNotifications"
+        : "privacy.classNotifications";
+    ids = await members().distinct(
+      "id",
+      { id: { $in: ids }, [setting]: { $ne: false } },
+      { session },
+    );
+    if (!ids.length) return;
+    const scheduled =
+      event.kind === "reminder" ||
+      event.kind === "available" ||
+      event.kind === "examReminder";
+    const rows = ids.map((user) => {
+      const _id = scheduled
+        ? createHash("sha256")
+            .update(
+              [user, event.kind, event.room, event.item, event.due].join(":"),
+            )
+            .digest("hex")
+        : randomUUID();
+      keys.set(user, _id);
+      return {
+        _id,
+        user,
+        event,
+        read: false,
+        created: now,
+        expires: new Date(+now + 30 * 24 * hour),
+      };
+    });
+    if (scheduled) {
+      const result = await notices().bulkWrite(
+        rows.map((row) => ({
+          updateOne: {
+            filter: { _id: row._id },
+            update: { $setOnInsert: row },
+            upsert: true,
+          },
+        })),
+        { session },
+      );
+      ids = Object.keys(result.upsertedIds).map((i) => rows[Number(i)].user);
+      if (!ids.length) return;
+    } else await notices().insertMany(rows, { session });
+  }
   for (const [user, tokens] of await devices(ids, session))
     for (const token of tokens) {
       const _id =
@@ -152,6 +226,7 @@ export async function queuePush(
           : randomUUID();
       records.push({
         _id,
+        notice: keys.get(user),
         event,
         user,
         token,
@@ -177,6 +252,8 @@ export async function queuePush(
 // Capture only the fields that can publish an event, never documents or quiz answers.
 export function publication(r: Room) {
   return {
+    name: r.name,
+    students: new Set(r.members.filter((m) => m.active).map((m) => m.id)),
     visible: new Set(
       [...r.lessons, ...r.quizzes, ...r.tasks]
         .filter((x) => !x.hidden && !x.draft)
@@ -188,13 +265,17 @@ export function publication(r: Room) {
         t.work.map((w) => [t.id + w.student, w.grade] as const),
       ),
     ),
-    scored: new Set(
-      r.attempts.filter((a) => a.score != null).map((a) => a.student + a.quiz),
+    scored: new Map(
+      r.attempts.map((a) => [a.student + a.quiz, a.score] as const),
     ),
     final: new Set(r.quizzes.filter((q) => q.final).map((q) => q.id)),
     rewards: new Set(r.rewards.map((x) => x.id)),
     claims: new Map(r.claims.map((x) => [x.id, x.status])),
   };
+}
+export function stampPublications(before: ReturnType<typeof publication>, room: Room, now = Date.now()) {
+  for (const item of [...room.lessons,...room.tasks,...room.quizzes])
+    if (!item.hidden && !item.draft && !before.visible.has(item.id)) item.publishedAt = now;
 }
 export async function classChanges(
   before: ReturnType<typeof publication>,
@@ -208,14 +289,21 @@ export async function classChanges(
     ids = students,
     extra = {},
   ) => queuePush(ids, { kind, item, room: r.id, ...extra }, session);
+  const updated = students.filter(
+    (id) => r.name !== before.name || !before.students.has(id),
+  );
+  if (updated.length) await send("classUpdate", r.id, updated);
   for (const [kind, items] of [
     ["lesson", r.lessons],
     ["activity", r.tasks],
     ["quiz", r.quizzes],
   ] as const)
     for (const x of items)
-      if (!x.hidden && !x.draft && !before.visible.has(x.id))
-        await send(kind, x.id);
+      if (!x.hidden && !x.draft && !before.visible.has(x.id)) {
+        if (kind === "quiz" && x.start && x.start <= Date.now())
+          await send("available", x.id, students, { due: x.start });
+        else await send(kind, x.id);
+      }
   for (const t of r.tasks)
     if (!t.draft && !t.hidden) {
       if (before.visible.has(t.id) && before.deadlines.get(t.id) !== t.due)
@@ -225,7 +313,7 @@ export async function classChanges(
           await send("grade", t.id, [w.student]);
     }
   for (const a of r.attempts)
-    if (a.score != null && !before.scored.has(a.student + a.quiz))
+    if (a.score != null && before.scored.get(a.student + a.quiz) !== a.score)
       await send("result", a.quiz, [a.student]);
   for (const q of r.quizzes)
     if (q.final && !before.final.has(q.id)) {
@@ -250,6 +338,57 @@ export async function classChanges(
     }
 }
 export async function reminders(now = Date.now()) {
+  const { releasePosts } = await import("./posts.ts");
+  await releasePosts(now);
+  for await (const { data: r } of classes().find(
+    {
+      $or: [
+        { "data.quizzes.start": { $gt: now - hour, $lte: now } },
+        { "data.quizzes.end": { $gt: now, $lte: now + hour } },
+      ],
+    },
+    {
+      projection: {
+        "data.id": 1,
+        "data.members": 1,
+        "data.quizzes.id": 1,
+        "data.quizzes.start": 1,
+        "data.quizzes.end": 1,
+        "data.quizzes.hidden": 1,
+        "data.quizzes.draft": 1,
+        "data.attempts.student": 1,
+        "data.attempts.quiz": 1,
+        "data.attempts.score": 1,
+      },
+    },
+  )) {
+    for (const q of r.quizzes)
+      if (!q.hidden && !q.draft && statusOf(q, now) === "Available") {
+        const pending = r.members
+          .filter(
+            (m) =>
+              m.active &&
+              !r.attempts.some(
+                (a) => a.student === m.id && a.quiz === q.id && a.score != null,
+              ),
+          )
+          .map((m) => m.id);
+        if (q.end <= now + hour)
+          await queuePush(pending, {
+            kind: "examReminder",
+            room: r.id,
+            item: q.id,
+            due: q.end,
+          });
+        else if (q.start && q.start <= now && q.start > now - hour)
+          await queuePush(pending, {
+            kind: "available",
+            room: r.id,
+            item: q.id,
+            due: q.start,
+          });
+      }
+  }
   for await (const { data: r } of classes().find(
     {
       "data.tasks": { $elemMatch: { due: { $gt: now, $lte: now + hour } } },
@@ -287,7 +426,45 @@ export async function reminders(now = Date.now()) {
   }
 }
 
-async function content(event: Event, user: Member, rooms: Map<string, Room>) {
+async function historyMessages(rows: Notice[], user: Member) {
+  const messages = rows.flatMap((r) =>
+    r.event.kind === "message" ? [r.event] : [],
+  );
+  if (!messages.length || user.privacy?.messageNotifications === false) return;
+  const peers = await members()
+    .find(
+      {
+        id: { $in: messages.map((m) => m.sender) },
+        ...activeAccount,
+        blocked: { $ne: user.id },
+      },
+      { projection: { id: 1, name: 1 } },
+    )
+    .toArray();
+  const records = await db()
+    .collection("messages")
+    .find(
+      {
+        $or: messages.map(({ sender, sequence }) => ({
+          sender,
+          sequence,
+          thread: [user.id, sender].sort().join(":"),
+        })),
+      },
+      { projection: { sender: 1, sequence: 1, text: 1 } },
+    )
+    .toArray();
+  return {
+    peers: new Map(peers.map((p) => [p.id, p])),
+    records: new Map(records.map((m) => [m.sender + ":" + m.sequence, m])),
+  };
+}
+async function content(
+  event: Event,
+  user: Member,
+  rooms: Map<string, Room>,
+  history?: Awaited<ReturnType<typeof historyMessages>>,
+) {
   if (event.kind === "badge")
     return user.privacy?.messageNotifications === false ? null : {};
   if (event.kind === "message") {
@@ -296,30 +473,35 @@ async function content(event: Event, user: Member, rooms: Map<string, Room>) {
       user.blocked?.includes(event.sender)
     )
       return;
-    const peer = await members().findOne(
-      { id: event.sender, ...activeAccount, blocked: { $ne: user.id } },
-      { projection: { name: 1 } },
-    );
+    const peer = history
+      ? history.peers.get(event.sender)
+      : await members().findOne(
+          { id: event.sender, ...activeAccount, blocked: { $ne: user.id } },
+          { projection: { name: 1 } },
+        );
     const thread = [user.id, event.sender].sort().join(":");
     if (
       !peer ||
-      !(await db()
-        .collection<{ _id: string }>("conversations")
-        .findOne(
-          {
-            _id: thread,
-            ["read." + user.id]: { $not: { $gte: event.sequence } },
-          },
-          { projection: { _id: 1 } },
-        ))
+      (!history &&
+        !(await db()
+          .collection<{ _id: string }>("conversations")
+          .findOne(
+            {
+              _id: thread,
+              ["read." + user.id]: { $not: { $gte: event.sequence } },
+            },
+            { projection: { _id: 1 } },
+          )))
     )
       return;
-    const message = await db()
-      .collection("messages")
-      .findOne(
-        { thread, sender: event.sender, sequence: event.sequence },
-        { projection: { text: 1 } },
-      );
+    const message = history
+      ? history.records.get(event.sender + ":" + event.sequence)
+      : await db()
+          .collection("messages")
+          .findOne(
+            { thread, sender: event.sender, sequence: event.sequence },
+            { projection: { text: 1 } },
+          );
     if (!message) return;
     return {
       title: user.privacy?.previews ? peer.name : "New message",
@@ -329,11 +511,12 @@ async function content(event: Event, user: Member, rooms: Map<string, Room>) {
       url: "/conversation?id=" + event.sender,
     };
   }
-  if (user.privacy?.classNotifications === false) return;
+  if (user.privacy?.classNotifications === false ||
+      ["admin", "announcement"].includes(event.kind)) return;
   const r = rooms.get(event.room);
   if (
     !r ||
-    (event.kind === "request"
+    (event.kind === "postReply" && user.id === r.owner ? false : event.kind === "request"
       ? user.id !== r.owner
       : !r.members.some((m) => m.active && m.id === user.id))
   )
@@ -341,6 +524,35 @@ async function content(event: Event, user: Member, rooms: Map<string, Room>) {
   const { item, kind } = event;
   const link = (path: string) =>
     "/" + path + "?roomId=" + r.id + "&item=" + item;
+  if(kind==="post"||kind==="postReply")return {
+    title:r.name,body:kind==="post"?"New class post":"New comment in your class discussion",
+    url:(r.owner===user.id?"/teaching-class":"/classroom")+"?roomId="+r.id+"&view=posts"
+  };
+  if (kind === "classUpdate")
+    return {
+      title: "Class updated",
+      body: r.name,
+      url: "/classroom?roomId=" + r.id,
+    };
+  if (kind === "examReminder" || kind === "available") {
+    const quiz = r.quizzes.find((q) => q.id === item);
+    if (
+      !quiz ||
+      quiz.hidden ||
+      quiz.draft ||
+      statusOf(quiz) !== "Available" ||
+      event.due !== (kind === "available" ? quiz.start : quiz.end)
+    )
+      return;
+    return {
+      title:
+        kind === "available"
+          ? "Assessment available"
+          : "Assessment due within an hour",
+      body: quiz.title,
+      url: link("quiz"),
+    };
+  }
   if (kind === "request" || kind === "claim") {
     const claim = r.claims.find(
       (c) => c.id === item && c.status === event.status,
@@ -449,7 +661,7 @@ async function payload(job: Job, member: Member, rooms: Map<string, Room>) {
     body: data.body?.slice(0, 200),
     sound: "default",
     channelId: "default",
-    data: { url: data.url, userId: user, eventId: job._id },
+    data: { url: data.url, userId: user, eventId: job.notice ?? job._id },
     ttl:
       event.kind === "reminder"
         ? Math.max(1, Math.floor((event.due! - Date.now()) / 1000))
@@ -574,50 +786,12 @@ export async function processPushJobs() {
       await members()
         .find(
           { id: { $in: idsToSend }, ...activeAccount },
-          { projection: { id: 1, privacy: 1, blocked: 1 } },
+          { projection: { id: 1, teacher: 1, privacy: 1, blocked: 1 } },
         )
         .toArray()
     ).map((member) => [member.id, member]),
   );
-  const roomIds = [
-    ...new Set(
-      sends.flatMap(({ event }) => ("room" in event ? [event.room] : [])),
-    ),
-  ];
-  const rooms = new Map<string, Room>();
-  if (roomIds.length)
-    for await (const { data } of classes().find(
-      { "data.id": { $in: roomIds } },
-      {
-        projection: {
-          "data.id": 1,
-          "data.name": 1,
-          "data.owner": 1,
-          "data.members": 1,
-          "data.lessons.id": 1,
-          "data.lessons.title": 1,
-          "data.lessons.draft": 1,
-          "data.lessons.hidden": 1,
-          "data.quizzes.id": 1,
-          "data.quizzes.title": 1,
-          "data.quizzes.draft": 1,
-          "data.quizzes.hidden": 1,
-          "data.tasks.id": 1,
-          "data.tasks.title": 1,
-          "data.tasks.due": 1,
-          "data.tasks.start": 1,
-          "data.tasks.end": 1,
-          "data.tasks.draft": 1,
-          "data.tasks.hidden": 1,
-          "data.tasks.work.student": 1,
-          "data.claims.id": 1,
-          "data.claims.student": 1,
-          "data.claims.status": 1,
-          "data.rewards": 1,
-        },
-      },
-    ))
-      rooms.set(data.id, data);
+  const rooms = await loadRooms(sends);
   const messages = await Promise.all(
     sends.map((job) => {
       const member = users.get(job.user);
@@ -625,14 +799,56 @@ export async function processPushJobs() {
         return payload(job, member, rooms);
     }),
   );
-  const ready = sends.filter((_, i) => messages[i]);
+  const ready: Job[] = [];
+  const outgoing: typeof messages = [];
+  await Promise.all(
+    sends.map(async (job, i) => {
+      const message = messages[i];
+      if (!message) return;
+      if (!/^(web|fcm):/.test(job.token)) {
+        ready.push(job);
+        outgoing.push(message);
+        return;
+      }
+      if (!message.data?.url || !message.title) return finish(job, null);
+      const subscription = job.token.startsWith("web:")
+        ? (
+            await sessions().findOne({
+              user: job.user,
+              pushToken: job.token,
+              end: { $gt: new Date() },
+            })
+          )?.webSubscription
+        : undefined;
+      const result = await sendDirect(
+        job.token,
+        subscription,
+        {
+          title: message.title,
+          body: message.body ?? "",
+          ...message.data,
+          url: message.data.url,
+          web: webRoute(message.data.url, users.get(job.user)?.teacher),
+        },
+        message.ttl!,
+      );
+      await finish(
+        job,
+        result === "retry"
+          ? undefined
+          : result === "invalid"
+            ? { status: "error", details: { error: "DeviceNotRegistered" } }
+            : null,
+      );
+    }),
+  );
   await Promise.all(
     sends.filter((_, i) => !messages[i]).map((j) => finish(j, null)),
   );
   if (!ready.length) return;
   const data: Result[] | undefined | null = await expo(
     "send",
-    messages.filter(Boolean),
+    outgoing.filter(Boolean),
   ).catch(() => undefined);
   await Promise.all(
     ready.map((j, i) => finish(j, data === null ? null : data?.[i])),
@@ -657,6 +873,203 @@ export function startPushWorker() {
       running = false;
     }
   }
-  void tick();
-  setInterval(tick, 2000).unref();
+  let current = tick();
+  const timer = setInterval(() => {
+    if (!running) current = tick();
+  }, 2000);
+  return () => {
+    clearInterval(timer);
+    return current;
+  };
+}
+
+async function loadRooms(sends: { event: Event }[]) {
+  const roomIds = [
+    ...new Set(
+      sends.flatMap(({ event }) => ("room" in event ? [event.room] : [])),
+    ),
+  ];
+  const rooms = new Map<string, Room>();
+  if (roomIds.length)
+    for await (const { data } of classes().find(
+      { "data.id": { $in: roomIds } },
+      {
+        projection: {
+          "data.id": 1,
+          "data.name": 1,
+          "data.owner": 1,
+          "data.members": 1,
+          "data.lessons.id": 1,
+          "data.lessons.title": 1,
+          "data.lessons.draft": 1,
+          "data.lessons.hidden": 1,
+          "data.quizzes.id": 1,
+          "data.quizzes.start": 1,
+          "data.quizzes.end": 1,
+          "data.quizzes.title": 1,
+          "data.quizzes.draft": 1,
+          "data.quizzes.hidden": 1,
+          "data.tasks.id": 1,
+          "data.tasks.title": 1,
+          "data.tasks.due": 1,
+          "data.tasks.start": 1,
+          "data.tasks.end": 1,
+          "data.tasks.draft": 1,
+          "data.tasks.hidden": 1,
+          "data.tasks.work.student": 1,
+          "data.claims.id": 1,
+          "data.claims.student": 1,
+          "data.claims.status": 1,
+          "data.rewards": 1,
+        },
+      },
+    ))
+      rooms.set(data.id, data);
+  return rooms;
+}
+function webRoute(url: string, teacher = false) {
+  const u = new URL(url, "https://internal.invalid");
+  const item = u.searchParams.get("item"),
+    room = u.searchParams.get("roomId");
+  const query = "?class=" + room + "&item=" + item;
+  if(room&&u.searchParams.get("view")==="posts")return "/classes/"+room+"?view=posts";
+  switch (u.pathname) {
+    case "/conversation":
+      return "/messages?peer=" + u.searchParams.get("id");
+    case "/lesson":
+      return "/lessons/" + item;
+    case "/quiz":
+      return "/assessments" + query;
+    case "/activity":
+      return "/activities" + query;
+    case "/classroom":
+      return "/classes/" + room;
+    case "/class-rewards":
+      return "/rewards?class=" + room + "&view=History&claim=" + item;
+    case "/reward-details":
+      return "/rewards" + query;
+    case "/teaching-class":
+      return (
+        "/rewards?class=" + room + "&claim=" + u.searchParams.get("target")
+      );
+    default:
+      return (
+        (teacher ? "/dashboard" : "/student/dashboard") + "?notifications=1"
+      );
+  }
+}
+export function notificationRoutes(api: Router) {
+  api.get("/notifications/config", (_req, res) =>
+    res.json({ fcm: !!process.env.FCM_PROJECT_ID }),
+  );
+  // Retired events may remain until the notification TTL expires.
+  const currentEvents = { "event.kind": { $nin: ["admin", "announcement"] } };
+  api.get("/notifications", async (req, res) => {
+    const user: Member = res.locals.user;
+    const limit = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .default(50)
+      .parse(req.query.limit);
+    const status = z.enum(["All", "Read", "Unread"]).default("All").parse(req.query.status);
+    const rows = await notices()
+      .find({
+        user: user.id,
+        expires: { $gt: new Date() },
+        ...currentEvents,
+        ...(status !== "All" && { read: status === "Read" }),
+      })
+      .sort({ created: -1, _id: -1 })
+      .limit(limit + 1)
+      .toArray();
+    const more = rows.length > limit;
+    if (more) rows.pop();
+    const filter = {
+      user: user.id,
+      read: false,
+      expires: { $gt: new Date() },
+      "event.kind": { $nin: [...currentEvents["event.kind"].$nin,
+        ...(user.privacy?.messageNotifications === false ? ["message"] : [])] },
+      ...(user.privacy?.classNotifications === false && {
+        "event.room": { $exists: false },
+      }),
+    };
+    const [rooms, history, count] = await Promise.all([
+      loadRooms(rows),
+      historyMessages(rows, user),
+      notices().countDocuments(filter),
+    ]);
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const data = await content(row.event, user, rooms, history);
+        if (!data?.url) return;
+        return {
+          ...data,
+          web: webRoute(data.url, user.teacher),
+          id: row._id,
+          time: +row.created,
+          read: row.read,
+        };
+      }),
+    );
+    const obsolete = rows
+      .filter((row, i) => !items[i] && !row.read)
+      .map((row) => row._id);
+    if (obsolete.length)
+      await notices().updateMany(
+        { user: user.id, _id: { $in: obsolete } },
+        { $set: { read: true } },
+      );
+    const unread = more || status === "Read"
+      ? Math.max(0, count - obsolete.length)
+      : items.filter((i) => i && !i.read).length;
+    res.set("Cache-Control", "private,no-store").json({
+      unread,
+      items: items.filter(Boolean),
+      more: more && limit < 500,
+      sound: user.privacy?.notificationSound !== false,
+      haptics: user.privacy?.notificationHaptics !== false,
+      vapid: webKeys()?.publicKey,
+      fcm: !!process.env.FCM_PROJECT_ID,
+    });
+  });
+  api.post("/notifications/read", async (req, res) => {
+    if (req.body?.through) {
+      const time = z.number().int().positive().parse(req.body.through);
+      await notices().updateMany(
+        {
+          user: res.locals.user.id,
+          read: false,
+          created: { $lte: new Date(Math.min(Date.now(), time)) },
+        },
+        { $set: { read: true } },
+      );
+      return res.json({ ok: true });
+    }
+    const { ids } = z
+      .object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500) })
+      .parse(req.body);
+    await notices().updateMany(
+      { user: res.locals.user.id, _id: { $in: ids }, read: false },
+      { $set: { read: true } },
+    );
+    res.json({ ok: true });
+  });
+  api.post("/notifications/web", async (req, res) => {
+    check(webKeys(), "Browser push is not configured.");
+    const webSubscription = webSchema.parse(req.body);
+    const pushToken =
+      "web:" +
+      createHash("sha256").update(webSubscription.endpoint).digest("hex");
+    const sid = res.locals.sid;
+    await sessions().updateMany({ sid: { $ne: sid }, pushToken }, detach);
+    const result = await sessions().updateOne(
+      { sid, user: res.locals.user.id, end: { $gt: new Date() } },
+      { $set: { pushToken, webSubscription } },
+    );
+    check(result.matchedCount);
+    res.json({ ok: true });
+  });
 }

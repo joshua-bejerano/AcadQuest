@@ -1,3 +1,4 @@
+import { Loader } from "./Loader";
 import { useId, useMemo, useState, useRef } from "react";
 import {
   Search,
@@ -70,6 +71,7 @@ export function SearchField<T>({
     return { label, Icon };
   };
   const s = useSuggestions(source);
+  const shortcuts = toolbar ? s.shortcuts : [];
   const [active, setHighlight] = useState(-1);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -79,13 +81,13 @@ export function SearchField<T>({
   const resultGroups = useMemo(() => {
     const groups = new Map<string, { index: number; item: (typeof s.items)[number] }[]>();
     s.items.forEach((item, index) => {
-      const category = searchCategory(item.detail);
+      const category = toolbar ? searchCategory(item.detail) : "Results";
       const group = groups.get(category) || [];
       group.push({ index, item });
       groups.set(category, group);
     });
     return [...groups.entries()];
-  }, [s.items]);
+  }, [s.items, toolbar]);
   function close() {
     s.focus(false);
     setHighlight(-1);
@@ -127,11 +129,11 @@ export function SearchField<T>({
       }}
     >
       <div className={toolbar ? "searchField search" : "searchField"}>
-        {toolbar && (
+        {toolbar ? (
           <span className="lens">
             <Search />
           </span>
-        )}
+        ) : <Search size={20} aria-hidden="true" />}
         <input
           ref={input}
           type="text"
@@ -160,11 +162,11 @@ export function SearchField<T>({
               e.preventDefault();
               if (s.open && s.items.length)
                 choose(chosen >= 0 ? chosen : 0);
-              else if (s.open && !s.text && s.shortcuts.length)
-                runShortcut(s.shortcuts[0].query);
+              else if (s.open && !s.text && shortcuts.length)
+                runShortcut(shortcuts[0].query);
               return;
             }
-            if (e.key === "ArrowDown" && !s.text && s.shortcuts.length) {
+            if (e.key === "ArrowDown" && !s.text && shortcuts.length) {
               e.preventDefault();
               shortcutList.current?.querySelector("button")?.focus();
               return;
@@ -223,15 +225,15 @@ export function SearchField<T>({
                 }
                 role="status"
               >
-                {s.loading && <i aria-hidden="true" />}
+                {s.loading && <Loader />}
                 {s.message}
               </p>
             ))}
-          {!s.text && s.shortcuts.length > 0 && (
+          {!s.text && shortcuts.length > 0 && (
             <>
               <p className="searchSectionLabel">Explore your workspace</p>
               <div className="searchShortcutList" ref={shortcutList}>
-                {s.shortcuts.map((shortcut) => {
+                {shortcuts.map((shortcut) => {
                   const { Icon } = categoryIcon(shortcut.label);
                   return (
                     <button
@@ -268,7 +270,7 @@ export function SearchField<T>({
                 </p>
                 {entries.map(({ item, index }) => {
                   const { Icon } = categoryIcon(category);
-                  const context = item.detail.includes(" · ")
+                  const context = !toolbar ? item.detail : item.detail.includes(" · ")
                     ? item.detail.slice(item.detail.indexOf(" · ") + 3)
                     : "";
                   return (
@@ -286,7 +288,7 @@ export function SearchField<T>({
                       </span>
                       <span className="suggestionCopy">
                         <b>{highlight(item.title, s.text)}</b>
-                        {context && <small>{context}</small>}
+                        {context && <small>{highlight(context, s.text)}</small>}
                       </span>
                       <span className="searchResultArrow" aria-hidden="true">›</span>
                     </button>
@@ -297,7 +299,7 @@ export function SearchField<T>({
           </div>
           {!s.text && !s.items.length && (
             <p className="searchEmptyHint">
-              Type at least 2 characters to search this workspace.
+              Type at least 2 characters to search.
             </p>
           )}
           {s.text && s.count !== undefined && s.count > 0 && (

@@ -1,6 +1,7 @@
 import { markUrl } from "../../../packages/shared/brand";
 import { useSyncExternalStore } from "react";
 import {
+  motionTiming,
   floatingShadow,
   shadow,
   sizes,
@@ -43,6 +44,8 @@ function update() {
     root.style.setProperty("--space-" + value / 4, value + "px");
   for (const [key, value] of Object.entries(sizes))
     root.style.setProperty("--size-" + key, value + "px");
+  for (const [key, value] of Object.entries(motionTiming))
+    root.style.setProperty("--" + key, value + "ms");
   root.style.setProperty("--card-shadow", shadow);
   root.style.setProperty("--floating-shadow", floatingShadow);
   for (const [key, value] of Object.entries(colors))

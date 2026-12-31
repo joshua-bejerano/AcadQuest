@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { palette, updatePalette, statusBarStyle } from "../palette.ts";
 import { previewLayout } from "../src/previewLayout.ts";
-import { workspaceResults } from "../src/workspaceResults.ts";
+import { workspaceResults, leaderboardRows, pageMatches } from "../src/workspaceResults.ts";
 import { merge } from "../src/messageHistory.ts";
 
 test("explicit themes own status bar content, System follows the device", () => {
@@ -99,7 +99,16 @@ test("categories filter destinations even with ambiguous names and no query", ()
     ).length,
     0,
   );
-  const teacher = workspaceResults([room], true);
+  const teacher = workspaceResults([room, { ...room, id: "another", lessons: [], members: [{id:"c", name:"Chris",active:true}] }], true);
+  assert.equal(teacher.find("", "Students", "r").length, 2);
+  assert.equal(teacher.find("chris", "Students", "r").length, 0);
+  assert.equal(teacher.find("", "Grades", "r").length, 1);
+  const board = { ...room, leaderboard: [{ name: "Anonymous", earned: 10 }] };
+  const aliases = leaderboardRows([board], "r");
+  assert.equal(pageMatches(aliases, "anna").length, 0);
+  assert.equal(pageMatches(aliases, "ANON")[0].value, "0");
+  assert.deepEqual(leaderboardRows([{...board, members: [room.members[1]]}], "r"), []);
+  assert.equal(pageMatches(Array(15).fill(aliases[0]), "anon").length, 15);
   assert.equal(teacher.find("test", "Lessons").length, 3);
   assert.equal(teacher.find("ann", "Students").length, 2);
   assert.deepEqual(

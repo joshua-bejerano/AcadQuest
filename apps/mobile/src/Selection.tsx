@@ -6,13 +6,13 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Check, ChevronDown } from "lucide-react-native";
+import { Check, ChevronDown, SlidersHorizontal } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import { Text } from "../Type";
 import { palette as c, ThemeMode } from "../palette";
 import { ReduceMotion } from "./Overlay";
 import { Sheet } from "./Sheet";
-import { communityColors } from "./design";
+import { communityColors, motion, layout, radius } from "./design";
 import type { Room } from "../../../packages/shared/index";
 
 export function useSlide(value: number) {
@@ -21,7 +21,7 @@ export function useSlide(value: number) {
   useEffect(() => {
     const slide = Animated.timing(offset, {
       toValue: value,
-      duration: reduced ? 0 : 170,
+      duration: reduced ? 0 : motion.panelMs,
       useNativeDriver: true,
     });
     slide.start();
@@ -35,7 +35,6 @@ type Options = {
   onChange: (value: string) => void;
 };
 export function Segmented({ items, value, onChange }: Options) {
-  const light = useContext(ThemeMode) === "light";
   const { fontScale } = useWindowDimensions();
   const [width, measure] = useState(0);
   const unit = Math.max(0, width - 8) / items.length;
@@ -51,8 +50,8 @@ export function Segmented({ items, value, onChange }: Options) {
       ) : (
         <View
           style={{
-            backgroundColor: light ? "#F0F0F0" : c.surface,
-            borderRadius: 40,
+            backgroundColor: c.group,
+            borderRadius: radius.pill,
             padding: 4,
             flexDirection: "row",
           }}
@@ -65,8 +64,8 @@ export function Segmented({ items, value, onChange }: Options) {
                 top: 4,
                 bottom: 4,
                 width: unit,
-                borderRadius: 40,
-                backgroundColor: light ? "#FFFFFF" : "#444444",
+                borderRadius: radius.pill,
+                backgroundColor: c.raised,
                 shadowColor: c.shadow,
                 shadowOffset: { width: 0, height: 2 },
                 shadowOpacity: 0.14,
@@ -89,7 +88,7 @@ export function Segmented({ items, value, onChange }: Options) {
               }}
               style={{
                 flex: 1,
-                minHeight: 44,
+                minHeight: layout.control,
                 alignItems: "center",
                 justifyContent: "center",
                 paddingHorizontal: 4,
@@ -100,14 +99,7 @@ export function Segmented({ items, value, onChange }: Options) {
                 numberOfLines={1}
                 style={[
                   {
-                    color:
-                      item === value
-                        ? light
-                          ? "#222222"
-                          : c.ink
-                        : light
-                          ? "#717171"
-                          : c.muted,
+                    color: item === value ? c.ink : c.muted,
                     fontSize: 15,
                     textAlign: "center",
                     fontWeight: item === value ? "600" : "500",
@@ -160,7 +152,7 @@ export function Pills({
     )
   )
     return (
-      <SelectionSheet
+      <FilterDropdown
         title={labels ? "Choose class" : "Choose an option"}
         labels={labels ?? new Map(items.map((item) => [item, item]))}
         value={value}
@@ -201,10 +193,10 @@ export function Pills({
             }}
             style={{
               flexShrink: 0,
-              minHeight: 44,
+              minHeight: layout.control,
               paddingHorizontal: selected ? 15 : 16,
               paddingVertical: selected ? 6 : 7,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: selected ? 2 : 1,
               borderColor: selected
                 ? c.mode === "light"
@@ -237,7 +229,7 @@ export function ClassSelector({
   value,
   onChange,
 }: {
-  rooms: Room[];
+  rooms: Pick<Room, "id" | "name" | "section" | "year">[];
   all?: boolean;
   value: string;
   onChange: (id: string) => void;
@@ -257,8 +249,8 @@ export function ClassSelector({
     used.add(name);
   });
   return (
-    <Pills
-      items={[...labels.keys()]}
+    <FilterDropdown
+      title="Choose class"
       labels={labels}
       value={value}
       onChange={onChange}
@@ -266,36 +258,56 @@ export function ClassSelector({
   );
 }
 
-function SelectionSheet({
+export function FilterDropdown({
   labels,
   value,
   onChange,
   title,
 }: Omit<Options, "items"> & { labels: Map<string, string>; title: string }) {
   const [open, setOpen] = useState(false);
+  const rotation = useSlide(open ? 1 : 0);
   return (
     <>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={title + ", " + (labels.get(value) || value)}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        style={{
+        style={({ pressed }) => ({
           alignSelf: "flex-start",
           maxWidth: "100%",
-          borderWidth: 2,
-          borderRadius: 999,
-          borderColor: c.ink,
-          minHeight: 44,
+          borderWidth: 1,
+          borderRadius: radius.pill,
+          borderColor: open ? c.accent : c.border,
+          backgroundColor: pressed || open ? c.selected : c.paper,
+          minHeight: layout.control,
           paddingHorizontal: 16,
           flexDirection: "row",
           alignItems: "center",
           gap: 10,
-        }}
+        })}
       >
-        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "600" }}>
+        <SlidersHorizontal size={18} color={c.ink} />
+        <Text
+          numberOfLines={1}
+          style={{ flexShrink: 1, fontSize: 15, fontWeight: "600" }}
+        >
           {labels.get(value) ?? title}
         </Text>
-        <ChevronDown size={18} color={c.ink} />
+        <Animated.View
+          style={{
+            transform: [
+              {
+                rotate: rotation.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ["0deg", "180deg"],
+                }),
+              },
+            ],
+          }}
+        >
+          <ChevronDown size={18} color={c.ink} />
+        </Animated.View>
       </Pressable>
       {open && (
         <Sheet title={title} close={() => setOpen(false)}>
@@ -308,12 +320,21 @@ function SelectionSheet({
                 setOpen(false);
                 if (id !== value) onChange(id);
               }}
-              style={{
+              style={({ pressed }) => ({
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 12,
-                minHeight: 48,
-              }}
+                minHeight: layout.field,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: radius.pill,
+                backgroundColor:
+                  value === id
+                    ? c.selected
+                    : pressed
+                      ? c.surface
+                      : "transparent",
+              })}
             >
               <Text
                 style={{
@@ -324,11 +345,29 @@ function SelectionSheet({
               >
                 {label}
               </Text>
-              {value === id && <Check size={20} color={c.ink} />}
+              {value === id && <Check size={20} color={c.accent} />}
             </Pressable>
           ))}
         </Sheet>
       )}
     </>
+  );
+}
+
+export function StatusFilter({
+  items,
+  title,
+  value,
+  onChange,
+}: Options & { title: string }) {
+  return (
+    <FilterDropdown
+      title={title}
+      labels={
+        new Map(items.map((x) => [x, x === "All" ? title + " · All" : x]))
+      }
+      value={value}
+      onChange={onChange}
+    />
   );
 }

@@ -1,5 +1,7 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { useEffect, useState, type ReactNode } from "react";
 import { Image } from "react-native";
+import { palette } from "../palette";
 import { api } from "./session";
 export function RewardImage({
   file,
@@ -35,8 +37,8 @@ export function RewardImage({
       style={{
         width: size || "100%",
         aspectRatio: 1,
-        borderRadius: 16,
-        backgroundColor: "#fff",
+        borderRadius: surfaceRadius,
+        backgroundColor: palette.surface,
       }}
     />
   );

@@ -15,6 +15,7 @@ export function redirectSystemPath({
         process.env.EXPO_PUBLIC_APP_URL || process.env.EXPO_PUBLIC_API_URL;
       if (
         site &&
+        !url.username && !url.password &&
         url.protocol === "https:" &&
         url.origin === new URL(site).origin
       ) {

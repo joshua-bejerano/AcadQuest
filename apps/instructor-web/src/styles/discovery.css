@@ -31,7 +31,7 @@
   display: flex;
   align-items: center;
   height: 66px;
-  border-radius: 40px;
+  border-radius: var(--size-controlRadius);
   border: var(--edge);
   background: var(--paper);
   box-shadow: var(--lift);
@@ -46,7 +46,7 @@
   height: 100dvh;
   left: 0;
   right: 0;
-  background: #0005;
+  background: var(--backdrop);
 }
 .track .segment {
   background: none;
@@ -60,7 +60,7 @@
   justify-content: center;
   flex: 1;
   padding: 0 26px;
-  border-radius: 40px;
+  border-radius: var(--size-controlRadius);
   font-size: 14px;
   cursor: pointer;
 }
@@ -129,7 +129,7 @@
   top: calc(100% + 12px);
   width: min(430px, 100%);
   background: var(--paper);
-  border-radius: 30px;
+  border-radius: var(--size-cardRadius);
   padding: 24px;
   box-shadow: var(--float);
   max-height: calc(100dvh - 210px);
@@ -155,7 +155,7 @@
   text-align: left;
   background: none;
   padding: 8px;
-  border-radius: 14px;
+  border-radius: var(--size-cardRadius);
 }
 .suggestPanel > :is(a, button):hover {
   background: var(--surface);
@@ -165,7 +165,7 @@
 }
 .suggestPanel > .segments,
 .searchOptions + .segments {
-  border-radius: 40px;
+  border-radius: var(--size-controlRadius);
   background: var(--selected);
   padding: 4px;
 }
@@ -235,7 +235,7 @@
 }
 .pills :is(a, button) {
   background: var(--surface);
-  border-radius: 40px;
+  border-radius: var(--size-controlRadius);
   color: inherit;
   text-decoration: none;
   flex: none;
@@ -269,7 +269,7 @@ a.tile,
   flex-direction: column;
   align-items: stretch;
   justify-content: start;
-  gap: 3px;
+  gap: 7px;
   color: inherit;
   text-decoration: none;
   background: none;
@@ -280,7 +280,7 @@ a.tile,
 }
 .tile strong,
 .classLink strong {
-  margin: 5px 3px 0;
+  margin: 6px 4px 0;
   font-weight: 600;
 }
 .tile small,
@@ -343,7 +343,7 @@ a.tile,
   background: #fffffff0;
   color: #222;
   padding: 5px 10px;
-  border-radius: 24px;
+  border-radius: var(--size-cardRadius);
   font-weight: 600;
   box-shadow: var(--lift);
   font-size: 12px;
@@ -488,7 +488,7 @@ a.tile,
     justify-content: space-between;
     gap: 16px;
     padding: 16px;
-    border-radius: 24px;
+    border-radius: var(--size-cardRadius);
     background: #dcebff;
     box-shadow: var(--lift);
     text-decoration: none;
@@ -532,7 +532,7 @@ a.tile,
 .mobileCategories,.mobileSubmit,.findGlyph,.findHeading{display:none}
 .categoryTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .categoryTiles button,.mobileCategories button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;font-size:13px;overflow-wrap:anywhere;padding:10px}
-.categoryTiles button{border:var(--rule);border-radius:16px;min-height:104px}
+.categoryTiles button{border:var(--rule);border-radius: var(--size-cardRadius);min-height:104px}
 .categoryTiles button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor;background:var(--surface)}
 .categoryTiles img,.mobileCategories img{width:44px;height:44px;object-fit:contain}
 @media(max-width:760px){
@@ -543,8 +543,8 @@ body:has(.explore.expanded){overflow:hidden}
 .mobileCategories button{flex:none;background:transparent;border-radius:0;border-bottom:3px solid transparent}
 .mobileCategories button[aria-pressed=true]{border-bottom-color:currentColor}
 .mobileSubmit{position:sticky;bottom:0;justify-content:space-between;margin-top:auto;padding:12px 6px calc(12px + env(safe-area-inset-bottom));background:var(--canvas)}
-.mobileSubmit .solid{display:flex;gap:8px;align-items:center;min-height:48px;padding-inline:26px;border-radius:14px}
-.explore.expanded .searchBox .track{flex:none;border-radius:14px;margin-inline:14px;box-shadow:none;border:1px solid var(--muted);padding-left:14px}
+.mobileSubmit .solid{display:flex;gap:8px;align-items:center;min-height:48px;padding-inline:26px;border-radius:var(--pill)}
+.explore.expanded .searchBox .track{flex:none;border-radius: var(--size-controlRadius);margin-inline:14px;box-shadow:none;border:1px solid var(--muted);padding-left:14px}
 .findGlyph{display:block;position:absolute;left:0;top:calc(50% - 10px);width:20px;height:20px}
 .findHeading{display:block;background:var(--paper);font-size:23px;letter-spacing:-.6px;font-weight:650;border-radius:26px 26px 0 0;padding:18px 18px 82px;margin-bottom:-82px}
 .explore.expanded .track .segment:first-child{min-width:0;padding-left:30px}
@@ -552,5 +552,5 @@ body:has(.explore.expanded){overflow:hidden}
 .explore.expanded .track .segment input{width:100%}
 .explore.expanded .goSearch,.suggestPanel .searchShortcut{display:none}
 .explore.expanded .suggestPanel{flex:none;width:100%;padding:18px 14px;border-radius:0 0 26px 26px;background:var(--paper);box-shadow:0 14px 18px -12px #0003;margin:-14px 0 0}
-.explore .searchEnd .chip{width:100%;min-height:50px;border-radius:16px}
+.explore .searchEnd .chip{width:100%;min-height:50px;border-radius:var(--pill)}
 }

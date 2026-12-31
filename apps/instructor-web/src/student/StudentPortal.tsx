@@ -37,7 +37,6 @@ import {
   Tasks,
   Lessons,
   Grades,
-  alertsUrl,
   joinUrl,
   overview,
 } from "./learning";
@@ -102,8 +101,7 @@ export default function StudentPortal({
         : undefined;
   const list = room ? [room] : active;
   const summary = useMemo(() => overview(active, now), [active, now]);
-  const alerts = page === "Student dashboard" && view === "alerts",
-    joining = page === "Classes" && view === "join";
+  const joining = page === "Classes" && view === "join";
   const lesson = room?.lessons.find((l) => l.id === resource);
   const quiz = room?.quizzes.find((q) => q.id === item);
   const task = room?.tasks.find((t) => t.id === item);
@@ -128,9 +126,7 @@ export default function StudentPortal({
               : "All tasks"
             : page;
   const titles: Partial<Record<Page, string>> = {
-    "Student dashboard": alerts
-      ? "Alerts"
-      : "Welcome, " + profile.name.split(" ")[0],
+    "Student dashboard": "Welcome, " + profile.name.split(" ")[0],
     Classes: joining ? "Join a class" : "Classes",
     Classroom: room?.name,
     "Lesson viewer": lesson?.title,
@@ -208,8 +204,6 @@ export default function StudentPortal({
             change(value);
             applyAppearance(value);
           }}
-          setModal={() => location.assign(alertsUrl)}
-          reviewCount={summary.count}
         />
       );
     if (!rooms)
@@ -235,7 +229,7 @@ export default function StudentPortal({
         </section>
       );
     if (page === "Student dashboard")
-      return <Home {...{ rooms, now, alerts, summary }} />;
+      return <Home {...{ rooms, now, summary }} />;
     if (page === "Classes")
       return joining ? <Join {...actions} /> : <Classes rooms={rooms} />;
     if (selected && !room) return unavailable;
@@ -298,10 +292,10 @@ export default function StudentPortal({
   }
   return (
     <InboxProvider><div className="portal student" data-page={page} data-detail={detail||undefined}>
- <AppHeader user={profile.name} student room={detail?room?.id:undefined} parent={parent} rooms={active} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>collapse(!collapsed)} refresh={()=>run(async()=>{})} alerts={()=>location.assign(alertsUrl)} pending={summary.count>0} nested={alerts||detail||joining||page==="Classroom"||page==="Person"||page==="Shared profile"}/>
+ <AppHeader user={profile.name} student room={detail?room?.id:undefined} parent={parent} rooms={active} avatar={avatar} account={account} compact={collapsed} saving={savingNav} toggle={()=>collapse(!collapsed)} refresh={()=>run(async()=>{})} nested={detail||joining||page==="Classroom"||page==="Person"||page==="Shared profile"}/>
       <div className="workspace">
         <main>
-          {!info&&!communityPage(page)&&!["Search","Settings"].includes(page)&&(page!=="Student dashboard"||alerts)&&(
+          {!info&&!communityPage(page)&&!["Search","Settings"].includes(page)&&page!=="Student dashboard"&&(
             <div className="spread studyTitle">
               <div>
                 {room && page !== "Classroom" && (

@@ -1,19 +1,21 @@
+import { lessonLabel, lessonDate } from "../../../packages/shared/access";
+import { surfaceRadius } from "../../../packages/shared/design";
 import {DataTable} from "./DataTable";
 import { confirmTask } from "../../../packages/shared/processing";
 import { RewardImage } from "./RewardImage";
-import { ClassSelector } from "./Selection";
+import { ClassSelector, StatusFilter } from "./Selection";
 import { QuickPress } from "./QuickActions";
 import { tint } from "./Illustrations";
 import { useDockInset } from "./GlassDock";
 import { studentTasks } from "../../../packages/shared/student";
 import { Shortcuts } from "./Shortcuts";
-import { SearchBar } from "./Search";
+import { MainHeader } from "./Search";
 
 import { FormSheet, useDialog } from "./Sheet";
 import { QuizAttempt } from "./QuizAttempt";
 import { DetailAction, DetailCover } from "./Details";
 import { Thumbnail, SectionHeading, Resume, LessonRail } from "../Discovery";
-import { ClassFilters, Listings, classroom } from "../Discovery";
+import { Listings, classroom } from "../Discovery";
 import { Text } from "../Type";
 import { MaterialLink, MaterialPicker } from "./MaterialPicker";
 import {
@@ -37,8 +39,6 @@ import {
 } from "../ui";
 import {
   Avatar,
-  StickyHeader,
-  DashboardHeader,
   HeaderButton,
   PageHeader,
 } from "./Headers";
@@ -73,7 +73,6 @@ const paths = {
   "Join a Class": "/join-a-class",
   Profile: "/profile",
   Tasks: "/tasks",
-  Alerts: "/alerts",
   "My Grades": "/my-grades",
   Classroom: "/classroom",
   Students: "/students",
@@ -212,7 +211,6 @@ export function StudentScreen({ page }: { page: Screen }) {
         "Tasks",
         "Home",
         "Assessments",
-        "Alerts",
       ].includes(page)
     )
       return;
@@ -316,13 +314,7 @@ export function StudentScreen({ page }: { page: Screen }) {
           <ChevronRight size={16} color={c.tertiary} />
         </QuickPress>
       )),
-      page === "Alerts"
-        ? [
-            ListChecks,
-            "You’re caught up",
-            "Upcoming assignments will appear here.",
-          ]
-        : [
+      [
             ClipboardList,
             "No activities yet",
             "Your instructor’s assignments will appear here.",
@@ -357,7 +349,8 @@ export function StudentScreen({ page }: { page: Screen }) {
           detail={[
             page === "Lessons" ? "" : room.name,
             l.term,
-            l.done.length ? "Completed" : windowLabel(l, now),
+            l.done.length ? "Completed" : "",
+            lessonLabel(l, now),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -377,15 +370,9 @@ export function StudentScreen({ page }: { page: Screen }) {
             "Choose All to see every lesson in this classroom.",
           ],
     );
-  const searchBox = <SearchBar classes={page === "Classes"} />;
   const next = lessons.filter(
     ({ l }) => !l.done.length && statusOf(l, now) === "Available",
   );
-  const hasAlerts =
-    upcoming.length > 0 ||
-    next.length > 0 ||
-    jobs.some((x) => x.state === "In progress") ||
-    active.some((x) => x.claims.some((y) => y.status === "approved"));
   function content() {
     switch (page) {
       case "Home": {
@@ -399,7 +386,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                 {next.length > 0 && (
                   <Resume
                     title={next[0].l.title}
-                    detail={next[0].room.name}
+                    detail={lessonDate(next[0].l, now) + " · " + next[0].room.name}
                     name={next[0].l.title}
                     progress={Math.round(
                       (next[0].room.lessons.filter((x) => x.done.length)
@@ -589,46 +576,6 @@ export function StudentScreen({ page }: { page: Screen }) {
             })}
           </>
         );
-      case "Alerts":
-        return (
-          <>
-            {heading("Pending tasks")}
-            {jobRows([
-              ...jobs.filter((x) => x.state === "In progress"),
-              ...upcoming,
-            ])}
-            {next.length > 0 && (
-              <>
-                {heading("Lessons to complete")}
-                {lessonRows(next)}
-              </>
-            )}
-            {heading("Approved rewards")}
-            {group(
-              active.flatMap((x) =>
-                x.claims
-                  .filter((y) => y.status === "approved")
-                  .map((y) => (
-                    <Row
-                      key={y.id}
-                      art="gift"
-                      title={y.title}
-                      detail={x.name}
-                      open={() => {
-                        switchMarket("Vouchers");
-                        open("Class rewards", y.id, x);
-                      }}
-                    />
-                  )),
-              ),
-              [
-                Ticket,
-                "No approved rewards",
-                "When a request is approved, you can find its voucher here.",
-              ],
-            )}
-          </>
-        );
     }
     if (!r)
       return (
@@ -661,7 +608,7 @@ export function StudentScreen({ page }: { page: Screen }) {
       case "My Grades":
         return (
           <>
-            <DataTable label="Classes" rows={active} describe={room=>room.name} render={room=>(
+            <DataTable label="Classes" search={false} rows={active} describe={room=>room.name} render={room=>(
               <GradeLine
                 key={room.id}
                 room={room}
@@ -674,12 +621,7 @@ export function StudentScreen({ page }: { page: Screen }) {
         return (
           <ClassroomOverview
             room={r}
-            go={(name) => {
-              if (name === "Rewards") {
-                switchMarket("Available");
-                open("Class rewards");
-              } else open(name);
-            }}
+            go={(name,id) => open(name==="Lessons"?"Lesson":name==="Assessments"?"Quiz":"Activity",id)}
           />
         );
       case "Students":
@@ -690,15 +632,15 @@ export function StudentScreen({ page }: { page: Screen }) {
             {note("Total points earned in this class")}
             {!r.leaderboard?.length &&
               note("No points have been recorded yet.")}
-            {!!r.leaderboard?.length&&<DataTable label="Merit leaderboard" rows={r.leaderboard} describe={entry=>entry.name} render={(entry,i)=>(
+            {!!r.leaderboard?.length&&<DataTable key={r.id + item} initial={Number(item) || 0} search={false} label="Merit leaderboard" rows={r.leaderboard} describe={entry=>entry.name} render={(entry,i)=>(
               <View
                 key={i}
                 style={[
                   s.row,
                   {
                     padding: 16,
-                    borderRadius: 12,
-                    backgroundColor: entry.self ? c.selected : c.paper,
+                    borderRadius: surfaceRadius,
+                    backgroundColor: entry.self || item === String(i) ? c.selected : c.paper,
                   },
                 ]}
               >
@@ -782,7 +724,7 @@ export function StudentScreen({ page }: { page: Screen }) {
           l && (
             <>
               <DetailCover title={l.title} subtitle={r.name} />
-              {note(windowLabel(l, now))}
+              {note(lessonLabel(l, now))}
               {!!l.done.length && note("Completed")}
             </>
           )
@@ -805,7 +747,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                     key={x.quiz}
                     art="cap"
                     title={r.quizzes.find((y) => y.id === x.quiz)!.title}
-                    detail={x.score + " / " + x.order.length}
+                    detail={x.score + " / " + (x.possible??x.order.length)}
                     open={() => open("Quiz", x.quiz)}
                   />
                 )),
@@ -961,7 +903,7 @@ export function StudentScreen({ page }: { page: Screen }) {
                   padding: 20,
                   gap: 16,
                   backgroundColor: tint("cream"),
-                  borderRadius: 20,
+                  borderRadius: surfaceRadius,
                 },
               ]}
             >
@@ -1131,24 +1073,6 @@ export function StudentScreen({ page }: { page: Screen }) {
       (!!quiz && !attempt));
   function footer() {
     if (!r || loading) return null;
-    if (page === "Classroom") {
-      const target = next.find((x) => x.room === r);
-      return (
-        <DetailAction
-          summary={
-            r.lessons.filter((x) => x.done.length).length +
-            " of " +
-            r.lessons.length +
-            " complete"
-          }
-          detail="Lesson progress"
-          label={target ? "Continue" : "View lessons"}
-          onPress={() =>
-            target ? open("Lesson", target.l.id) : open("Lessons")
-          }
-        />
-      );
-    }
     const reward =
       page === "Reward Details" && r.rewards.find((x) => x.id === item);
     if (reward)
@@ -1283,15 +1207,15 @@ export function StudentScreen({ page }: { page: Screen }) {
       style={[s.fill, { backgroundColor: c.canvas }]}
     >
       <View style={s.fill}>
-        <StickyHeader overlay={hero} raised={raised}>
-          {page === "Profile" ? null : !detail ? (
-            <DashboardHeader
-              user={user}
-              alerts={() => open("Alerts")}
-              pending={hasAlerts}
-              profile={() => navigate("Profile")}
-            />
-          ) : (
+        <MainHeader overlay={hero} raised={raised}
+          search={page === "Classes" ? { category: "Classes", placeholder: "Search classes" }
+            : page === "Students" ? { category: "Students", placeholder: "Search Students", roomId: r?.id }
+            : page === "My Grades" ? { category: "Grades", placeholder: "Search grades" }
+            : !detail || page === "All Lessons"}
+          dashboard={page==="Profile" ? undefined : {
+            user, profile:()=>navigate("Profile")
+          }}
+          detail={detail && page!=="Profile" ? (
             <PageHeader
               category={
                 detail
@@ -1309,10 +1233,8 @@ export function StudentScreen({ page }: { page: Screen }) {
               title={hero && !raised ? "" : taskView || title || page}
               back={detail ? back : undefined}
             />
-          )}
-          {(!detail || page === "All Lessons" || page === "My Grades") &&
-            searchBox}
-        </StickyHeader>
+          ) : undefined}
+        />
         <ScrollView
           ref={scroll}
           onScroll={
@@ -1348,7 +1270,7 @@ export function StudentScreen({ page }: { page: Screen }) {
             </View>
           )}
           {page === "Classes" && rooms.some((x) => !x.members[0].active) && (
-            <ClassFilters value={membership} set={setMembership} />
+            <StatusFilter title="Class status" items={["All","Enrolled","Pending"]} value={membership} onChange={setMembership} />
           )}
           {page === "Tasks" && (
             <Segments

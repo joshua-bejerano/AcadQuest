@@ -1,17 +1,23 @@
-import {Processing} from "../Processing";
+import { Processing } from "../Processing";
 import { InboxProvider } from "../Inbox";
 import { DialogProvider, ReduceMotion } from "../Sheet";
 import { TabDestination, NavigationFrame } from "../../navigation";
 import React from "react";
 import Constants from "expo-constants";
 import { NavigationBar } from "expo-navigation-bar";
-import { Linking, Platform } from "react-native";
-import { Stack, router } from "expo-router";
-import { useNotificationTaps } from "../notifications";
+import { setBackgroundColorAsync } from "expo-system-ui";
+import { View, Linking, Platform } from "react-native";
+import {
+  Stack,
+  router,
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { ThemeMode, statusBarStyle } from "../../palette";
-import { SessionProvider, SessionContext } from "../session";
+import { portalOrigin, SessionProvider, SessionContext } from "../session";
 import { Skeleton, palette as c } from "../../ui";
 import {
   useFonts,
@@ -28,17 +34,16 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 const nativeIOS =
   Platform.OS === "ios" && Constants.executionEnvironment !== "storeClient";
 
-const formRoute = {presentation:"transparentModal", animation:"none", gestureEnabled:false,contentStyle:{backgroundColor:"transparent"}} as const;
+const formRoute = {
+  presentation: "transparentModal",
+  animation: "none",
+  gestureEnabled: false,
+  contentStyle: { backgroundColor: "transparent" },
+} as const;
 
 function Navigation({ fontsReady }: { fontsReady: boolean }) {
-  const {
-    authenticated,
-    account,
-    teacher,admin,
-    switchMarket,
-    loading,
-    appearanceReady,
-  } = React.useContext(SessionContext)!;
+  const { authenticated, account, teacher, admin, loading, appearanceReady } =
+    React.useContext(SessionContext)!;
   // Protected routes redirect signed-out visitors. Resume a shared profile after sign-in.
   const pendingProfile = React.useRef("");
   const initialLink = React.useRef(true);
@@ -61,7 +66,9 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
         const link = new URL(url);
         const key = link.searchParams.get("profile");
         if (
-          (link.hostname === "user" || link.pathname.endsWith("/user")) &&
+          !link.username && !link.password &&
+          ((link.protocol === "acadquest:" && (link.hostname === "user" || (!link.host && link.pathname === "/user"))) ||
+           (link.origin === portalOrigin && link.pathname === "/user")) &&
           key &&
           /^[a-f0-9-]{36}$/i.test(key)
         )
@@ -89,12 +96,7 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
   const barStyle = statusBarStyle(React.useContext(ThemeMode));
   const painted = appearanceReady && fontsReady;
   const ready = !loading && painted;
-  React.useEffect(() => {
-    if (!painted) return;
-    const frame = requestAnimationFrame(() => SplashScreen.hide());
-    return () => cancelAnimationFrame(frame);
-  }, [painted]);
-  useNotificationTaps(account, ready, teacher, switchMarket);
+
   // Change navigators only at session boundaries. A shared detail route
   // must never be the surviving fallback when a dashboard disappears.
   const entry = !authenticated ? "welcome" : teacher ? "instructor" : "(tabs)";
@@ -144,10 +146,6 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
                   options={{ gestureEnabled: true }}
                 />
                 <Stack.Screen
-                  name="alerts"
-                  options={{ gestureEnabled: true }}
-                />
-                <Stack.Screen
                   name="lesson"
                   options={{ gestureEnabled: true }}
                 />
@@ -187,7 +185,10 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
                 <Stack.Screen name="teaching-class" />
                 <Stack.Screen name="teaching-lesson" />
               </Stack.Protected>
-              <Stack.Protected redirectTo={entry} guard={authenticated && teacher && !!admin}>
+              <Stack.Protected
+                redirectTo={entry}
+                guard={authenticated && teacher && !!admin}
+              >
                 <Stack.Screen name="instructors" />
               </Stack.Protected>
               <Stack.Protected redirectTo={entry} guard={authenticated}>
@@ -213,14 +214,8 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
                   name="conversation"
                   options={{ gestureEnabled: true }}
                 />
-                <Stack.Screen
-                  name="edit-profile"
-                  options={formRoute}
-                />
-                <Stack.Screen
-                  name="profile-photo"
-                  options={formRoute}
-                />
+                <Stack.Screen name="edit-profile" options={formRoute} />
+                <Stack.Screen name="profile-photo" options={formRoute} />
               </Stack.Protected>
               <Stack.Screen name="confirm-link" />
             </Stack>
@@ -228,6 +223,55 @@ function Navigation({ fontsReady }: { fontsReady: boolean }) {
         </InboxProvider>
       )}
     </TabDestination.Provider>
+  );
+}
+function AppearanceRoot({ fontsReady }: { fontsReady: boolean }) {
+  const mode = React.useContext(ThemeMode);
+  const { appearanceReady } = React.useContext(SessionContext)!;
+  const theme = React.useMemo(() => {
+    const base = mode === "dark" ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: c.canvas,
+        card: c.paper,
+        text: c.ink,
+        primary: c.primary,
+        border: c.line,
+        notification: c.danger,
+      },
+    };
+  }, [mode]);
+  const released = React.useRef(false);
+  const ready = appearanceReady && fontsReady;
+  React.useLayoutEffect(() => {
+    if (!ready) return;
+    let active = true;
+    // Paint the native window behind transparent routes before releasing the splash.
+    void setBackgroundColorAsync(theme.colors.background)
+      .catch(() => {})
+      .then(() => {
+        if (active && !released.current) {
+          released.current = true;
+          SplashScreen.hide();
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [ready, theme]);
+  return (
+    <ThemeProvider value={theme}>
+      <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        {ready && (
+          <DialogProvider>
+            <Navigation fontsReady={fontsReady} />
+            <Processing />
+          </DialogProvider>
+        )}
+      </View>
+    </ThemeProvider>
   );
 }
 export default function Layout() {
@@ -239,10 +283,7 @@ export default function Layout() {
   });
   return (
     <SessionProvider>
-      <DialogProvider>
-        <Navigation fontsReady={ready || !!error} />
-        <Processing/>
-      </DialogProvider>
+      <AppearanceRoot fontsReady={ready || !!error} />
     </SessionProvider>
   );
 }

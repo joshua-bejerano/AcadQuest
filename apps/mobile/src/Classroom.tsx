@@ -1,14 +1,19 @@
+import type { Section as ActivitySection } from "../../../packages/shared/activity";
+import { ClassFeed } from "./ClassPosts";
+import { MemberName } from "./RoleBadge";
+import { motion } from "./design";
+import { Reveal } from "./Motion";
 import { openProfile, openConversation } from "./Directory";
-import { QuickPress, type QuickAction } from "./QuickActions";
+import { QuickPress, useActionSheet, type QuickAction } from "./QuickActions";
 import { sectionLabel } from "../../../packages/shared/design";
 import { useState, type ReactNode } from "react";
-import { View, useWindowDimensions } from "react-native";
-import { ChevronDown, ChevronUp } from "lucide-react-native";
+import { View } from "react-native";
+import { Ellipsis, ChevronDown, ChevronUp } from "lucide-react-native";
 import type { Room } from "../../../packages/shared";
 import { DetailCover } from "./Details";
-import { Avatar } from "./Headers";
+import { Avatar, HeaderButton } from "./Headers";
 import { Text } from "../Type";
-import { s, Row, palette as c, Progress } from "../ui";
+import { s, palette as c, Progress } from "../ui";
 
 export const sections = {
   Lessons: "lesson",
@@ -24,14 +29,15 @@ export function ClassroomOverview({
   room,
   go,
   instructor = false,
+  creating,
+  closeCreate,
 }: {
   room: Room;
-  go: (section: Section) => void;
+  go: (section: ActivitySection, id: string) => void;
   instructor?: boolean;
+  creating?: boolean;
+  closeCreate?: () => void;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const stack = width / fontScale < 340;
-  const active = room.members.filter((m) => m.active).length;
   return (
     <>
       <DetailCover
@@ -43,51 +49,7 @@ export function ClassroomOverview({
             .join(" · ") || "Classroom"
         }
       />
-      <View
-        style={[
-          s.row,
-          {
-            flexDirection: stack ? "column" : "row",
-            alignItems: "stretch",
-            paddingVertical: 16,
-            borderColor: c.line,
-            borderBottomWidth: 1,
-          },
-        ]}
-      >
-        {[
-          [
-            room.lessons.length,
-            room.lessons.length === 1 ? "Lesson" : "Lessons",
-          ],
-          [
-            room.tasks.length,
-            room.tasks.length === 1 ? "Activity" : "Activities",
-          ],
-          [
-            room.quizzes.length,
-            room.quizzes.length === 1 ? "Assessment" : "Assessments",
-          ],
-        ].map(([value, label], i) => (
-          <View
-            key={label}
-            style={[
-              stack ? s.row : s.fill,
-              {
-                alignItems: "center",
-                borderLeftWidth: !stack && i ? 1 : 0,
-                borderColor: c.line,
-              },
-            ]}
-          >
-            <Text style={s.heading}>{value}</Text>
-            <Text style={[s.note, { textAlign: "center" }]}>{label}</Text>
-          </View>
-        ))}
-      </View>
-      {instructor ? (
-        <Text style={s.label}>{active} enrolled</Text>
-      ) : (
+      {!instructor && (
         !!room.instructor && (
           <QuickPress
             style={s.row}
@@ -121,23 +83,13 @@ export function ClassroomOverview({
           />
         </View>
       )}
-      <View>
-        {(Object.keys(sections) as Section[])
-          .filter((name) => instructor || name !== "Attendance")
-          .map((name) => (
-            <Row
-              key={name}
-              title={name}
-              art={sections[name]}
-              open={() => go(name)}
-            />
-          ))}
-      </View>
+      <ClassFeed key={room.id} room={room} open={go} creating={creating} closeCreate={closeCreate} />
     </>
   );
 }
 export function Disclosure({
   title,
+  role,
   detail,
   children,
   initial = false,
@@ -145,6 +97,7 @@ export function Disclosure({
   actions,
 }: {
   title: string;
+  role?: string;
   detail?: string;
   children: ReactNode;
   initial?: boolean;
@@ -152,33 +105,51 @@ export function Disclosure({
   actions?: QuickAction[];
 }) {
   const [open, toggle] = useState(initial);
+  const options = useActionSheet();
   const Caret = open ? ChevronUp : ChevronDown;
   return (
     <View style={{ borderBottomWidth: 1, borderColor: c.line }}>
-      <QuickPress
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        actions={actions}
-        viewLabel={open ? "Collapse" : "View"}
-        onPress={() => toggle(!open)}
-        style={({ pressed }) => [
-          s.row,
-          {
-            minHeight: 56,
-            paddingVertical: 14,
-            backgroundColor: "transparent",
-            transform: [{ scale: pressed ? 0.98 : 1 }],
-          },
-        ]}
-      >
-        {leading}
-        <View style={[s.fill, { gap: 4 }]}>
-          <Text style={s.label}>{title}</Text>
-          {!!detail && <Text style={s.note}>{detail}</Text>}
-        </View>
-        <Caret size={20} color={c.muted} strokeWidth={1.8} />
-      </QuickPress>
-      {open && <View style={{ gap: 12, paddingBottom: 16 }}>{children}</View>}
+      <View style={[s.row, { gap: 4 }]}>
+        <QuickPress
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          actions={actions}
+          viewLabel={open ? "Collapse" : "View"}
+          onPress={() => toggle(!open)}
+          style={({ pressed }) => [
+            s.row,
+            s.fill,
+            {
+              minHeight: 56,
+              paddingVertical: 14,
+              backgroundColor: "transparent",
+              opacity: pressed ? motion.pressedOpacity : 1,
+            },
+          ]}
+        >
+          {leading}
+          <View style={[s.fill, { gap: 4 }]}>
+            {role ? (
+              <MemberName name={title} role={role} />
+            ) : (
+              <Text style={s.label}>{title}</Text>
+            )}
+            {!!detail && <Text style={s.note}>{detail}</Text>}
+          </View>
+          <Caret size={20} color={c.muted} strokeWidth={1.8} />
+        </QuickPress>
+        {!!actions?.length && (
+          <HeaderButton
+            label={"More actions for " + title}
+            icon={Ellipsis}
+            action={() => options.show(actions)}
+          />
+        )}
+      </View>
+      {options.sheet}
+      {open && (
+        <Reveal style={{ gap: 16, paddingBottom: 20 }}>{children}</Reveal>
+      )}
     </View>
   );
 }

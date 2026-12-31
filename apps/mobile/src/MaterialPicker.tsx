@@ -1,3 +1,4 @@
+import { surfaceRadius } from "../../../packages/shared/design";
 import { Paperclip } from "lucide-react-native";
 import { useState } from "react";
 import { Image, View, Linking } from "react-native";
@@ -57,7 +58,7 @@ export function MaterialPicker({
       {value?.type.startsWith("image/") && (
         <Image
           resizeMode="contain"
-          style={{ height: 148, borderRadius: 16, backgroundColor: c.field }}
+          style={{ height: 148, borderRadius: surfaceRadius, backgroundColor: c.field }}
           source={{ uri: value.uri }}
           accessibilityLabel={value.name}
         />

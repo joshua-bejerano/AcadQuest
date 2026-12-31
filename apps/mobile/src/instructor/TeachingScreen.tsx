@@ -7,23 +7,22 @@ import {
   dashboardLinks,
   quickActions,
 } from "../../../../packages/shared/instructor";
-import { DetailAction } from "../Details";
 import { SectionHeading, LessonRail, Listings } from "../../Discovery";
 import { Shortcuts } from "../Shortcuts";
-import { Ellipsis, FileText, Layers, Users, Gift } from "lucide-react-native";
+import { Ellipsis, FileText, Layers, Users, Gift, SquarePen } from "lucide-react-native";
 import {
   matchesType,
   assessmentType,
   assessmentLabel,
 } from "../../../../packages/shared/navigation";
-import { SearchBar } from "../Search";
+import { MainHeader } from "../Search";
 import {
   reviewItems,
   attendanceTarget,
   recordSection,
   type RecordLink,
 } from "../../../../packages/shared/search";
-import { useDialog, useToast } from "../Sheet";
+import { Sheet, useDialog, useToast } from "../Sheet";
 import { Invitation } from "./Invitation";
 import { RequestState } from "./RecordSheet";
 import {
@@ -33,8 +32,6 @@ import {
   type Section,
 } from "../Classroom";
 import {
-  DashboardHeader,
-  StickyHeader,
   HeaderButton,
   PageHeader,
 } from "../Headers";
@@ -85,10 +82,12 @@ export function TeachingScreen({
   detail?: boolean;
 }) {
   const dock = useDockInset();
+  const [posting, postTo] = useState("");
   const notify = useDialog();
   const {
     roomId,
     section: route,
+    filter,
     type,
     view,
     compose,
@@ -97,6 +96,7 @@ export function TeachingScreen({
   } = useLocalSearchParams<{
     roomId?: string;
     section?: string;
+    filter?: string;
     type?: string;
     view?: string;
     compose?: string;
@@ -292,7 +292,7 @@ export function TeachingScreen({
     }
   };
 
-  const banks = tab === "Assessments" && view === "banks" && !edit;
+  const banks = quiz && view === "banks" && !edit;
   const focused = useIsFocused();
   React.useEffect(() => {
     if (!focused || banks || pending.current) return;
@@ -465,17 +465,16 @@ export function TeachingScreen({
   React.useEffect(() => {
     if (message) scroll.current?.scrollTo({ y: 0, animated: false });
   }, [message]);
-  React.useEffect(() => {
-    if (dashboard && view === "review") {
-      reviewing(true);
-      router.setParams({ view: "" });
-      scroll.current?.scrollTo({ y: 0 });
-    }
-  }, [view, dashboard]);
   const [raised, raise] = useState(false);
-  const hero = !!(detail && !section && r && !message && !unavailable && !more);
+  const hero = !!(detail && !section && r && !message && !unavailable);
   if (banks)
     return <Workspace inline close={() => router.setParams({ view: "" })} />;
+  const bankAction = (
+    <Button
+      label="Question Banks"
+      onPress={() => router.setParams({ view: "banks" })}
+    />
+  );
   const classPicker =
     r &&
     (rooms.length > 1 ? (
@@ -491,6 +490,49 @@ export function TeachingScreen({
       <RequestState.Provider
         value={{ busy, error: message, saved: () => toast("Changes saved") }}
       >
+        {detail && !section && r && more && (
+          <Sheet title="Classroom options" close={() => menu(false)}>
+            <RequestState.Provider
+              value={{
+                busy,
+                error: message,
+                saved: () => toast("Changes saved"),
+              }}
+            >
+              <ClassroomForm
+                room={r}
+                save={(body, done) =>
+                  act("rename", body, () => {
+                    done();
+                    menu(false);
+                  })
+                }
+              />
+              <Button
+                label="Delete classroom"
+                destructive
+                onPress={() =>
+                  notify(
+                    "Delete this classroom?",
+                    "This removes its student roster, lessons, assessments, activities, attendance, and attached files.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete classroom",
+                        style: "destructive",
+                        onPress: () =>
+                          act("deleteClass", {}, () => {
+                            select("");
+                            router.replace("/instructor/classes");
+                          }),
+                      },
+                    ],
+                  )
+                }
+              />
+            </RequestState.Provider>
+          </Sheet>
+        )}
         {edit && (
           <Editor
             key={edit.id}
@@ -504,28 +546,23 @@ export function TeachingScreen({
           />
         )}
         <View style={s.fill}>
-          <StickyHeader overlay={hero} raised={raised}>
-            {!detail ? (
-              <>
-                {!profile && (
-                  <DashboardHeader
-                    user={user}
-                    pending={!!reviews.length}
-                    selected={review}
-                    alerts={() => {
-                      if (dashboard || analytics) {
-                        reviewing(!review);
-                        scroll.current?.scrollTo({ y: 0 });
-                      } else openTab("/instructor?view=review");
-                    }}
-                    profile={() => navigate("Profile")}
-                  />
-                )}
-                <SearchBar classes={classes} />
-              </>
-            ) : (
+          <MainHeader overlay={hero} raised={raised}
+            search={classes ? { category: "Classes", placeholder: "Search classes" }
+              : section === "Students" || section === "Grades"
+                ? { category: section, placeholder: "Search " + section, roomId: r?.id ?? roomId }
+                : !detail}
+            dashboard={profile ? undefined : {
+              user,
+              profile:()=>navigate("Profile")
+            }}
+            detail={detail ? (
               <PageHeader
                 category={section || "Classes"}
+                context={
+                  section && section!=="Students" && rooms.length === 1 && section !== "Attendance"
+                    ? r?.name
+                    : undefined
+                }
                 title={hero && !raised ? "" : section || r?.name || "Classroom"}
                 back={() =>
                   router.canGoBack()
@@ -533,7 +570,10 @@ export function TeachingScreen({
                     : router.replace("/instructor/classes")
                 }
               >
-                {detail && !section && r && <Invitation r={r} run={run} />}
+                {detail && !section && r && <>
+                  <HeaderButton label="New post" icon={SquarePen} action={() => postTo(r.id)} />
+                  <Invitation r={r} run={run} />
+                </>}
                 {detail && !section && r && (
                   <HeaderButton
                     label="Classroom options"
@@ -543,8 +583,8 @@ export function TeachingScreen({
                   />
                 )}
               </PageHeader>
-            )}
-          </StickyHeader>
+            ) : undefined}
+          />
           <ScrollView
             ref={scroll}
             onScroll={
@@ -612,10 +652,13 @@ export function TeachingScreen({
               </View>
             )}
             <View style={{ gap: 20 }} pointerEvents={busy ? "none" : "auto"}>
-              {(dashboard || analytics) && review && (
-                <Review items={reviews} open={go} />
+              {analytics && review && (
+                <>
+                  <Button label="Back" onPress={() => reviewing(false)} />
+                  <Review items={reviews} open={go} />
+                </>
               )}
-              {dashboard && !review && (!busy || !!rooms.length) && (
+              {dashboard && (!busy || !!rooms.length) && (
                 <Shortcuts
                   feed={
                     rooms.length === 0 ? (
@@ -708,20 +751,18 @@ export function TeachingScreen({
               {profile && <ProfileSettings />}
               {!analytics && !dashboard && !profile && (
                 <>
-                  {tab === "Assessments" && (
-                    <Button
-                      label="Question Banks"
-                      onPress={() => router.setParams({ view: "banks" })}
-                    />
-                  )}
+                  {quiz && !r && bankAction}
                   {!rooms.length && !busy && !message && (
                     <View style={{ alignItems: "center", gap: 12 }}>
                       <Clay name="school" size={88} />
                       <Text style={s.note}>
                         {detail
                           ? "Classroom unavailable."
-                          : "Create a classroom in Classes to begin."}
+                          : "Create a classroom to begin."}
                       </Text>
+                      {!detail && !classes && (
+                        <ClassroomForm save={createClass} />
+                      )}
                     </View>
                   )}
                   {classes && !!rooms.length && (
@@ -751,50 +792,46 @@ export function TeachingScreen({
                     <View key={r.id} style={{ gap: 12 }}>
                       {detail && !section && (
                         <>
-                          {more && (
-                            <>
-                              <ClassroomForm
-                                room={r}
-                                save={(body, done) => act("rename", body, done)}
-                              />
-                              <Button
-                                label="Delete classroom"
-                                destructive
-                                onPress={() =>
-                                  notify(
-                                    "Delete this classroom?",
-                                    "This removes its student roster, lessons, assessments, activities, attendance, and attached files.",
-                                    [
-                                      { text: "Cancel", style: "cancel" },
-                                      {
-                                        text: "Delete classroom",
-                                        style: "destructive",
-                                        onPress: () =>
-                                          act("deleteClass", {}, () => {
-                                            select("");
-                                            router.replace(
-                                              "/instructor/classes",
-                                            );
-                                          }),
-                                      },
-                                    ],
-                                  )
-                                }
-                              />
-                            </>
-                          )}
                           <ClassroomOverview
                             room={r}
                             instructor
-                            go={(name) => visit(r, name)}
+                            creating={posting === r.id}
+                            closeCreate={() => postTo("")}
+                            go={(name,id) => go({room:r.id,section:name,id})}
                           />
+                          <Text accessibilityRole="header" style={s.heading}>Quick actions</Text>
+                          <Button label="View enrolled students" icon={Users} onPress={() =>
+                            router.push({pathname: "/teaching-class", params: {roomId:r.id, section:"Students", filter:"Enrolled"}})} />
+                          <Button label="Add lesson" icon={Layers} onPress={()=>shortcut("New lesson")}/>
+                          <Button label="Create assessment" icon={FileText} onPress={()=>shortcut("Create assessment")}/>
+                          <ActivityForm shortcut act={act}/>
                         </>
                       )}
-                      {detail && section && section !== "Attendance" && (
-                        <Text style={s.note}>{r.name}</Text>
-                      )}
+                      {detail &&
+                        section &&
+                        section !== "Attendance" &&
+                        rooms.length > 1 && (
+                          <ClassSelector
+                            rooms={rooms}
+                            value={r.id}
+                            onChange={(id) => {
+                              if (id === r.id) return;
+                              select(id);
+                              router.setParams({
+                                roomId: id,
+                                target: "",
+                                student: "",
+                              });
+                              scroll.current?.scrollTo({
+                                y: 0,
+                                animated: false,
+                              });
+                            }}
+                          />
+                        )}
                       {(section === "Students" || section === "Grades") && (
                         <People
+                          enrolled={filter === "Enrolled"}
                           r={r}
                           act={act}
                           grades={section === "Grades"}
@@ -834,11 +871,24 @@ export function TeachingScreen({
                       )}
                       {list && (
                         <>
-                          <Button
-                            primary
-                            label={quiz ? "Create assessment" : "New lesson"}
-                            onPress={createMaterial}
-                          />
+                          {!target && (
+                            <View style={[s.row, { flexWrap: "wrap" }]}>
+                              <View style={{ flexGrow: 1, flexBasis: 170 }}>
+                                <Button
+                                  primary
+                                  label={
+                                    quiz ? "Create assessment" : "New lesson"
+                                  }
+                                  onPress={createMaterial}
+                                />
+                              </View>
+                              {quiz && (
+                                <View style={{ flexGrow: 1, flexBasis: 152 }}>
+                                  {bankAction}
+                                </View>
+                              )}
+                            </View>
+                          )}
                           {!target && draftRows}
                           {!savedDrafts.length &&
                             !(quiz ? r.quizzes : r.lessons).length && (
@@ -869,17 +919,6 @@ export function TeachingScreen({
               )}
             </View>
           </ScrollView>
-          {hero && r && (
-            <DetailAction
-              summary={r.members.filter((x) => x.active).length + " enrolled"}
-              detail={
-                r.lessons.length +
-                (r.lessons.length === 1 ? " lesson" : " lessons")
-              }
-              label="View lessons"
-              onPress={() => visit(r, "Lessons")}
-            />
-          )}
         </View>
       </RequestState.Provider>
     </SafeAreaView>

@@ -157,7 +157,10 @@ try {
     "instructors",
     { action: "assign", owner: teacher.id, id: admin.id, room: room.id },
     admin.token,
-  ).expect(200);
+  ).expect(400);
+  const owned = await api.get("/api/v1/rooms").auth(teacher.token,{type:"bearer"}).expect(200);
+  assert.equal(owned.body.find((r:{id:string})=>r.id===room.id).owner,teacher.id);
+  await post("rooms/"+room.id+"/deleteClass",{},teacher.token).expect(200);
   await post(
     "instructors",
     { action: "suspend", id: teacher.id },
@@ -171,7 +174,7 @@ try {
   assert(!removed.body.teachers.some((x:{id:string})=>x.id===teacher.id));
   await post("instructors",remove,admin.token).expect(400);
   console.log(
-    "Faculty authorization, assignment, lessons and review lifecycle passed",
+    "Faculty authorization, ownership protection, lessons and review lifecycle passed",
   );
 } finally {
   await mongoose.disconnect();

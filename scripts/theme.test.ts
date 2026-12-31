@@ -6,6 +6,7 @@ import {
 } from "../apps/mobile/src/design.ts";
 
 import {
+  controlRadius, surfaceRadius,
   colors,
   darkColors,
   subjectAbbreviation,
@@ -46,7 +47,8 @@ for (const mode of ["light", "dark"] as const) {
   checkText(theme.ink, surface.incoming);
   checkText(theme.onPrimary, surface.outgoing);
   checkText(theme.ink, surface.secondary);
-  assert.equal(outlined(mode).borderRadius, 16);
+  assert.equal(outlined(mode).borderRadius, controlRadius);
+  assert(controlRadius > surfaceRadius);
   assert(outlined(mode).minHeight >= 56);
 }
 for (const c of [colors, darkColors]) {
@@ -116,8 +118,8 @@ assert.equal(currentAppearance(), "dark");
 applyAppearance("dark");
 assert.equal(storage.get("aq.appearance"), "dark");
 assert.equal(root.dataset.theme, "dark");
-assert.equal(properties.get("--canvas"), "#121212");
-assert.equal(properties.get("--on-primary"), "#1B1B1B");
+assert.equal(properties.get("--canvas"), darkColors.canvas);
+assert.equal(properties.get("--on-primary"), darkColors.onPrimary);
 const darkIcon = favicon.href;
 assert.match(darkIcon, /^data:image\/svg\+xml/);
 
@@ -126,7 +128,7 @@ systemIsDark = true;
 onSystemChange();
 assert.equal(storage.get("aq.appearance"), "system");
 assert.equal(root.dataset.theme, "dark");
-assert.equal(properties.get("--canvas"), "#121212");
+assert.equal(properties.get("--canvas"), darkColors.canvas);
 
 systemIsDark = false;
 onSystemChange();
@@ -139,12 +141,14 @@ const { palette, updatePalette } = await import("../apps/mobile/palette.ts");
 const sharedPalette = palette;
 updatePalette("dark", "light");
 assert.equal(palette.ink, "#F5F5F5");
-assert.equal(palette.muted, "#A1A1A1");
+assert.equal(palette.muted, darkColors.muted);
 assert.equal(palette.canvas, "#101010");
 assert.equal(palette.paper, "#1C1C1C");
 assert.equal(palette.surface, "#252525");
 assert.equal(palette.field, palette.surface);
-assert.equal(palette.border, "#333333");
+assert.equal(palette.line, "#333333");
+for (const key of ["canvas","paper","surface","group","field","ink","muted","selected","line","border","backdrop"] as const)
+  assert.equal(palette[key], darkColors[key], key);
 const mobilePrimary = palette.primary;
 assert.equal(palette, sharedPalette);
 updatePalette("light", "light");
@@ -153,8 +157,8 @@ assert.equal(palette.primary, mobilePrimary);
 
 const { pdfViewerHtml } = await import("../apps/server/pdf-viewer.ts");
 const darkViewer = pdfViewerHtml("nonce", "dark");
-assert.match(darkViewer, /--canvas:#121212/);
-assert.match(darkViewer, /--ink:#F7F7F7/);
+assert(darkViewer.includes("--canvas:" + darkColors.canvas));
+assert(darkViewer.includes("--ink:" + darkColors.ink));
 assert.match(darkViewer, /canvas\{[^}]*background:#fff/);
 const systemViewer = pdfViewerHtml("nonce", "system");
 assert.match(systemViewer, /prefers-color-scheme:dark/);

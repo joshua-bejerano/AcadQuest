@@ -1,7 +1,7 @@
+import { href } from "../routes/routes";
 import type React from "react";
 import { greeting } from "../../../../packages/shared/design";
 import type { Room } from "../../../../packages/shared";
-
 
 import { Invitation } from "../features/classrooms/Invitation";
 export function PageHeader({
@@ -10,6 +10,7 @@ export function PageHeader({
   user,
   room,
   children,
+  classroom,
 
   resource,
 }: {
@@ -20,6 +21,7 @@ export function PageHeader({
   user: string;
   room?: Room;
   children?: React.ReactNode;
+  classroom?: React.ReactNode;
 }) {
   const title =
     tab === "Dashboard"
@@ -32,15 +34,21 @@ export function PageHeader({
           : heading || tab;
   return (
     <div className="spread pageHeading">
-      <div>
+      <div className="pageIdentity">
         <div className="titleRow">
           <h1 title={title}>{title}</h1>
+          {room &&
+            ["Students", "Lessons", "Activities", "Assessments"].includes(
+              tab,
+            ) && <Invitation room={room} />}
         </div>
-        {room &&
-          ["Students", "Lessons", "Activities", "Assessments"].includes(
-            tab,
-          ) && <Invitation room={room} />}
+        {classroom}
       </div>
+      {tab === "Assessments" && (
+        <a className="bankShortcut" href={href("Question Banks")}>
+          Question Banks
+        </a>
+      )}
       {children}
     </div>
   );

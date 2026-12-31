@@ -11,14 +11,14 @@ import type {
   Conversation,
 } from "../../packages/shared/community.ts";
 import {
-  members,
+  members,classes,
   person,
   type Member,
   publicFields,
   activeAccount,
 } from "./community.ts";
 import { check, Invalid } from "./domain.ts";
-import { queuePush } from "./push.ts";
+import { notices,queuePush } from "./push.ts";
 
 type Thread = {
   _id: string;
@@ -49,6 +49,11 @@ function relay(body:object){
  void fetch(new URL("/internal/events",process.env.MESSAGING_URL||"http://127.0.0.1:4105"),{
  method:"POST",redirect:"error",signal:AbortSignal.timeout(2500),headers:{"Content-Type":"application/json","x-cogni-service":process.env.SERVICE_SECRET!},body:JSON.stringify(body)
  }).then(r=>{if(!r.ok)throw Error();return r.body?.cancel()}).catch(()=>console.warn("Messaging event unavailable"))
+}
+export async function postsChanged(id:string){
+ if(!io)return relay({type:"posts",id});
+ const r=await classes().findOne({"data.id":id},{projection:{"data.members":1,"data.owner":1}});
+ if(r)io.to([r.data.owner,...r.data.members.filter(m=>m.active).map(m=>m.id)].map(room)).emit("posts",id);
 }
 export function revoke(sid: string) {
   relay({type:"session",sid});
@@ -261,6 +266,13 @@ export function attach(
       );
     },
   }));
+  // Observe only committed writes, including those made by other services.
+  const stream=notices().watch([{$match:{operationType:{$in:["insert","update"]}}}],{fullDocument:"updateLookup"});
+  stream.on("change",change=>{
+    if("fullDocument" in change&&change.fullDocument)live.to(room(change.fullDocument.user)).emit("notices");
+  });
+  stream.on("error",()=>console.warn("Notification stream unavailable. Clients will resync over HTTP."));
+  server.once("close",()=>void stream.close().catch(()=>{}));
   live.use(async (socket, next) => {
     try {
       const auth = await authenticate(socket.handshake.auth.token);
@@ -555,6 +567,7 @@ export async function messaging(api: Router) {
         },
         { session },
       );
+      await notices().updateMany({user:viewer.id,read:false,"event.sender":id,"event.sequence":{$lte:sequence}},{$set:{read:true}},{session});
       await queuePush([viewer.id], { kind: "badge" }, session);
       return true;
     });

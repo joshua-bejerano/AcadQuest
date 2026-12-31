@@ -1,3 +1,5 @@
+import { closeHttp, handleShutdown } from "./shutdown.ts";
+import mongoose from "mongoose";
 import { emailConfigured } from "./email.ts";
 import { startPushWorker } from "./push.ts";
 import { createServer } from "node:http";
@@ -41,29 +43,41 @@ else {
     console.warn(
       "[email] Configure RESEND_API_KEY and RESEND_FROM_EMAIL to enable email delivery.",
     );
-  if (!worker || worker === "messaging") startPushWorker();
-  if (!worker || worker === "learning") {
-    await sweep();
-    let sweeping = false;
-    setInterval(async () => {
-      if (sweeping) return;
-      sweeping = true;
-      try {
-        await sweep();
-      } catch {
-        console.warn("Maintenance will retry.");
-      } finally {
-        sweeping = false;
-      }
-    }, 5000).unref();
-  }
+  const learning = !worker || worker === "learning";
+  const messaging = !worker || worker === "messaging";
+  if (learning) await sweep();
   const server = createServer(app);
-  if (!worker || worker === "messaging") attachMessaging(server);
+  const sockets = messaging ? attachMessaging(server) : undefined;
+  const stopPush = messaging ? startPushWorker() : undefined;
+  let maintenance: Promise<void> | undefined;
+  const timer = learning
+    ? setInterval(() => {
+        if (!maintenance)
+          maintenance = sweep()
+            .then(() => {})
+            .catch(() => console.warn("Maintenance will retry."))
+            .finally(() => {
+              maintenance = undefined;
+            });
+      }, 5000)
+    : undefined;
+  handleShutdown(server, async () => {
+    clearInterval(timer);
+    // Socket.IO also closes the underlying HTTP listener.
+    await Promise.all([
+      sockets ? sockets.close() : closeHttp(server),
+      stopPush?.(),
+      maintenance,
+    ]);
+    await mongoose.disconnect();
+  });
   server.listen(
     Number(
       process.env.PORT ||
         (worker ? 4101 + domains.findIndex((d) => d === worker) : 4000),
     ),
-    worker ? process.env.SERVICE_BIND || "127.0.0.1" : "0.0.0.0",
+    worker && !process.env.RENDER
+      ? process.env.SERVICE_BIND || "127.0.0.1"
+      : "0.0.0.0",
   );
 }

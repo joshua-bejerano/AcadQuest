@@ -1,4 +1,4 @@
-import { answerReview } from "../../../../../packages/shared/identification";
+import { answerReview,totalPoints } from "../../../../../packages/shared/identification";
 import { DataTable } from "../../components/DataTable";
 import React from "react";
 import type { Room } from "../../../../../packages/shared";
@@ -52,7 +52,7 @@ export function Results({
           a.tie,
           a.score === undefined
             ? undefined
-            : Number(a.score * 100 >= q.pass * q.questions.length),
+            : Number(a.score * 100 >= q.pass * totalPoints(q.questions)),
           Number(
             room.ledger.some(
               (e) => e.ref === id && e.student === a.student && e.amount === 1,
@@ -69,7 +69,7 @@ export function Results({
               " · " +
               (a.score === undefined
                 ? "In progress"
-                : a.score + " / " + q.questions.length),
+                : a.score + " / " + totalPoints(q.questions)),
           }),
         }}
         renderRow={(a) => (
@@ -84,13 +84,13 @@ export function Results({
             </td>
             <th>{room.members.find((m) => m.id === a.student)?.name}</th>
             <td>
-              {a.score ?? "In progress"} / {q.questions.length}
+              {a.score ?? "In progress"} / {totalPoints(q.questions)}
             </td>
             <td>{a.tie ?? "—"}</td>
             <td>
               {a.score === undefined
                 ? "Pending"
-                : a.score * 100 >= q.pass * q.questions.length
+                : a.score * 100 >= q.pass * totalPoints(q.questions)
                   ? "Eligible"
                   : "Below threshold"}
             </td>
@@ -113,9 +113,9 @@ export function Results({
                         <strong>{x.prompt}</strong>
                         <p>
                           {x.response || "Unanswered"} ·{" "}
-                          {x.correct ? "Correct" : "Incorrect"}
+                          {x.correct ? "Correct" : x.earned>0 ? "Partial credit" : "Incorrect"}
                         </p>
-                        <small>Accepted · {x.expected}</small>
+                        <small>Accepted · {x.expected}</small><small>{x.earned} / {x.points} {x.feedback}</small>
                         {!q.final && (
                           <button
                             disabled={busy}

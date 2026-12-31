@@ -1,8 +1,11 @@
+import { Disclosure } from "./Classroom";
+import { openProfile } from "./Directory";
+import { surfaceRadius } from "../../../packages/shared/design";
 import { DataTable } from "./DataTable";
-import { router } from "expo-router";
-import { Options } from "./controls";
+import { ClassSelector, StatusFilter } from "./Selection";
 import { SvgXml } from "react-native-svg";
 import { laurel } from "../../../packages/shared/laurel";
+import { useIsFocused } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import {
@@ -22,34 +25,30 @@ import { Skeleton, s, palette as c } from "../ui";
 import { Clay } from "./Category";
 import { Button, Input } from "./controls";
 import { Action, Section } from "./CommunityControls";
-import { elevation } from "./design";
+import { elevation, layout } from "./design";
 
-export function Faculty() {
-  return (
-    <Action
-      label="Manage instructors"
-      secondary
-      onPress={() => router.push("/instructors")}
-    />
-  );
-}
-export function Roster() {
+export function Roster({ target }: { target?: string }) {
   const [filter, chooseFilter] = useState("All");
+  const [classId, chooseClass] = useState("");
   const [editing, edit] = useState("");
-  const { data, error, busy, save } = useStaff(api);
+  const focused = useIsFocused();
+  const { data, error, busy, save, reload } = useStaff(api, focused);
   const [inviting, invite] = useState(false);
   const [name, set] = useState(""),
-    [email, address] = useState(""),
-    [room, select] = useState("");
+    [email, address] = useState("");
   const status = (t: { suspended?: boolean; emailVerified: boolean }) =>
     t.suspended
       ? "Suspended"
       : t.emailVerified === false
         ? "Invited"
         : "Active";
+  const owner = data?.classes.find((r) => r.id === classId)?.owner;
   const filtered =
-    data?.teachers.filter((t) => filter === "All" || status(t) === filter) ||
-    [];
+    data?.teachers.filter(
+      (t) =>
+        (filter === "All" || status(t) === filter) &&
+        (!owner || owner === t.id),
+    ) || [];
   const ask = useDialog();
   function confirm(label: string, details: string, body: object) {
     ask(label, details, [
@@ -58,7 +57,7 @@ export function Roster() {
     ]);
   }
   return (
-    <View style={{ gap: 18 }}>
+    <View style={{ gap: layout.gap }}>
       <Action
         label="Invite instructor"
         onPress={() => {
@@ -120,29 +119,47 @@ export function Roster() {
         </FormSheet>
       )}
       {error && <Text style={{ color: c.danger }}>{error}</Text>}
-      <Options
+      {!data && error && <Button label="Retry" onPress={reload} />}
+      {data && data.classes.length > 0 && (
+        <ClassSelector
+          rooms={data.classes}
+          all
+          value={classId}
+          onChange={chooseClass}
+        />
+      )}
+      <StatusFilter
+        title="Instructor status"
         items={["All", "Active", "Invited", "Suspended"]}
         value={filter}
-        set={chooseFilter}
+        onChange={chooseFilter}
       />
       {!data && !error && <Skeleton inline />}
       {data && (
         <DataTable
-          key={filter}
-          search
+          key={classId + filter + ":" + target}
+          search={false}
+          initial={filtered.findIndex((t) => t.id === target)}
           rows={filtered}
           label="Instructors"
           describe={(t) => t.name + " " + t.email}
           render={(t) => (
-            <View key={t.id} style={{ gap: 8 }}>
-              <Pressable
-                accessibilityRole="link"
-                onPress={() =>
-                  router.push({ pathname: "/user", params: { id: t.id } })
-                }
-              >
-                <Text style={s.label}>{t.name}</Text>
-              </Pressable>
+            <Disclosure
+              key={t.id}
+              initial={t.id === target}
+              title={t.name}
+              role={t.admin ? "Administrator" : "Instructor"}
+              leading={<Avatar name={t.name} />}
+              detail={status(t) + " · " + t.email}
+              actions={[
+                {
+                  label: "View profile",
+                  icon: "person",
+                  run: () => openProfile(t.id),
+                },
+              ]}
+            >
+              <Button label="View profile" onPress={() => openProfile(t.id)} />
               {!t.admin && (
                 <Button
                   label="Edit"
@@ -153,14 +170,6 @@ export function Roster() {
                   }}
                 />
               )}
-              <Text>
-                {t.email} ·{" "}
-                {t.suspended
-                  ? "Suspended"
-                  : t.emailVerified === false
-                    ? "Invited"
-                    : "Active"}
-              </Text>
               {!t.admin && (
                 <Action
                   secondary
@@ -193,52 +202,10 @@ export function Roster() {
                   }
                 />
               )}
-            </View>
+            </Disclosure>
           )}
         />
       )}
-      <Section label="Class instructors">
-        {data?.classes.map((r) => (
-          <View key={r.id} style={{ gap: 8 }}>
-            <Text style={s.label}>{r.name}</Text>
-            <Action
-              secondary
-              label={
-                data.teachers.find((t) => t.id === r.owner)?.name ||
-                "Assign instructor"
-              }
-              onPress={() => select(room === r.id ? "" : r.id)}
-            />
-            {room === r.id &&
-              data.teachers
-                .filter(
-                  (t) =>
-                    !t.suspended &&
-                    t.id !== r.owner &&
-                    t.emailVerified !== false,
-                )
-                .map((t) => (
-                  <Action
-                    key={t.id}
-                    disabled={busy}
-                    label={t.name + " · " + t.email}
-                    onPress={() =>
-                      confirm(
-                        "Transfer " + r.name + "?",
-                        t.name + " will replace the current instructor.",
-                        {
-                          action: "assign",
-                          room: r.id,
-                          id: t.id,
-                          owner: r.owner,
-                        },
-                      )
-                    }
-                  />
-                ))}
-          </View>
-        ))}
-      </Section>
     </View>
   );
 }
@@ -368,7 +335,7 @@ export function Reviews({
                   s.row,
                   elevation(c),
                   {
-                    borderRadius: 20,
+                    borderRadius: surfaceRadius,
                     padding: 16,
                     backgroundColor: r.filter === i ? c.selected : c.paper,
                   },

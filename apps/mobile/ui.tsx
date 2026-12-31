@@ -1,8 +1,9 @@
-import {Loader} from "./src/Loader";
+import {Reveal,usePressScale} from "./src/Motion";
+import {Animated} from "react-native";
+import {Loader,LoadingArt} from "./src/Loader";
 import { QuickPress, type QuickAction } from "./src/QuickActions";
 import { useContext, useState } from "react";
 import { Text } from "./Type";
-import { Wordmark } from "./src/Brand";
 export { BrandMark, Wordmark } from "./src/Brand";
 import {
   View,
@@ -11,7 +12,7 @@ import {
 } from "react-native";
 import { Category, Clay, type Illustration } from "./src/Category";
 import { subject, tint } from "./src/Illustrations";
-import {
+import { motion,
   layout,
   radius,
   typography,
@@ -80,9 +81,9 @@ export function Skeleton({
     return (
       <View
         accessibilityLabel="Loading"
-        style={{ gap: 14, paddingVertical: 8 }}
+        style={{ paddingVertical: 8 }}
       >
-        {[0, 1, 2].map((x) => (
+        <Reveal pulse style={{gap:14}}>{[0, 1, 2].map((x) => (
           <View key={x} style={[s.row, { gap: 12 }]}>
             <View
               style={{
@@ -97,7 +98,7 @@ export function Skeleton({
               {block("44%", 9)}
             </View>
           </View>
-        ))}
+        ))}</Reveal>
       </View>
     );
   return (
@@ -119,10 +120,7 @@ export function Skeleton({
           gap: 18,
         }}
       >
-        <View style={[s.row, { gap: 10, marginBottom: 8 }]}>
-          <Wordmark />
-        </View>
-        <Loader color={c.accent} />
+        <LoadingArt />
         <Text accessibilityLiveRegion="polite" style={s.note}>
           {label}
         </Text>
@@ -177,6 +175,8 @@ function createStyles() {
     },
     button: {
       minHeight: layout.button,
+      maxWidth: "100%",
+      flexShrink: 1,
       paddingHorizontal: d.buttonPadding,
       paddingVertical: 10,
       backgroundColor: c.paper,
@@ -213,6 +213,7 @@ export function Button({
   useContext(ThemeMode);
   const [focused, focus] = useState(false);
   const inactive = disabled || loading;
+  const {scale,press}=usePressScale(inactive);
   const color =
     disabled && !loading
       ? c.disabled
@@ -225,6 +226,7 @@ export function Button({
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
+      onPressIn={()=>press(true)} onPressOut={()=>press(false)}
       onFocus={() => focus(true)}
       onBlur={() => focus(false)}
       onPress={onPress}
@@ -257,7 +259,7 @@ export function Button({
         ];
       }}
     >
-      <View style={[s.row, { justifyContent: "center", gap: d.buttonGap }]}>
+      <Animated.View style={[s.row, {maxWidth: "100%", minWidth: 0, transform:[{scale}], justifyContent: "center", gap: d.buttonGap }]}>
         {loading ? (
           <View
             style={{
@@ -292,7 +294,7 @@ export function Button({
         >
           {label}
         </Text>
-      </View>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -343,12 +345,12 @@ export function Row({
             : pressed
               ? c.surface
               : "transparent",
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          opacity: pressed ? motion.pressedOpacity : 1,
         },
         answer && {
           borderWidth: 1,
           borderBottomWidth: 1,
-          borderRadius: 14,
+          borderRadius: radius.media,
           borderColor: selected ? c.accent : c.border,
         },
       ]}
@@ -426,7 +428,7 @@ export function GradeLine({ room, open }: { room: Room; open: () => void }) {
     <QuickPress
       accessibilityRole="button"
       onPress={open}
-      style={[s.group, s.row, { padding: 16, gap: 16 }]}
+      style={[s.group, s.row, { padding: d.cardInset, gap: 16 }]}
     >
       <Subject name={room.name} size={26} />
       <View style={s.fill}>
@@ -465,7 +467,7 @@ export function RewardLine({product,
         {
           paddingVertical: 16,
           gap: d.gap,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          opacity: pressed ? motion.pressedOpacity : 1,
         },
       ]}
     >
@@ -478,7 +480,7 @@ export function RewardLine({product,
       >
         {product??<Art name="gift" size={78} />}
       </View>
-      <View style={[s.fill, { gap: 4 }]}>
+      <View style={[s.fill, { gap: 8 }]}>
         <Text style={s.label} numberOfLines={2}>
           {title}
         </Text>

@@ -1,3 +1,4 @@
+import { Skeleton } from "../../layouts/Loading";
 import {Select} from "./../../components/Fields";
 import { localTime } from "../../../../../packages/shared/access";
 import {Calendar} from "../../components/Calendar";
@@ -200,8 +201,8 @@ export function Analytics({ rooms }: { rooms: Room[] }) {
         </div>
       ) : !d ? (
         <div role="status" aria-label="Loading academic progress">
-          <div className="skeleton" />
-          <div className="skeleton" />
+          <Skeleton />
+          <Skeleton />
         </div>
       ) : (
         <>

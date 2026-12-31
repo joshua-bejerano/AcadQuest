@@ -37,6 +37,7 @@ export type Staff = {
 };
 type Client = ReturnType<typeof client>;
 function useRemote<T>(api: Client, path: string) {
+  const [attempt, retry] = useState(0);
   const [data, set] = useState<T>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
@@ -54,7 +55,7 @@ function useRemote<T>(api: Client, path: string) {
           if (!ctrl.signal.aborted) warn(e.message);
         });
     return () => ctrl.abort();
-  }, [api, path]);
+  }, [api, path, attempt]);
   async function save(body: object, updated?: (value: T) => void) {
     if (busy) return false;
     wait(true);
@@ -71,11 +72,11 @@ function useRemote<T>(api: Client, path: string) {
       wait(false);
     }
   }
-  return { data, error, busy, save };
+  return { data, error, busy, save, reload: () => retry((n) => n + 1) };
 }
-export const removalWarning = "This permanently deletes the instructor account, drafts, question banks, messages and reviews. Reassign all classes first.";
-export function useStaff(api: Client) {
-  return useRemote<Staff>(api, "instructors");
+export const removalWarning = "This permanently deletes the instructor account, drafts, question banks, messages and reviews. Only instructors without classes can be deleted.";
+export function useStaff(api: Client, enabled = true) {
+  return useRemote<Staff>(api, enabled ? "instructors" : "");
 }
 export type SummaryListener = (
   summary: { label: string; value: number }[],

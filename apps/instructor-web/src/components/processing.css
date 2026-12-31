@@ -22,11 +22,11 @@ dialog.processingStage[open] {
   animation: processFade 0.16s ease both;
 }
 dialog.processingStage::backdrop {
-  background: rgb(0 0 0/0.39);
+  background: var(--backdrop);
 }
 .processingSurface,
 .processPrompt {
-  border-radius: clamp(20px, 2.2vw, 30px);
+  border-radius: var(--size-cardRadius);
   background: var(--paper);
   box-shadow:
     0 12px 38px #0003,
@@ -159,7 +159,7 @@ dialog.processingStage::backdrop {
   background: var(--ink);
   color: var(--paper);
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--size-cardRadius);
   min-height: 46px;
 }
 @keyframes processLand {

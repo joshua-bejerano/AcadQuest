@@ -39,8 +39,6 @@ export function AppHeader({
   toggle,
   saving,
   refresh,
-  alerts,
-  pending,
   nested = false,
 }: {
   admin?:boolean; student?: boolean;
@@ -54,8 +52,6 @@ export function AppHeader({
   toggle: () => void;
   saving: boolean;
   refresh: () => void;
-  alerts: () => void;
-  pending: boolean;
   nested?: boolean;
 }) {
   const [menu, show] = useState<Group | "Account">(),
@@ -64,7 +60,7 @@ export function AppHeader({
   const root = useRef<HTMLElement>(null);
   const inbox = useInbox();
   const dashboard =
-    parent === "Dashboard" && !location.search.includes("view=alerts");
+    parent === "Dashboard";
   const home = student ? "/student/dashboard" : "/dashboard";
   const lists = student ? studentGroups : admin ? adminGroups : groups;
   const current = parent === "Student dashboard" ? "Dashboard" : parent;
@@ -301,10 +297,10 @@ export function AppHeader({
                 className="round"
                 title="Notifications"
                 aria-label="Notifications"
-                onClick={alerts}
+                onClick={()=>inbox.center.show(true)}
               >
                 <Bell />
-                {pending && <i />}
+                {!!inbox.center.unread && <i />}
               </button>
               <a
                 className="round"

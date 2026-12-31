@@ -320,12 +320,13 @@ try {
     const secondDevice = connect(learner.token);
     await event(secondDevice, "connect");
     const sync = event(secondDevice, "sync");
+    const notices=event(b,"notices");
     const message = msg();
     const sent = await a
       .timeout(4000)
       .emitWithAck("message", { peer: instructor.id, message });
     assert.equal(sent.message.text, message.text);
-    await sync;
+    await Promise.all([sync,notices]);
     secondDevice.disconnect();
     assert.deepEqual(
       (await learner.post(toTeacher, message)).body,
@@ -492,6 +493,39 @@ try {
     await instructor
       .post(route + "approveStudent", { id: learner.id })
       .expect(200);
+    const feed=(await learner.get("notifications").expect(200)).body.items;
+    const welcome=feed.find((n:{title:string})=>n.title==="Class updated");
+    assert.equal(welcome.web,"/classes/"+course.id);
+    assert.equal(await queue.countDocuments({"event.kind":"classUpdate"}),2);
+    await queue.deleteMany({"event.kind":"classUpdate"});
+    await stranger.post("notifications/read",{ids:[welcome.id]}).expect(200);
+    assert.equal((await learner.get("notifications")).body.items.find((n:{id:string})=>n.id===welcome.id).read,false);
+    await learner.post("notifications/read",{ids:[welcome.id]}).expect(200);
+    assert.equal((await learner.get("notifications")).body.items.find((n:{id:string})=>n.id===welcome.id).read,true);
+    await instructor.post("notifications/announce",{room:course.id,text:"Removed"}).expect(404);
+    await instructor.get("notifications/audience").expect(404);
+    // Existing class announcements stay visible, obsolete delivery events do not.
+    const legacy = randomUUID();
+    await db.collection("classPosts").insertOne({
+      id:legacy, room:course.id, author:instructor.id, time:Date.now(), text:"Open your notes",
+      link:"", announcement:true, pinned:false, votes:[], comments:[],
+    });
+    await db.collection("notifications").insertMany(["announcement","admin"].map(kind=>({
+      user:learner.id, created:new Date(), expires:new Date(Date.now()+60000), read:false,
+      event:{kind,room:course.id,item:legacy,text:"Retired notification"},
+    })));
+    const remaining = (await learner.get("notifications")).body;
+    assert(!remaining.items.some((n:{body:string})=>n.body==="Retired notification"));
+    assert.equal(remaining.unread, remaining.items.filter((n:{read:boolean})=>!n.read).length);
+    await instructor.post(route+"reward",{title:"Practice reward",cost:1}).expect(200);
+    const readPage = (await learner.get("notifications?status=Read&limit=1").expect(200)).body;
+    assert.equal(readPage.items[0].id, welcome.id);
+    assert(readPage.unread > 0);
+    const unreadPage = (await learner.get("notifications?status=Unread&limit=1").expect(200)).body;
+    assert.equal(unreadPage.items[0].body, "Practice reward");
+    assert.equal(unreadPage.items[0].read, false);
+    await learner.get("notifications?status=invalid").expect(400);
+    await queue.deleteMany({"event.kind":"reward"});
     await instructor
       .post(route + "activity", { title: "Draft", draft: true })
       .expect(200);
@@ -502,6 +536,14 @@ try {
         due: Date.now() + 1800000,
       })
       .expect(200);
+    const timeline = "posts/"+course.id+"?timeline=1&limit=1";
+    const first = (await learner.get(timeline).expect(200)).body;
+    assert.equal(first.entries[0].section, "Activities");
+    assert(first.entries[0].time > 0 && first.more);
+    const older = (await instructor.get(timeline+"&page=1").expect(200)).body;
+    assert.equal(older.posts[0].announcement,true);
+    assert.equal(older.posts[0].text,"Open your notes");
+    assert.equal(older.more,false);
     transient = true;
     await processPushJobs();
     assert.equal(await queue.countDocuments({ tries: 1 }), 2);
@@ -551,6 +593,46 @@ try {
     await stranger
       .post("push/unregister", { token: "ExpoPushToken[phone]" })
       .expect(200);
+    await learner.post("preferences",{classNotifications:true}).expect(200);
+    await instructor.post(route+"quiz",{title:"Review",seconds:60,minutes:20,pass:60,questions:[{prompt:"One plus one?",choices:["1","2"],key:1}]}).expect(200);
+    await reminders();await reminders();
+    const notices=(await learner.get("notifications")).body.items;
+    assert.equal(notices.filter((n:{title:string})=>n.title==="Assessment due within an hour").length,1);
+    assert(notices.some((n:{web:string})=>n.web.startsWith("/assessments?class="+course.id)));
+    const web=await import("web-push");
+    const vapid=web.generateVAPIDKeys();
+    process.env.VAPID_PUBLIC_KEY=vapid.publicKey;
+    process.env.VAPID_PRIVATE_KEY=vapid.privateKey;
+    process.env.VAPID_SUBJECT="mailto:admin@example.org";
+    const subscription={endpoint:"https://fcm.googleapis.com/fcm/send/"+randomUUID(),keys:{p256dh:web.generateVAPIDKeys().publicKey,auth:randomUUID().replaceAll("-","").slice(0,22)}};
+    await stranger.post("notifications/web",{...subscription,endpoint:"https://example.org/"}).expect(400);
+    await stranger.post("notifications/web",subscription).expect(200);
+    const browserConfig=(await stranger.get("notifications")).body;
+    assert.equal(browserConfig.vapid,vapid.publicKey);
+    assert(!JSON.stringify(browserConfig).includes(vapid.privateKey));
+    await stranger.post("push/unregister",{}).expect(200);
+    const nativeToken="fcm:"+randomUUID();
+    await stranger.post("push/register",{token:nativeToken,installation}).expect(200);
+    assert.equal(await sessions.countDocuments({user:stranger.id,pushToken:nativeToken}),1);
+    await stranger.post("push/unregister",{token:nativeToken}).expect(200);
+    const discussion = "posts/" + course.id;
+    const accessAt = Date.now() + 1000;
+    const scheduled = {action:"publish",title:"Scheduled reading",text:"Read chapter one",accessAt};
+    await instructor.post(discussion,scheduled).expect(200);
+    const postId = (await instructor.get(discussion)).body.posts[0].id;
+    const noticesForPost = () => db.collection("notifications").countDocuments({
+      user:learner.id, "event.kind":"post", "event.item":postId
+    });
+    await reminders(accessAt-1);
+    assert.equal(await noticesForPost(),0);
+    await new Promise(resolve=>setTimeout(resolve,Math.max(0,accessAt-Date.now()+10)));
+    const released = (await learner.get(discussion+"?timeline=1").expect(200)).body;
+    assert.equal(released.entries[0].id,postId);
+    assert.equal(released.posts.find((p:{id:string})=>p.id===postId).title,scheduled.title);
+    await reminders();
+    await reminders();
+    assert.equal(await noticesForPost(),1);
+    await learner.post(discussion,{action:"comment",id:postId,text:"Understood"}).expect(200);
     await instructor.post(route + "deleteClass", {}).expect(200);
   } finally {
     globalThis.fetch = original;
@@ -560,6 +642,7 @@ try {
     .collection<{ id: string; teacher: boolean; password: string }>("users")
     .findOne({ id: learner.id });
   await deleteAccount({ account: account! });
+  assert.equal(await db.collection("notifications").countDocuments({user:learner.id}),0);
   assert.equal(await db.collection("messages").countDocuments(), 3);
   assert.equal(await db.collection("conversations").countDocuments(), 3);
   console.log(

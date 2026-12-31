@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from "express";
 import multer from "multer";
+import sharp from "sharp";
 import mongoose, { type ClientSession } from "mongoose";
 import { randomUUID, createHash } from "node:crypto";
 import { check, Invalid, checkAccess } from "./domain.ts";
@@ -147,6 +148,15 @@ async function validated(
         ? "Choose a valid PDF or DOCX lesson document up to 8 MB."
         : "Choose a valid PDF, JPEG or PNG up to 8 MB.",
   );
+  if (type === "image/png" || type === "image/jpeg") {
+    // Decode at bounded resolution before accepting a signature-matching upload.
+    try {
+      await sharp(b, { limitInputPixels: 50000000, failOn: "error" })
+        .resize(1, 1).toBuffer();
+    } catch {
+      throw new Invalid("Choose a valid JPEG or PNG up to 50 megapixels.");
+    }
+  }
   return {
     type,
     name,

@@ -1,5 +1,6 @@
+import {Reveal} from "./Motion";
 import { QuickPress } from "./QuickActions";
-import { outlined, layout, radius, typography as t } from "./design";
+import { motion, outlined, layout, radius, typography as t } from "./design";
 import { Category } from "./Category";
 import { Text } from "../Type";
 
@@ -26,7 +27,7 @@ export function Summary({
           accessibilityRole={action ? "button" : undefined}
           style={({ pressed }) => [
             {
-              transform: [{ scale: pressed ? 0.98 : 1 }],
+              opacity: pressed ? motion.pressedOpacity : 1,
               borderRadius: radius.media,
               padding: compact ? 8 : 16,
               flexGrow: 1,
@@ -86,6 +87,7 @@ export function Input({
   submitted = false,
   phone = false,
   numeric = false,
+  exactText = false,
   maxLength,
   editable = true,
   password,
@@ -101,6 +103,7 @@ export function Input({
   submitted?: boolean;
   phone?: boolean;
   numeric?: boolean;
+  exactText?: boolean;
   maxLength?: number;
   editable?: boolean;
   password?: "current-password" | "new-password";
@@ -121,8 +124,8 @@ export function Input({
         placeholder={placeholder}
         placeholderTextColor={c.muted}
         autoComplete={kind === "email" ? "email" : phone ? "tel" : password}
-        autoCapitalize={password || kind ? "none" : undefined}
-        autoCorrect={password || kind ? false : undefined}
+        autoCapitalize={password || kind || exactText ? "none" : undefined}
+        autoCorrect={password || kind || exactText ? false : undefined}
         accessibilityLabel={label}
         value={value || ""}
         onChangeText={set}
@@ -158,16 +161,16 @@ export function Input({
           (!!inForm || accountField) && outlined(c.mode),
           focused &&
             (inForm || accountField ? { borderColor: c.ink } : s.focusedInput),
-          multi && { minHeight: 104, textAlignVertical: "top" },
+          multi && { borderRadius: radius.media, minHeight: 104, textAlignVertical: "top" },
           (submitted || touched) &&
             !!issue &&
             !focused && { borderColor: c.danger },
         ]}
       />
       {(submitted || touched) && !!issue && (
-        <Text accessibilityRole="alert" style={{ color: c.danger }}>
+        <Reveal><Text accessibilityRole="alert" style={{ color: c.danger }}>
           {issue}
-        </Text>
+        </Text></Reveal>
       )}
     </View>
   );

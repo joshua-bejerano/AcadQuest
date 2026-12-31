@@ -1,12 +1,12 @@
+import { lessonDate } from "../../packages/shared/access";
 import { openProfile, openConversation } from "./src/Directory";
 import { QuickPress, type QuickAction } from "./src/QuickActions";
-import { FormSheet } from "./src/Sheet";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { sectionLabel } from "../../packages/shared/design";
 import type { Room } from "../../packages/shared";
 import { Text } from "./Type";
-import { Button, Segments, palette as c, s, Progress } from "./ui";
-import { useState } from "react";
+import { palette as c, s, Progress } from "./ui";
+
 
 import {
   layout,
@@ -16,7 +16,7 @@ import {
   elevation,
   symbols,
 } from "./src/design";
-import { ChevronRight, SlidersHorizontal } from "lucide-react-native";
+import { ChevronRight } from "lucide-react-native";
 import {
   IllustrationCover,
   subject,
@@ -75,14 +75,14 @@ export function Resume({
         elevation(c),
         {
           gap: 16,
-          padding: 16,
+          padding: layout.cardInset,
           backgroundColor: c.surface,
           borderRadius: radius.feature,
           transform: [{ scale: pressed ? 0.98 : 1 }],
         },
       ]}
     >
-      <View style={[s.fill, { gap: 4 }]}>
+      <View style={[s.fill, { gap: 8 }]}>
         <Text style={[t.caption, { color: c.accent, fontWeight: "600" }]}>
           Continue learning
         </Text>
@@ -175,7 +175,7 @@ export function Listings({
         actions={item.actions}
         onPress={item.open}
         style={({ pressed }) => ({
-          gap: 4,
+          gap: 7,
           transform: [{ scale: pressed ? 0.98 : 1 }],
           width: compact ? cardWidth : "100%",
         })}
@@ -255,7 +255,7 @@ export function LessonRail({
     room.lessons.map((l) => ({
       id: room.id + "/" + l.id,
       title: l.title,
-      detail: room.name,
+      detail: lessonDate(l) + " · " + room.name,
       name: l.title,
       kind: "lesson" as const,
       open: () => visit(room, l.id),
@@ -270,54 +270,5 @@ export function LessonRail({
       />
       <Listings items={all ? items.slice(0, 8) : items} />
     </View>
-  );
-}
-export function ClassFilters({
-  value,
-  set,
-}: {
-  value: string;
-  set: (v: string) => void;
-}) {
-  const [draft, edit] = useState<string>();
-  return (
-    <>
-      <Pressable
-        style={[s.row, { minHeight: 44 }]}
-        accessibilityRole="button"
-        onPress={() => edit(value)}
-      >
-        <SlidersHorizontal color={c.ink} size={18} />
-        <Text style={s.label}>Filters · {value}</Text>
-      </Pressable>
-      <FormSheet
-        footer={
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Pressable hitSlop={10} onPress={() => edit("All")}>
-              <Text style={[s.label, { textDecorationLine: "underline" }]}>
-                Clear all
-              </Text>
-            </Pressable>
-            <Button
-              primary
-              label="Apply filters"
-              onPress={() => {
-                set(draft || "All");
-                edit(undefined);
-              }}
-            />
-          </View>
-        }
-        title="Class status"
-        visible={draft !== undefined}
-        close={() => edit(undefined)}
-      >
-        <Segments
-          items={["All", "Enrolled", "Pending"]}
-          value={draft || "All"}
-          onChange={edit}
-        />
-      </FormSheet>
-    </>
   );
 }

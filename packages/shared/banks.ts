@@ -1,10 +1,12 @@
+import { completeQuestion, questionMode } from "./identification.ts";
 import type { Question } from "./index";
 export const formats = ["txt", "xml", "xlsx"] as const;
 export type Format = (typeof formats)[number];
 export const formatNames = { txt: "Aiken", xml: "Moodle XML", xlsx: "Excel" };
-export const kinds = ["MCQ", "TRUE_FALSE"] as const;
+export const kinds = ["MCQ", "TRUE_FALSE", "SHORTANSWER"] as const;
 export type Kind = (typeof kinds)[number];
 export const kindLabel = {
+  SHORTANSWER: "Identification (Short answer)",
   MCQ: "Multiple choice",
   TRUE_FALSE: "True or false",
 };
@@ -19,6 +21,23 @@ export type StoredQuestion = Question & {
 export const normalize = (s: string) =>
   s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 export function questionIssue(q: Question, type: Kind) {
+  if (
+    q.prompt.length > 5000 ||
+    (q.feedback?.length ?? 0) > 2000 ||
+    q.answerFeedback?.some((s) => s.length > 2000)
+  )
+    return "Limit the prompt to 5,000 characters and each feedback field to 2,000.";
+  if (
+    !Number.isFinite(q.points ?? 1) ||
+    (q.points ?? 1) < 0.000001 ||
+    (q.points ?? 1) > 10000
+  )
+    return "Enter points between 0.000001 and 10,000.";
+  if (type === "SHORTANSWER")
+    return q.kind === "identification" && completeQuestion(q)
+      ? ""
+      : "Enter a prompt, positive points and 1–20 distinct accepted answers.";
+  if (q.kind) return "Choose the matching question type.";
   if (!q.prompt.trim()) return "Enter the question text.";
   if (
     q.choices.length < 2 ||
@@ -54,8 +73,14 @@ export const changeType = (q: StoredQuestion, type: Kind) =>
     ? q
     : {
         ...q,
+        ...questionMode(type === "SHORTANSWER"),
         type,
-        choices: type === "TRUE_FALSE" ? ["True", "False"] : ["", ""],
+        choices:
+          type === "SHORTANSWER"
+            ? []
+            : type === "TRUE_FALSE"
+              ? ["True", "False"]
+              : ["", ""],
         key: -1,
       };
 export const removeChoice = (q: StoredQuestion, i: number) => ({

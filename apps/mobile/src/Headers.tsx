@@ -7,7 +7,7 @@ import { useInbox } from "./Inbox";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { groups } from "../../../packages/shared/navigation";
 import { View, Pressable } from "react-native";
-import { ArrowLeft, Bell, X, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, Bell, type LucideIcon } from "lucide-react-native";
 import { symbols, radius } from "./design";
 import { sizes } from "../../../packages/shared/design";
 import { Text } from "../Type";
@@ -19,12 +19,14 @@ export function HeaderButton({
   action,
   pending = false,
   selected = false,
+  disabled = false,
   subtle = false,
 }: {
   label: string;
   icon: LucideIcon;
   action: () => void;
   pending?: boolean;
+  disabled?: boolean;
   subtle?: boolean;
   selected?: boolean;
 }) {
@@ -32,14 +34,18 @@ export function HeaderButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      hitSlop={2}
       onPress={action}
       style={({ pressed }) => ({
+        opacity: disabled ? 0.5 : 1,
+        flexShrink: 0,
         width: sizes.control,
         height: sizes.control,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: sizes.control / 2,
+        borderRadius: radius.circle,
         backgroundColor:
           selected || pressed ? c.selected : subtle ? "transparent" : c.paper,
       })}
@@ -110,10 +116,10 @@ export function Avatar({
       style={{
         alignItems: "center",
         justifyContent: "center",
-        flexShrink:0,
+        flexShrink: 0,
         width: size,
         height: size,
-        borderRadius: radius.pill,
+        borderRadius: radius.circle,
         overflow: "hidden",
         backgroundColor: c.selected,
       }}
@@ -127,7 +133,8 @@ export function Avatar({
         />
       ) : (
         <Text
-          ellipsizeMode="tail" adjustsFontSizeToFit
+          ellipsizeMode="tail"
+          adjustsFontSizeToFit
           numberOfLines={1}
           style={{
             fontSize: size * (large ? 0.5 : 0.36),
@@ -147,21 +154,13 @@ export function Avatar({
     </View>
   );
 }
-export function DashboardHeader({
-  user,
-  alerts,
-  profile,
-  pending,
-  selected,
-}: {
+export function DashboardHeader({user, profile}: {
   user: string;
-  alerts: () => void;
   profile: () => void;
-  pending: boolean;
-  selected?: boolean;
 }) {
   const { photo } = useContext(SessionContext)!;
-  const unread = useInbox().items?.reduce((n, x) => n + x.unread, 0) ?? 0;
+  const { center, items } = useInbox();
+  const unread = items?.reduce((n, x) => n + x.unread, 0) ?? 0;
   return (
     <View style={[s.row, { gap: 8 }]}>
       <Pressable
@@ -182,11 +181,10 @@ export function DashboardHeader({
         pending={!!unread}
       />
       <HeaderButton
-        label={selected ? "Close alerts" : "Alerts"}
-        icon={selected ? X : Bell}
-        pending={pending}
-        action={alerts}
-        selected={selected}
+        label={"Notifications, " + center.unread + " unread"}
+        icon={Bell}
+        pending={!!center.unread}
+        action={() => center.show(true)}
       />
     </View>
   );
@@ -195,30 +193,28 @@ export function DashboardHeader({
 export function PageHeader({
   title,
   category,
+  context,
   back,
   children,
 }: {
   title: string;
   category?: string;
+  context?: string;
   back?: () => void;
   children?: React.ReactNode;
 }) {
-  const parent =
+  const parent = context || (
     category &&
     Object.entries(groups).find(
       ([name, items]) =>
         name === category || items.some((item) => item === category),
-    )?.[0];
+    )?.[0]);
   return (
     <View style={[s.row, { minHeight: 48, gap: 8 }]}>
-      {back ? (
-        <BackButton action={back}/>
-      ) : (
-        <BrandMark />
-      )}
+      {back ? <BackButton action={back} /> : <BrandMark />}
       <View style={s.fill}>
         {parent && parent !== title && !!title && (
-          <Text style={s.note}>{parent}</Text>
+          <Text numberOfLines={1} style={s.note}>{parent}</Text>
         )}
         <Text
           accessibilityRole="header"
@@ -278,4 +274,6 @@ export function StickyHeader({
   );
 }
 
-export function BackButton({action}:{action:()=>void}){return <HeaderButton label="Back" icon={ArrowLeft} action={action}/> }
+export function BackButton({ action }: { action: () => void }) {
+  return <HeaderButton label="Back" icon={ArrowLeft} action={action} />;
+}

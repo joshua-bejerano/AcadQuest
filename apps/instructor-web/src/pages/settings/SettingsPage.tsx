@@ -1,3 +1,6 @@
+import {BrowserPush} from "../NoticeStack";
+import {useInbox} from "../Inbox";
+import { Skeleton } from "../../layouts/Loading";
 import {Select,DateField} from "./../../components/Fields";
 import { detailIssue } from "../../components/ProfileFields";
 import {genders,dateString,type Person,type Preferences,type PersonalDetails} from "../../../../../packages/shared/community";
@@ -6,7 +9,7 @@ import { credentialIssue } from "../../../../../packages/shared/recordFields";
 import { api } from "../../services/api";
 import {Avatar} from "../../components/Avatar";
 import {Back} from "../../components/Back";
-import {UserRound,LockKeyhole,Shield,Bell,Settings,ContactRound,Monitor,Camera,ChevronRight} from "lucide-react";
+import {UserRound,LockKeyhole,Shield,Settings,ContactRound,Monitor,Camera,ChevronRight} from "lucide-react";
 import {withFile} from "../../../../../packages/shared/uploads";
 import {confirmAction,confirmDiscard, Segments } from "../../components/Controls";
 export function SettingsPage({
@@ -19,9 +22,7 @@ export function SettingsPage({
   collapsed,
   collapse,
   savingNav,
-  setModal,
   busy,
-  reviewCount,
   dirty,
 }: {
   student?: boolean;
@@ -39,14 +40,13 @@ export function SettingsPage({
   collapsed?: boolean;
   savingNav?: boolean;
   collapse?: (v: boolean) => void;
-  setModal: (x: string) => void;
   busy: boolean;
-  reviewCount: number;
   dirty: React.MutableRefObject<boolean>;
 }) {
   type Details=PersonalDetails&{name:string;version:number;photo?:string};
- const sections={"Personal information":UserRound,Profile:ContactRound,"Login and security":LockKeyhole,Privacy:Shield,Notifications:Bell,Appearance:Monitor,Account:Settings};
- const [section,choose]=React.useState(()=>{const value=new URLSearchParams(location.search).get("section");return value&&Object.hasOwn(sections,value)?value:"Personal information"});
+ const {center}=useInbox();
+ const sections={"Personal information":UserRound,Profile:ContactRound,"Login and security":LockKeyhole,Privacy:Shield,Appearance:Monitor,Account:Settings};
+ const [section,choose]=React.useState(()=>{const value=new URLSearchParams(location.search).get("section");return value&&(value==="Notifications"||Object.hasOwn(sections,value))?value:"Personal information"});
  const [editing,edit]=React.useState<keyof typeof labels>();
  const [details,update]=React.useState<Details>(),[prefs,set]=React.useState<Preferences>(),[blocked,blocks]=React.useState<Person[]>([]),[issue,warn]=React.useState(""),[retry,refresh]=React.useState(0);
  const [passwordIssue,setPasswordIssue]=React.useState(""),[passwordStatus,setPasswordStatus]=React.useState("");
@@ -61,7 +61,7 @@ export function SettingsPage({
  const labels={name:"Full name",birthday:"Birthday",gender:"Gender",address:"Address",contactNumber:"Contact number",institution:"Institution",department:"Department",program:"Program",yearLevel:"Year level",bio:"Public biography"};
  const limits={name:100,birthday:10,gender:32,address:300,contactNumber:32,institution:150,department:120,program:120,yearLevel:40,bio:1000};
  const privacy={discoverable:"Appear in user search",online:"Show online status",readReceipts:"Send read receipts",birthday:"Show birthday",gender:"Show gender",email:"Show email address",contactNumber:"Show contact number",address:"Show address"};
- const notifications={messageNotifications:"Message notifications",classNotifications:"Class notifications",previews:"Message previews"};
+ const notifications={notificationSound:"Sound",messageNotifications:"Message notifications",classNotifications:"Class notifications",previews:"Message previews"};
  async function discard(){
  if(dirty.current&&!(await confirmDiscard()))return false;
  dirty.current=false;passwordDirty.current=false;edit(undefined);setPasswordIssue("");setPasswordStatus("");return true;
@@ -89,12 +89,16 @@ export function SettingsPage({
  function choices(options:Partial<Record<keyof Preferences,string>>){
  return prefs&&Object.entries(options).map(([k,label])=>{
  const key=k as keyof Preferences;
- return <div key={key} className="spread setting">{label}<button className="switch" role="switch" aria-checked={prefs[key]} aria-label={label} disabled={busy} onClick={()=>void run(async()=>set(await api.call("preferences",{[key]:!prefs[key]})))}/></div>})
+ return <div key={key} className="spread setting">{label}<button className="switch" role="switch" aria-checked={prefs[key]} aria-label={label} disabled={busy} onClick={()=>void run(async()=>{set(await api.call("preferences",{[key]:!prefs[key]}));center.refresh.current()})}/></div>})
  }
  function photo(file?:File){
  if(file&&file.size>8*1024*1024)return warn("Choose a photo up to 8 MB.");
  warn("");void run(async()=>{const result=await api.call("settings/photo",withFile({},file?{name:file.name,size:file.size,type:file.type,data:file}:null,()=>{}));update(d=>d&&({...d,photo:result.photo}));location.reload()})
  }
+ if(section==="Notifications")return <section className="settingsContent">
+ <Back fallback="/profile"/><h2>Notification settings</h2>
+ {issue?<p role="alert">{issue} <button onClick={()=>refresh(retry+1)}>Retry</button></p>:!prefs?<Skeleton/>:choices(notifications)}
+ <BrowserPush center={center}/></section>;
  return <div className="settingsLayout" data-menu={menu}>
  <nav aria-label="Account settings"><h1>Account settings</h1>
  {Object.entries(sections).map(([name,Icon])=><button key={name} disabled={busy} aria-current={section===name?"page":undefined} onClick={async()=>{
@@ -104,7 +108,7 @@ export function SettingsPage({
  <section className="settingsContent"><Back fallback="/settings" className="returnSettings" label="Back to settings" action={async()=>{if(await discard()){show(true);history.replaceState(null,"","/settings")}}}/>
  <h2>{section}</h2>
  {issue&&!editing&&<p role="alert">{issue} <button onClick={()=>refresh(retry+1)}>Retry</button></p>}
- {!details&&!issue&&<div className="skeleton"/>}
+ {!details&&!issue&&<Skeleton />}
  {section==="Personal information"&&<>
  {row("name")}{profile.email&&<div className="setting">Email<small>{profile.email}</small></div>}{row("birthday")}{row("gender")}{row("address")}{row("contactNumber")}
  </>}
@@ -113,7 +117,6 @@ export function SettingsPage({
  {details.photo&&<button className="link" disabled={busy} onClick={async()=>{if(await confirmAction("Remove profile photo?","Remove"))photo()}}>Remove</button>}</div></div>}
  {row("bio")}{row("institution")}{row("department")}{row("program")}{row("yearLevel")}<a href="/profile">View profile</a></>}
  {section==="Privacy"&&<>{choices(privacy)}<h3>Blocked users</h3>{!blocked.length&&<small>No blocked users</small>}{blocked.map(p=><div key={p.id} className="spread setting">{p.name}<button className="link" disabled={busy} onClick={()=>void run(async()=>{await api.call("users/"+p.id+"/block",{block:false});blocks(blocked.filter(x=>x.id!==p.id))})}>Unblock</button></div>)}</>}
- {section==="Notifications"&&<>{choices(notifications)}<button className="line" onClick={()=>setModal("Needs review")}>{student?"Alerts":"Needs review"} <b>{reviewCount}</b></button></>}
  {section==="Account"&&<>{account}{!profile.admin&&<a className="destructive" href="/delete-account">Delete account</a>}</>}
  {section==="Login and security"&&(profile.admin?<p>This account is managed by the server.</p>:<div className="stack">
           <h2>Change email address</h2>

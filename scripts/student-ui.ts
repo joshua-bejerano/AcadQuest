@@ -236,10 +236,6 @@ try {
   await button("Refresh");
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await heading(name);
-  await page
-    .getByRole("link", { name: "View lessons", exact: true })
-    .first()
-    .click();
   await page.getByRole("link", { name: /Numbers/ }).click();
   await page.locator("iframe.lessonReader").waitFor();
   await button("Mark as complete");
@@ -368,7 +364,6 @@ try {
     await page.setViewportSize({ width, height: 850 });
     for (const path of [
       "student/dashboard",
-      "student/dashboard?view=alerts",
       "classes",
       "classes/" + room.id,
       "grades",

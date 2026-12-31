@@ -16,6 +16,11 @@ assert.equal(
   "/classroom?roomId=a",
 );
 
+for (const path of [
+  "https://user@cogni-learning.online/verify-email#test",
+  "https://invalid.example/delete-account#test",
+  "acadquest:///verify-email#test",
+]) assert.equal(redirectSystemPath({path, initial:false}), "/");
 for (const platform of ["ios", "android"]) {
   assert.equal(
     apiUrl("metro", "192.168.1.2:8081", platform),

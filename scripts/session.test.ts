@@ -96,6 +96,11 @@ try {
     });
   await assert.rejects(api.login({}), /Invalid account response/);
   assert.equal(api.isAuthenticated(), false);
+  globalThis.fetch = async () => Response.json({
+    id:"one",token:"token",teacher:true,admin:"false",refresh:"rotated",
+  });
+  await assert.rejects(api.login({}), /Invalid account response/);
+  assert.equal(key, "");
   console.log(
     "Concurrent mobile session refresh, revocation and malformed role responses passed",
   );

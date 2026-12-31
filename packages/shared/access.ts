@@ -1,4 +1,5 @@
 export type WindowDates = {
+  publishedAt?: number;
   start?: number;
   end?: number;
   draft?: boolean;
@@ -82,6 +83,19 @@ export function statusOf(item: WindowDates, now = Date.now()) {
   if (item.end != null && now >= item.end) return "Closed";
   return item.start && now < item.start ? "Scheduled" : "Available";
 }
+export function lessonDate(item: WindowDates, now = Date.now()) {
+  if (item.draft) return "Draft";
+  if (item.start && item.start > now) return "Scheduled for " + displayTime(item.start);
+  return item.publishedAt ? "Published " + displayTime(item.publishedAt)
+    : item.start ? "Available since " + displayTime(item.start) : "Publication date unavailable";
+}
+
+export function lessonLabel(item: WindowDates, now = Date.now()) {
+  const date = lessonDate(item, now);
+  if (item.draft || statusOf(item, now) === "Scheduled") return date;
+  return [date, item.end && windowLabel(item, now)].filter(Boolean).join(" · ");
+}
+
 export function windowLabel(item: WindowDates, now = Date.now()) {
   const state = statusOf(item, now);
   return (

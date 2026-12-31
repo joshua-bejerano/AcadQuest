@@ -1,3 +1,4 @@
+import { RoleBadge } from "../components/RoleBadge";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { Search, X, Clock3, SlidersHorizontal } from "lucide-react";
 import type { Room } from "../../../../packages/shared";
@@ -341,7 +342,7 @@ export function Explore({
                         <Avatar {...p} />
                         <span>
                           {p.name}
-                          <small>{roleOf(p)}</small>
+                          <RoleBadge role={roleOf(p)}/>
                         </span>
                       </a>
                     ))}

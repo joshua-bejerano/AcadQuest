@@ -119,5 +119,5 @@ export function IllustrationCover({
   );
 }
 const styles = StyleSheet.create({
-  orb: { position: "absolute", aspectRatio: 1, borderRadius: radius.pill },
+  orb: { position: "absolute", aspectRatio: 1, borderRadius: radius.circle },
 });

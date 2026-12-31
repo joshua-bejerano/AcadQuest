@@ -1,4 +1,4 @@
-import {outlined} from "../design";
+import { motion,outlined} from "../design";
 import { useState } from "react";
 import {DatePicker} from "../DatePicker";
 import { Pressable, View, Keyboard } from "react-native";
@@ -45,7 +45,7 @@ export function ScheduleField({
           s.input,
           s.row,
           outlined(c.mode),
-          { transform: [{ scale: pressed ? 0.98 : 1 }] },
+          { opacity: pressed ? motion.pressedOpacity : 1 },
           !!selection && s.focusedInput,
         ]}
         onPress={() => {

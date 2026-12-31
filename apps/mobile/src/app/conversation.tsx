@@ -1,3 +1,4 @@
+import { controlRadius, surfaceRadius } from "../../../../packages/shared/design";
 import { Loader } from "../Loader";
 import { useContext, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, TextInput, View } from "react-native";
@@ -268,7 +269,7 @@ function Conversation({ id }: { id: string }) {
               minHeight: 44,
               justifyContent: "center",
               backgroundColor: colors.surface,
-              borderRadius: 24,
+              borderRadius: surfaceRadius,
               paddingHorizontal: 12,
               flexShrink: 0,
             }}
@@ -397,7 +398,7 @@ function Conversation({ id }: { id: string }) {
             style={{
               width: 44,
               height: 44,
-              borderRadius: 22,
+              borderRadius: controlRadius,
               backgroundColor: enabled ? c.ink : colors.secondary,
               alignItems: "center",
               justifyContent: "center",

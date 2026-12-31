@@ -1,3 +1,4 @@
+import { RoleBadge } from "./RoleBadge";
 import {ShieldCheck} from "lucide-react-native";
 import {RewardImage} from "./RewardImage";
 import { useState } from "react";
@@ -122,7 +123,7 @@ export function ProfileIdentity({
         },
       ]}
     >
-      <Avatar name={person.name} photo={person.photo} size={size} />{person.verified&&<View accessibilityLabel="Email verified" style={{position:"absolute",bottom:0,right:0,padding:7,borderRadius:24,backgroundColor:c.accent}}><ShieldCheck color="white" size={21}/></View>}
+      <Avatar name={person.name} photo={person.photo} size={size} />{person.verified&&<View accessibilityLabel="Email verified" style={{position:"absolute",bottom:0,right:0,padding:7,borderRadius:24,backgroundColor:c.primary}}><ShieldCheck color={c.onPrimary} size={21}/></View>}
     </View>
   );
   const stack = width / fontScale < 330;
@@ -131,7 +132,7 @@ export function ProfileIdentity({
       style={[
         [
           elevation(c),
-          { backgroundColor: c.paper, padding: 20, borderRadius: 26 },
+          { backgroundColor: c.paper, padding: layout.cardInset, borderRadius: radius.media },
         ],
         {
           flexDirection: side ? "row" : "column",
@@ -161,11 +162,8 @@ export function ProfileIdentity({
           >
             {person.name}
           </Text>
-          <Text style={[t.body, { textAlign: "center", fontWeight: "500" }]}>
-            {[roleOf(person), summary && person.institution]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
+          <RoleBadge role={roleOf(person)}/>
+          {!!summary&&!!person.institution&&<Text style={t.body}>{person.institution}</Text>}
         </View>
         {!summary && !!person.bio && (
           <View style={{ gap: 10, alignSelf: "stretch" }}>

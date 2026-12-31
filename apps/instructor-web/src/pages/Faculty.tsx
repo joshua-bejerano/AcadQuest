@@ -1,3 +1,5 @@
+import { RoleBadge } from "../components/RoleBadge";
+import { Skeleton } from "../layouts/Loading";
 import { DataTable } from "../components/DataTable";
 import { Segments } from "../components/Controls";
 import { useState } from "react";
@@ -15,16 +17,8 @@ import { api } from "../services/api";
 import { Avatar } from "../components/Avatar";
 import { Clay } from "../components/Discovery";
 import { Dialog, confirmAction } from "../components/Controls";
-import { Select } from "../components/Fields";
-export function Faculty() {
-  return (
-    <a className="chip" href="/instructors">
-      Manage instructors
-    </a>
-  );
-}
 export function InstructorsPage() {
-  const { data, error, busy, save } = useStaff(api);
+  const { data, error, busy, save, reload } = useStaff(api);
   const [status, filter] = useState("All"),
     [editing, edit] = useState<{ id: string; name: string }>();
   const statusOf = (t: { suspended?: boolean; emailVerified: boolean }) =>
@@ -93,6 +87,7 @@ export function InstructorsPage() {
         </Dialog>
       )}
       {!editing && error && <p role="alert">{error}</p>}
+      {!data && error && <button onClick={reload}>Retry</button>}
       <DataTable
         key={status}
         headers={["Instructor", "Email", "Status", "Classes", "Actions"]}
@@ -111,7 +106,7 @@ export function InstructorsPage() {
         renderRow={(t) => (
           <tr key={t.id}>
             <th>
-              <a href={"/users/" + t.id}>{t.name}</a>
+              <a href={"/users/" + t.id}>{t.name}</a> <RoleBadge role={t.admin?"Administrator":"Instructor"}/>
             </th>
             <td>{t.email}</td>
             <td>
@@ -157,41 +152,6 @@ export function InstructorsPage() {
           </tr>
         )}
       />
-      <h2>Class instructors</h2>
-      {data?.classes.map((r) => (
-        <label key={r.id}>
-          {r.name}
-          <Select
-            disabled={busy}
-            value={r.owner}
-            onChange={async (e) => {
-              const id = e.target.value;
-              if (
-                id !== r.owner &&
-                (await confirmAction(
-                  "Transfer " + r.name + "?",
-                  "Transfer",
-                  "The previous instructor will lose access to this class.",
-                ))
-              )
-                await save({
-                  action: "assign",
-                  id,
-                  room: r.id,
-                  owner: r.owner,
-                });
-            }}
-          >
-            {data.teachers
-              .filter((t) => !t.suspended && t.emailVerified !== false)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} · {t.email}
-                </option>
-              ))}
-          </Select>
-        </label>
-      ))}
     </section>
   );
 }
@@ -242,7 +202,7 @@ export function Reviews({
     return r.error ? (
       <p role="alert">{r.error}</p>
     ) : (
-      <div className="skeleton" />
+      <Skeleton />
     );
   const n = d.items.length;
   const list = (items: Review[]) =>

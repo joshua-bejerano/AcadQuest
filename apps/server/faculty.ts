@@ -84,63 +84,36 @@ export async function faculty(api: Router, worker?: string) {
           } else {
             const id = z.uuid().parse(b.id);
             await mongoose.connection.transaction(async (session) => {
-              if (b.action === "assign") {
-                check(
-                  (
-                    await users.updateOne(
-                      { id, ...teacher },
-                      { $currentDate: { assignmentAt: true } },
-                      { session },
-                    )
-                  ).matchedCount,
-                  "Select a verified instructor.",
-                );
-                const room = z.uuid().parse(b.room);
-                check(
-                  (
-                    await rooms.updateOne(
-                      {
-                        "data.id": room,
-                        "data.owner": z.uuid().parse(b.owner),
-                      },
-                      { $set: { "data.owner": id }, $inc: { rev: 1 } },
-                      { session },
-                    )
-                  ).matchedCount,
-                  "Class changed. Refresh and try again.",
-                );
-              } else {
-                check(
-                  ["suspend", "restore"].includes(b.action) &&
-                    id !== res.locals.user.id,
-                );
-                check(
-                  !(await rooms.findOne({ "data.owner": id }, { session })),
-                  "Reassign all classes first.",
-                );
-                check(
-                  (
-                    await users.updateOne(
-                      {
-                        id,
-                        teacher: true,
-                        admin: { $ne: true },
-                        deletionRequestedAt: { $exists: false },
-                      },
-                      {
-                        $set: { suspended: b.action === "suspend" },
-                        $unset: { links: "" },
-                      },
-                      { session },
-                    )
-                  ).matchedCount,
-                );
-                await db
-                  .collection("sessions")
-                  .deleteMany({ user: id }, { session });
-              }
+              check(
+                ["suspend", "restore"].includes(b.action) &&
+                  id !== res.locals.user.id,
+              );
+              check(
+                !(await rooms.findOne({ "data.owner": id }, { session })),
+                "This instructor still owns classes.",
+              );
+              check(
+                (
+                  await users.updateOne(
+                    {
+                      id,
+                      teacher: true,
+                      admin: { $ne: true },
+                      deletionRequestedAt: { $exists: false },
+                    },
+                    {
+                      $set: { suspended: b.action === "suspend" },
+                      $unset: { links: "" },
+                    },
+                    { session },
+                  )
+                ).matchedCount,
+              );
+              await db
+                .collection("sessions")
+                .deleteMany({ user: id }, { session });
             });
-            if (b.action !== "assign") revokeAccount(id);
+            revokeAccount(id);
           }
           next();
         },
